@@ -15,6 +15,8 @@
         <SolidColorBrush x:Key="CardBg" Color="#26262F" />
         <SolidColorBrush x:Key="CardBorder" Color="#34343F" />
         <SolidColorBrush x:Key="Muted" Color="#B4B4C0" />
+        <!-- Help and status text: brighter than Muted so small text keeps its contrast. -->
+        <SolidColorBrush x:Key="Hint" Color="#C8C8D2" />
         <!-- Preset card height: taller in the wide, two-column layout. -->
         <sys:Double x:Key="TileHeight">86</sys:Double>
         <SolidColorBrush x:Key="Amber" Color="#FFCF7A" />
@@ -194,7 +196,7 @@
             <!-- Preset cards -->
             <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,14,0,0">
                 <DockPanel Margin="0,0,0,8">
-                    <TextBlock DockPanel.Dock="Right" Text="Click one to pick it by hand" FontSize="13.5" Foreground="{StaticResource Muted}"
+                    <TextBlock DockPanel.Dock="Right" Text="Click one to pick it by hand" FontSize="14.5" Foreground="{StaticResource Hint}"
                                VerticalAlignment="Bottom" />
                     <TextBlock Text="Presets" FontSize="17" FontWeight="SemiBold" />
                 </DockPanel>
@@ -225,7 +227,7 @@
                     </Grid>
                     <UniformGrid x:Name="SliderGrid" Columns="10" Margin="0,14,0,0" />
                     <TextBlock x:Name="EditorHint" Text="Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off."
-                               FontSize="13.5" Foreground="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                               FontSize="14.5" Foreground="{StaticResource Hint}" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -270,8 +272,8 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Grid.Row="4" Margin="2,12,0,0" Text="{Binding Status}" FontSize="13.5"
-                       Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Row="4" Margin="2,12,0,0" Text="{Binding Status}" FontSize="14.5"
+                       Foreground="{StaticResource Hint}" TextTrimming="CharacterEllipsis" />
         </Grid>
     </Grid>
 </ui:FluentWindow>

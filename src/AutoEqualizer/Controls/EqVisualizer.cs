@@ -30,7 +30,7 @@ public sealed class EqVisualizer : FrameworkElement
     private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1)
         { DashStyle = new DashStyle([4, 4], 0) });
     private static readonly Pen GridPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), 1));
-    private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromArgb(175, 255, 255, 255)));
+    private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xCF, 0xCF, 0xD8)));
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
 
     private readonly double[] _display = new double[EqBands.Count];
@@ -136,9 +136,9 @@ public sealed class EqVisualizer : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var labels = ShowLabels;
         var big = h >= 400;
-        var labelSize = big ? 14 : 13;
-        var left = labels ? (big ? 52.0 : 46.0) : 4;
-        var bottom = labels ? 28.0 : 4;
+        var labelSize = big ? 16 : 14;
+        var left = labels ? (big ? 60.0 : 50.0) : 4;
+        var bottom = labels ? (big ? 34.0 : 30.0) : 4;
         var plot = new Rect(left, 6, Math.Max(1, w - left - 6), Math.Max(1, h - bottom - 12));
         var zeroY = plot.Top + plot.Height / 2;
         double Y(double gain) => zeroY - gain / EqPreset.MaxGain * (plot.Height / 2);

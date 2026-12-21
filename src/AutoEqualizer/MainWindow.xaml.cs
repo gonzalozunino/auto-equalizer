@@ -115,7 +115,7 @@ public partial class MainWindow : FluentWindow
         _isWide = wide;
 
         // Wide: song and EQ on the left, presets (or the editor / settings) in a column on the right.
-        SideColumn.Width = wide ? new GridLength(560) : new GridLength(0);
+        SideColumn.Width = wide ? new GridLength(760) : new GridLength(0);
         foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, SettingsPanel })
         {
             Grid.SetColumn(panel, wide ? 1 : 0);
@@ -125,7 +125,7 @@ public partial class MainWindow : FluentWindow
         }
         PresetGrid.Columns = wide ? 2 : 5;
         CustomGrid.Columns = wide ? 2 : 5;
-        Resources["TileHeight"] = wide ? 108.0 : 86.0;
+        Resources["TileHeight"] = wide ? 120.0 : 86.0;
     }
 
     // ---------- Preset cards ----------
