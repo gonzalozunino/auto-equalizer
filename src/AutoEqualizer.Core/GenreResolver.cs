@@ -1,0 +1,98 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+
+namespace AutoEqualizer.Core;
+
+/// <summary>The outcome of a genre lookup. <see cref="Genre"/> is null when no source recognised the song.</summary>
+public sealed record GenreResult(Genre? Genre, IReadOnlyList<GenreTag> Tags, bool FromCache = false)
+{
+    public string Describe() => Tags.Count == 0
+        ? "no genre info found"
+        : string.Join(", ", Tags.OrderByDescending(t => t.Weight).Select(t => t.Name).Distinct().Take(4));
+}
+
+/// <summary>Asks every source in parallel, combines their labels, and remembers answers on disk.</summary>
+public sealed class GenreResolver
+{
+    private readonly IReadOnlyList<IGenreSource> _sources;
+    private readonly string? _cachePath;
+    private readonly ConcurrentDictionary<string, CacheEntry> _cache = new();
+    private readonly TimeSpan _timeout;
+
+    public GenreResolver(IReadOnlyList<IGenreSource> sources, string? cachePath = null, TimeSpan? timeout = null)
+    {
+        _sources = sources;
+        _cachePath = cachePath;
+        _timeout = timeout ?? TimeSpan.FromSeconds(8);
+        LoadCache();
+    }
+
+    /// <summary>Errors from individual sources, for the status line. Never thrown.</summary>
+    public event Action<string, Exception>? SourceFailed;
+
+    public async Task<GenreResult> ResolveAsync(TrackInfo track, CancellationToken ct = default)
+    {
+        if (track.IsEmpty) return new GenreResult(null, []);
+
+        if (_cache.TryGetValue(track.CacheKey, out var hit))
+            return new GenreResult(hit.Genre, hit.Tags.Select(t => new GenreTag(t)).ToList(), FromCache: true);
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(_timeout);
+
+        var results = await Task.WhenAll(_sources.Select(async source =>
+        {
+            try
+            {
+                return await source.GetTagsAsync(track, timeout.Token);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                SourceFailed?.Invoke(source.Name, ex);
+                return (IReadOnlyList<GenreTag>)[];
+            }
+        }));
+        ct.ThrowIfCancellationRequested();
+
+        var tags = results.SelectMany(r => r).ToList();
+        var genre = GenreClassifier.Classify(tags);
+
+        // Only remember real answers, so a network hiccup doesn't stick a song on Flat forever.
+        if (genre is not null)
+        {
+            _cache[track.CacheKey] = new CacheEntry(genre.Value, tags.Select(t => t.Name).Distinct().ToList());
+            SaveCache();
+        }
+        return new GenreResult(genre, tags);
+    }
+
+    private void LoadCache()
+    {
+        if (_cachePath is null || !File.Exists(_cachePath)) return;
+        try
+        {
+            var entries = JsonSerializer.Deserialize<Dictionary<string, CacheEntry>>(File.ReadAllText(_cachePath));
+            foreach (var (k, v) in entries ?? []) _cache[k] = v;
+        }
+        catch (Exception)
+        {
+            // Start with an empty cache if the file is unreadable.
+        }
+    }
+
+    private void SaveCache()
+    {
+        if (_cachePath is null) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
+            File.WriteAllText(_cachePath, JsonSerializer.Serialize(_cache));
+        }
+        catch (Exception)
+        {
+            // The cache is only an optimisation.
+        }
+    }
+
+    private sealed record CacheEntry(Genre Genre, List<string> Tags);
+}

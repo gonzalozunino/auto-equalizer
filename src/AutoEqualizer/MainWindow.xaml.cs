@@ -14,9 +14,12 @@ public partial class MainWindow : FluentWindow
     /// <summary>Set by the app when it is really exiting, so closing doesn't just hide to the tray.</summary>
     public bool AllowClose { get; set; }
 
-    public MainWindow(AppState state)
+    private readonly AutoEqController _controller;
+
+    public MainWindow(AppState state, AutoEqController controller)
     {
         _state = state;
+        _controller = controller;
         DataContext = state;
         InitializeComponent();
 
@@ -37,6 +40,7 @@ public partial class MainWindow : FluentWindow
         state.PropertyChanged += OnStateChanged;
         RefreshGenreButtons();
         RefreshOverlayButton();
+        RefreshApoBanner();
     }
 
     private void PickGenre(Genre genre)
@@ -53,6 +57,7 @@ public partial class MainWindow : FluentWindow
         {
             case nameof(AppState.Genre): RefreshGenreButtons(); break;
             case nameof(AppState.OverlayVisible): RefreshOverlayButton(); break;
+            case nameof(AppState.ApoState): RefreshApoBanner(); break;
         }
     }
 
@@ -64,6 +69,35 @@ public partial class MainWindow : FluentWindow
 
     private void RefreshOverlayButton() =>
         OverlayButton.Content = _state.OverlayVisible ? "Hide overlay" : "Show overlay";
+
+    private void RefreshApoBanner()
+    {
+        ApoBanner.Visibility = _state.ApoNeedsAttention ? Visibility.Visible : Visibility.Collapsed;
+        switch (_state.ApoState)
+        {
+            case ApoState.NotInstalled:
+                ApoTitle.Text = "Install Equalizer APO to hear the changes";
+                ApoMessage.Text = "It's the free system-wide equalizer AutoEqualizer controls. During setup, tick the "
+                                  + "speakers or headphones you use, then restart Windows and press Check again.";
+                ApoActionButton.Content = "Download";
+                break;
+            case ApoState.NeedsPermission:
+                ApoTitle.Text = "Allow AutoEqualizer to change Equalizer APO's settings";
+                ApoMessage.Text = "Windows will ask for administrator permission once.";
+                ApoActionButton.Content = "Allow access";
+                break;
+        }
+    }
+
+    private void OnApoAction(object sender, RoutedEventArgs e)
+    {
+        if (_state.ApoState == ApoState.NotInstalled)
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ApoService.DownloadUrl) { UseShellExecute = true });
+        else
+            _controller.FixApoPermissions();
+    }
+
+    private void OnApoRecheck(object sender, RoutedEventArgs e) => _controller.CheckApo();
 
     private void OnOverlayClick(object sender, RoutedEventArgs e) => _state.OverlayVisible = !_state.OverlayVisible;
 

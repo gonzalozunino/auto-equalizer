@@ -15,6 +15,7 @@ public partial class App : Application
     private MainWindow? _main;
     private OverlayWindow? _overlay;
     private TaskbarIcon? _tray;
+    private AutoEqController? _controller;
     private MenuItem? _trayOverlayItem;
     private MenuItem? _trayClickThroughItem;
 
@@ -39,7 +40,8 @@ public partial class App : Application
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
 
-        _main = new MainWindow(_state);
+        _controller = new AutoEqController(_state, Dispatcher);
+        _main = new MainWindow(_state, _controller);
         _overlay = new OverlayWindow(_state);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
         _overlay.OpenAppRequested += (_, _) => ShowMain();
@@ -55,6 +57,8 @@ public partial class App : Application
         // Apply the saved overlay visibility through the normal path so the tray menu stays in sync.
         _state.OverlayVisible = _settings.OverlayVisible;
         if (!_settings.StartMinimized || !_state.OverlayVisible) _main.Show();
+
+        _ = _controller.StartAsync();
     }
 
     private void CreateTray()
@@ -134,6 +138,7 @@ public partial class App : Application
         }
         _overlay?.Close();
         _tray?.Dispose();
+        _controller?.Dispose();
         Shutdown();
     }
 

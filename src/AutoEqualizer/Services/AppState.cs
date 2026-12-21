@@ -16,6 +16,8 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _overlayVisible;
     private bool _overlayClickThrough;
     private double _overlayOpacity = 0.9;
+    private Genre? _detectedGenre;
+    private ApoState _apoState = ApoState.NotInstalled;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -46,6 +48,20 @@ public sealed class AppState : INotifyPropertyChanged
     public bool AutoMode { get => _autoMode; set => Set(ref _autoMode, value); }
 
     public string Status { get => _status; set => Set(ref _status, value); }
+
+    /// <summary>The genre found for the playing song, even when a manual pick is active.</summary>
+    public Genre? DetectedGenre { get => _detectedGenre; set => Set(ref _detectedGenre, value); }
+
+    public ApoState ApoState
+    {
+        get => _apoState;
+        set
+        {
+            if (Set(ref _apoState, value)) OnPropertyChanged(nameof(ApoNeedsAttention));
+        }
+    }
+
+    public bool ApoNeedsAttention => _apoState != ApoState.Ready;
 
     public bool OverlayVisible { get => _overlayVisible; set => Set(ref _overlayVisible, value); }
 

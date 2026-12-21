@@ -25,6 +25,7 @@
         <Grid Grid.Row="1" Margin="24,4,24,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -63,20 +64,40 @@
                 </Grid>
             </ui:Card>
 
+            <!-- Equalizer APO setup banner -->
+            <Border x:Name="ApoBanner" Grid.Row="1" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
+                    Background="#33FFB900" BorderBrush="#66FFB900" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="ApoTitle" FontWeight="SemiBold" />
+                        <TextBlock x:Name="ApoMessage" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="12.5"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <ui:Button x:Name="ApoActionButton" Appearance="Primary" Click="OnApoAction" />
+                        <ui:Button Content="Check again" Margin="8,0,0,0" Click="OnApoRecheck" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- Equalizer -->
-            <ui:Card Grid.Row="1" Margin="0,12,0,0" Padding="16,14" VerticalContentAlignment="Stretch">
+            <ui:Card Grid.Row="2" Margin="0,12,0,0" Padding="16,14" VerticalContentAlignment="Stretch">
                 <controls:EqVisualizer Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" MinHeight="200" />
             </ui:Card>
 
             <!-- Genre picker -->
-            <StackPanel Grid.Row="2" Margin="0,16,0,0">
+            <StackPanel Grid.Row="3" Margin="0,16,0,0">
                 <TextBlock Text="Genre preset" FontSize="13" FontWeight="SemiBold" Margin="2,0,0,8"
                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <WrapPanel x:Name="GenrePanel" />
             </StackPanel>
 
             <!-- Overlay and status -->
-            <Grid Grid.Row="3" Margin="0,14,0,0">
+            <Grid Grid.Row="4" Margin="0,14,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
