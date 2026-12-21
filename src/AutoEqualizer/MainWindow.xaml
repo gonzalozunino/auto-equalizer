@@ -22,6 +22,57 @@
         <SolidColorBrush x:Key="Amber" Color="#FFCF7A" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
+        <!-- Editor band slider: invisible track, round knob ringed in the band's colour (Foreground).
+             The rail and coloured bar behind it are drawn by BandRail. -->
+        <Style x:Key="BandSlider" TargetType="Slider">
+            <Setter Property="Orientation" Value="Vertical" />
+            <Setter Property="IsMoveToPointEnabled" Value="True" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Border Background="Transparent">
+                        <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" Opacity="0" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="18" Height="18" Focusable="False">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent">
+                                                <Ellipse x:Name="Glow" Width="26" Height="26" Margin="-4"
+                                                         Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"
+                                                         Opacity="0" />
+                                                <Ellipse x:Name="Knob" Fill="White" StrokeThickness="3"
+                                                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Glow" Property="Opacity" Value="0.3" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="Glow" Property="Opacity" Value="0.45" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                    <Setter TargetName="Glow" Property="Opacity" Value="0.45" />
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Preset card: rounded, flat, highlights on hover. Selected look is set from code. -->
         <Style x:Key="TileButton" TargetType="Button">
             <Setter Property="Background" Value="#26262F" />
@@ -208,13 +259,13 @@
             <!-- Preset editor -->
             <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
                     Background="{StaticResource CardBg}" CornerRadius="10" Padding="16,14">
-                <StackPanel>
-                    <DockPanel>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
                         <ui:Button x:Name="EditorDeleteButton" DockPanel.Dock="Right" Content="Delete preset" Appearance="Transparent"
                                    Foreground="#FF9B8F" Click="OnEditorDelete" />
                         <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
-                    <Grid Margin="0,10,0,0">
+                    <Grid DockPanel.Dock="Top" Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -225,10 +276,21 @@
                         <ui:Button x:Name="EditorSaveButton" Grid.Column="2" Content="Save" Appearance="Primary" Margin="8,0,0,0"
                                    Click="OnEditorSave" />
                     </Grid>
-                    <UniformGrid x:Name="SliderGrid" Columns="10" Margin="0,14,0,0" />
-                    <TextBlock x:Name="EditorHint" Text="Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off."
-                               FontSize="14.5" Foreground="{StaticResource Hint}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                </StackPanel>
+                    <TextBlock x:Name="EditorHint" DockPanel.Dock="Bottom" Text="Move each band and watch the curve. You hear it live. Using one of your presets turns Auto off."
+                               FontSize="14.5" Foreground="{StaticResource Hint}" Margin="0,12,0,0" TextWrapping="Wrap" />
+                    <!-- Sliders: centred in whatever space is left (the whole column when maximized). -->
+                    <Border x:Name="SliderHost" Margin="0,16,0,0" SizeChanged="OnSliderHostSizeChanged">
+                        <Grid VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="44" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Top margin = value text (20) + gap (10), so the scale lines up with the tracks. -->
+                            <controls:BandScale x:Name="SliderScale" VerticalAlignment="Top" Margin="0,30,0,0" Height="180" />
+                            <UniformGrid x:Name="SliderGrid" Grid.Column="1" Columns="10" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
             </Border>
 
             <!-- Settings -->

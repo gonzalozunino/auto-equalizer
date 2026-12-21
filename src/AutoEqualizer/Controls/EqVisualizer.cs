@@ -209,7 +209,7 @@ public sealed class EqVisualizer : FrameworkElement
         dc.DrawText(ft, at);
     }
 
-    private static Color ColorAt(double t)
+    internal static Color ColorAt(double t)
     {
         var scaled = t * (Palette.Length - 1);
         var i = Math.Min((int)scaled, Palette.Length - 2);
