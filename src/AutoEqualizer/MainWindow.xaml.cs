@@ -236,6 +236,7 @@ public partial class MainWindow : FluentWindow
         EditorName.ToolTip = isDefault ? "Default can't be renamed" : null;
         EditorHint.Text = isDefault ? DefaultHint : NormalHint;
         BrowsePanel.Visibility = Visibility.Collapsed;
+        SettingsPanel.Visibility = Visibility.Collapsed;
         EditorPanel.Visibility = Visibility.Visible;
         _state.Status = preset is null ? "Creating a new preset"
             : isDefault ? "Editing Default, the preset used whenever no genre is found"
@@ -343,6 +344,36 @@ public partial class MainWindow : FluentWindow
     private void OnApoRecheck(object sender, RoutedEventArgs e) => _controller.CheckApo();
 
     private void OnOverlayMode(object sender, RoutedEventArgs e) => _state.OverlayVisible = true;
+
+    // ---------- Settings ----------
+
+    private void OnSettings(object sender, RoutedEventArgs e)
+    {
+        if (SettingsPanel.Visibility == Visibility.Visible)
+        {
+            CloseSettings();
+            return;
+        }
+        if (_isEditorOpen) CloseEditor();
+        BrowsePanel.Visibility = Visibility.Collapsed;
+        SettingsPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OnSettingsDone(object sender, RoutedEventArgs e) => CloseSettings();
+
+    private void CloseSettings()
+    {
+        SettingsPanel.Visibility = Visibility.Collapsed;
+        BrowsePanel.Visibility = Visibility.Visible;
+    }
+
+    private void OnClearCache(object sender, RoutedEventArgs e) => _controller.ClearGenreCache();
+
+    private void OnOpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        e.Handled = true;
+    }
 
     protected override void OnClosing(CancelEventArgs e)
     {

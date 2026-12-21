@@ -36,6 +36,7 @@ public partial class App : Application
         _state = new AppState
         {
             AutoMode = _settings.AutoMode,
+            OnlineLookup = _settings.EffectiveOnlineLookup,
             OverlayOpacity = _settings.OverlayOpacity,
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
@@ -121,6 +122,9 @@ public partial class App : Application
                 break;
             case nameof(AppState.AutoMode):
                 _settings.AutoMode = _state.AutoMode;
+                break;
+            case nameof(AppState.OnlineLookup):
+                _settings.OnlineLookup = _state.OnlineLookup;
                 break;
             case nameof(AppState.GenreName):
                 if (_tray is not null) _tray.ToolTipText = $"AutoEqualizer: {_state.GenreName}";

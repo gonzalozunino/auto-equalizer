@@ -20,6 +20,7 @@ public sealed class AutoEqController : IDisposable
     private readonly DispatcherTimer _applyTimer;
     private CancellationTokenSource? _lookup;
     private string? _currentKey;
+    private TrackInfo? _currentTrack;
 
     public AutoEqController(AppState state, Dispatcher ui, Settings settings)
     {
@@ -84,6 +85,7 @@ public sealed class AutoEqController : IDisposable
         if (track is null)
         {
             _currentKey = null;
+            _currentTrack = null;
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
             return;
@@ -91,12 +93,34 @@ public sealed class AutoEqController : IDisposable
 
         if (track.CacheKey == _currentKey) return;
         _currentKey = track.CacheKey;
+        _currentTrack = track;
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
 
+        StartLookup(track);
+    }
+
+    private void StartLookup(TrackInfo track)
+    {
         _lookup?.Cancel();
+        if (!_state.OnlineLookup)
+        {
+            // Nothing leaves the PC: Auto uses Default for every song.
+            _state.DetectedGenre = null;
+            _state.GenreNotFound = true;
+            _state.Status = "Online lookup is off: nothing is sent. Auto uses Default for every song.";
+            if (_state.AutoMode) FollowDetected();
+            return;
+        }
         _lookup = new CancellationTokenSource();
         _ = LookUpAsync(track, _lookup.Token);
+    }
+
+    /// <summary>Forgets genres found so far; they are only stored on this PC.</summary>
+    public void ClearGenreCache()
+    {
+        _resolver.ClearCache();
+        _state.Status = "Genre cache cleared.";
     }
 
     private async Task LookUpAsync(TrackInfo track, CancellationToken ct)
@@ -219,6 +243,9 @@ public sealed class AutoEqController : IDisposable
                 break;
             case nameof(AppState.AutoMode) when _state.AutoMode:
                 FollowDetected();
+                break;
+            case nameof(AppState.OnlineLookup):
+                if (_currentTrack is { } track) StartLookup(track);
                 break;
         }
     }

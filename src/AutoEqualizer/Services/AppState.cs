@@ -19,6 +19,7 @@ public sealed class AppState : INotifyPropertyChanged
     private double _overlayOpacity = 0.9;
     private Genre? _detectedGenre;
     private bool _genreNotFound;
+    private bool _onlineLookup = true;
     private ApoState _apoState = ApoState.NotInstalled;
     private CustomPreset? _activeCustom;
     private IReadOnlyList<double>? _previewGains;
@@ -99,6 +100,20 @@ public sealed class AppState : INotifyPropertyChanged
             if (Set(ref _genreNotFound, value)) OnPropertyChanged(nameof(ShowNotFound));
         }
     }
+
+    /// <summary>When off, nothing is sent over the network and Auto uses Default for every song.</summary>
+    public bool OnlineLookup
+    {
+        get => _onlineLookup;
+        set
+        {
+            if (Set(ref _onlineLookup, value)) OnPropertyChanged(nameof(NotFoundText));
+        }
+    }
+
+    public string NotFoundText => _onlineLookup
+        ? "Genre not found for this song. Using your Default preset."
+        : "Online lookup is off. Using your Default preset.";
 
     /// <summary>Auto is using Default because no genre was found: drives the message and the amber highlight.</summary>
     public bool ShowNotFound => _genreNotFound && _autoMode;

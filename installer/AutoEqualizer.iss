@@ -15,6 +15,7 @@ DefaultDirName={autopf}\AutoEqualizer
 DefaultGroupName=AutoEqualizer
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
+InfoBeforeFile=privacy-notice.txt
 OutputDir=..\dist
 OutputBaseFilename=AutoEqualizer-Setup
 SetupIconFile=..\src\AutoEqualizer\Assets\app.ico
@@ -30,13 +31,22 @@ SolidCompression=yes
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+english.WizardInfoBefore=Privacy and system changes
+english.InfoBeforeLabel=Please read this before continuing.
+english.InfoBeforeClickLabel=When you are ready to continue with Setup, click Next.
+
 [CustomMessages]
 english.InstallingApo=Installing Equalizer APO. When the device list appears, tick the speakers or headphones you use and confirm.
 english.StartWithWindows=Start AutoEqualizer with Windows
+english.StartupGroup=Startup:
+english.GenreGroup=Genre detection:
+english.OnlineLookup=Look up song genres online (Apple iTunes). Untick to send nothing; Auto then uses your Default preset.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "startup"; Description: "{cm:StartWithWindows}"
+Name: "startup"; Description: "{cm:StartWithWindows}"; GroupDescription: "{cm:StartupGroup}"
+Name: "lookup"; Description: "{cm:OnlineLookup}"; GroupDescription: "{cm:GenreGroup}"
 
 [Files]
 Source: "..\publish\AutoEqualizer.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -53,6 +63,12 @@ Name: "{autodesktop}\AutoEqualizer"; Filename: "{app}\AutoEqualizer.exe"; Tasks:
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "AutoEqualizer"; \
   ValueData: """{app}\AutoEqualizer.exe"""; Flags: uninsdeletevalue; Tasks: startup
+; The app reads this until the user changes the setting in the app itself.
+Root: HKCU; Subkey: "Software\AutoEqualizer"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\AutoEqualizer"; ValueType: dword; ValueName: "OnlineLookup"; ValueData: 1; \
+  Flags: uninsdeletevalue; Tasks: lookup
+Root: HKCU; Subkey: "Software\AutoEqualizer"; ValueType: dword; ValueName: "OnlineLookup"; ValueData: 0; \
+  Flags: uninsdeletevalue; Tasks: not lookup
 
 [Run]
 Filename: "{tmp}\EqualizerAPO-x64.exe"; Parameters: "/S"; StatusMsg: "{cm:InstallingApo}"; \

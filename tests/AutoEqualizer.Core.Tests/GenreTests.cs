@@ -131,6 +131,24 @@ public class ResolverTests
     }
 
     [Fact]
+    public async Task ClearCacheForgetsAndDeletesFile()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"ae-cache-{Guid.NewGuid()}.json");
+        var source = new StubSource("A", _ => [new GenreTag("jazz")]);
+        var track = new TrackInfo("So What", "Miles Davis");
+        var resolver = new GenreResolver([source], path);
+        await resolver.ResolveAsync(track);
+        Assert.True(File.Exists(path));
+
+        resolver.ClearCache();
+
+        Assert.False(File.Exists(path));
+        Assert.False((await resolver.ResolveAsync(track)).FromCache);
+        Assert.Equal(2, source.Calls);
+        File.Delete(path);
+    }
+
+    [Fact]
     public async Task CachesAnswersOnDisk()
     {
         var path = Path.Combine(Path.GetTempPath(), $"ae-cache-{Guid.NewGuid()}.json");
