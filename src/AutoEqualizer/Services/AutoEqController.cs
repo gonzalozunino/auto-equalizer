@@ -239,6 +239,7 @@ public sealed class AutoEqController : IDisposable
         {
             case nameof(AppState.Gains):
                 _applyTimer.Stop();
+                _applyTimer.Interval = TimeSpan.FromMilliseconds(80);
                 _applyTimer.Start();
                 break;
             case nameof(AppState.AutoMode) when _state.AutoMode:
@@ -250,12 +251,31 @@ public sealed class AutoEqController : IDisposable
         }
     }
 
+    private const string ApoErrorPrefix = "Couldn't update Equalizer APO: ";
+
+    private int _applyFailures;
+
     private void ApplyToApo()
     {
         if (_state.ApoState != ApoState.Ready) return;
         var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
-        if (!_apo.Apply(preset, _state.GenreName))
-            _state.Status = $"Couldn't update Equalizer APO: {_apo.LastError}";
+        if (_apo.Apply(preset, _state.GenreName))
+        {
+            _applyFailures = 0;
+            if (_state.Status.StartsWith(ApoErrorPrefix, StringComparison.Ordinal))
+                _state.Status = "Equalizer APO updated."; // Don't leave a stale error on screen.
+            return;
+        }
+        // The old preset is still intact. Try again shortly; only report it if it keeps failing.
+        if (++_applyFailures < 5)
+        {
+            _applyTimer.Stop();
+            _applyTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _applyTimer.Start();
+            return;
+        }
+        _applyFailures = 0;
+        _state.Status = $"{ApoErrorPrefix}{_apo.LastError}";
     }
 
     public void Dispose()

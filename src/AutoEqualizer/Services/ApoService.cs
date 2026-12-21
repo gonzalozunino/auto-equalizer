@@ -79,33 +79,17 @@ public sealed class ApoService
         }
     }
 
-    /// <summary>Writes the preset. APO picks the change up within a moment, no restart needed.</summary>
+    /// <summary>
+    /// Writes the preset. APO picks the change up within a moment, no restart needed. False means the file
+    /// couldn't be replaced right now (APO had it open): the previous preset stays intact, so just try again.
+    /// </summary>
     public bool Apply(EqPreset preset, string? name = null)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
-        var text = ApoConfig.RenderPreset(preset, name);
-        // APO may be reading the file at the same moment; retry briefly.
-        for (var attempt = 0; attempt < 5; attempt++)
-        {
-            try
-            {
-                var tmp = path + ".tmp";
-                File.WriteAllText(tmp, text);
-                File.Move(tmp, path, overwrite: true);
-                return true;
-            }
-            catch (IOException) when (attempt < 4)
-            {
-                Thread.Sleep(40);
-            }
-            catch (Exception ex)
-            {
-                LastError = ex.Message;
-                return false;
-            }
-        }
-        return false;
+        var error = SafeFileWriter.Write(path, ApoConfig.RenderPreset(preset, name));
+        LastError = error?.Message;
+        return error is null;
     }
 
     /// <summary>
