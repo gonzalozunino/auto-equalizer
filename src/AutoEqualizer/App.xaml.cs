@@ -14,10 +14,12 @@ public partial class App : Application
     private AppState _state = new();
     private MainWindow? _main;
     private OverlayWindow? _overlay;
+    private SetupWindow? _setup;
     private TaskbarIcon? _tray;
     private AutoEqController? _controller;
     private MenuItem? _trayOverlayItem;
     private MenuItem? _trayClickThroughItem;
+    private bool _exiting;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -56,11 +58,41 @@ public partial class App : Application
         CreateTray();
         _state.PropertyChanged += OnStateChanged;
 
+        _main.SetupRequested += (_, _) => ShowSetup();
+        _ = _controller.StartAsync(); // Checks Equalizer APO before its first await.
+
         // Start in whichever mode the user left the app in.
         _state.OverlayVisible = _settings.OverlayVisible;
-        if (!_state.OverlayVisible && !_settings.StartMinimized) _main.Show();
+        var atSignIn = StorePackage.LaunchedAtStartup();
 
-        _ = _controller.StartAsync();
+        // Store build without a working Equalizer APO: the setup screen comes first.
+        // At sign-in it only reappears if the user restarted Windows from it.
+        if (StorePackage.IsPackaged && _controller.Apo.SetupStep != Core.ApoSetupStep.Done && (!atSignIn || _settings.SetupPending))
+        {
+            ShowSetup();
+            return;
+        }
+
+        // At sign-in (Store startup task) it starts quietly in the tray.
+        if (!_state.OverlayVisible && !_settings.StartMinimized && !atSignIn) _main.Show();
+    }
+
+    private void ShowSetup()
+    {
+        if (_controller is null) return;
+        if (_setup is not null)
+        {
+            _setup.Activate();
+            return;
+        }
+        _main?.Hide();
+        _setup = new SetupWindow(_controller, _settings);
+        _setup.Finished += (_, _) =>
+        {
+            _setup = null;
+            if (!_exiting && !_state.OverlayVisible) ShowMain();
+        };
+        _setup.Show();
     }
 
     private void CreateTray()
@@ -151,6 +183,8 @@ public partial class App : Application
 
     private void ExitApp()
     {
+        _exiting = true;
+        _setup?.Close();
         _settings.Save();
         if (_main is not null)
         {

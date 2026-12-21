@@ -21,6 +21,29 @@ public sealed class ApoService
     public ApoState State { get; private set; } = ApoState.NotInstalled;
     public string? LastError { get; private set; }
 
+    /// <summary>When Equalizer APO's folder was created, i.e. when it was installed.</summary>
+    public DateTime? InstalledAtUtc
+    {
+        get
+        {
+            try
+            {
+                var dir = ConfigDir is null ? null : Directory.GetParent(ConfigDir);
+                return dir is { Exists: true } ? dir.CreationTimeUtc : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    public static DateTime LastBootUtc => DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
+
+    /// <summary>Which step of the first-run setup screen applies right now.</summary>
+    public ApoSetupStep SetupStep =>
+        ApoSetup.StepFor(State != ApoState.NotInstalled, State == ApoState.Ready, InstalledAtUtc, LastBootUtc);
+
     /// <summary>Looks for APO and, if found, makes sure config.txt loads our preset (backing up the old one once).</summary>
     public ApoState Initialize()
     {

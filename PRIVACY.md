@@ -25,13 +25,14 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
 - `presets.json`: your own presets, including Default.
 - `settings.json`: your preferences.
 
-Uninstalling removes the app; delete that folder to remove these files too.
+Uninstalling removes the app; delete that folder to remove these files too. The Microsoft Store version keeps the
+same files in its own app data folder, which Windows deletes when you uninstall it.
 
 ## Turning it off
 
 The lookup is optional:
 
-- **During installation**, untick **Look up song genres online (Apple iTunes)**.
+- **During installation** from GitHub, untick **Look up song genres online (Apple iTunes)**.
 - **In the app**, open **Settings** (gear button in the title bar) and turn off **Look up genres online**.
 
 With it off, AutoEqualizer sends nothing at all. Auto then uses your **Default** preset for every song, and
@@ -41,7 +42,8 @@ you can still pick any preset by hand.
 
 AutoEqualizer only opens a web page when you click a link in it, such as **Download** for Equalizer APO,
 and then it is your browser that opens the page. The installer contains everything it needs and downloads
-nothing.
+nothing. The Microsoft Store version doesn't include Equalizer APO; its setup screen links to APO's official
+download page, which opens in your browser.
 
 ## Changes and contact
 

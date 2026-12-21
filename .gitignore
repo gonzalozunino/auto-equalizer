@@ -7,3 +7,4 @@ publish/
 TestResults/
 dist/
 installer/redist/
+msix-layout/
