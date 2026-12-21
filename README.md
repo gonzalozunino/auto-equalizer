@@ -1,38 +1,52 @@
 # AutoEqualizer
 
-A Windows 11 app that switches your equalizer to match the genre of the song playing in Spotify.
-Rolling Stones gets the Rock preset, Metallica gets Metal, and so on.
+**Your music, tuned to every song, automatically.**
 
-- Fluent design (dark theme, Mica background) built with WPF and [WPF-UI](https://github.com/lepoco/wpfui).
-- **Overlay mode:** a small always-on-top panel that shows only the animated EQ and current genre.
-  Drag it anywhere, change its opacity, or make it click-through so it can sit over games and videos.
-- Lives in the system tray. Closing the window keeps it running.
-- The EQ itself is applied system-wide through [Equalizer APO](https://sourceforge.net/projects/equalizerapo/)
-  (Spotify's built-in equalizer can't be controlled by other apps).
+AutoEqualizer listens to what you're playing and reshapes your sound to fit it. Put on the Rolling Stones and
+the guitars and drums get room to breathe. Switch to Metallica and the low end tightens and the highs bite.
+Jump to Miles Davis, Bad Bunny or Debussy and the curve glides to match, song after song, without you touching
+a slider.
+
+It works system-wide on Windows, with Spotify or any player that shows up in Windows' media controls, and it
+needs no accounts, keys or logins: install it, press play, and it does the rest.
+
+## Highlights
+
+- **Per-song genre detection.** Each track is looked up in Apple's free iTunes catalog and mapped to one of
+  ten presets: Rock, Metal, Pop, Hip-hop, Electronic, Jazz, Classical, Acoustic, Latin and R&B. If the song
+  isn't listed it uses the artist's usual genre; if nothing is found the EQ stays flat.
+- **Smooth, system-wide EQ.** A 10-band curve is applied to everything you hear through
+  [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom so boosted bands
+  never clip. Spotify's own equalizer can't be controlled by other apps; this one can.
+- **Overlay mode.** A small, translucent, always-on-top panel shows only the animated EQ and the current
+  genre. Drag it anywhere, set its opacity, or make it click-through so it can sit over a game or a video.
+- **Designed for Windows 11.** Fluent look with a dark theme and Mica background, built with WPF and
+  [WPF-UI](https://github.com/lepoco/wpfui). Lives quietly in the system tray.
+- **Your call, any time.** Pick a preset by hand and it stays until you switch Auto back on.
+- **Free and open source** under the MIT license.
 
 ## Download
 
-Get **`AutoEqualizer-Setup.exe`** from the [latest release](../../releases/latest). It installs the app and,
-if you don't have it yet, Equalizer APO too: tick your speakers or headphones when asked, and restart once.
-For Windows 10 (2004 or newer) and Windows 11, 64-bit.
+Get **`AutoEqualizer-Setup.exe`** from the
+[latest release](https://github.com/gonzalozunino/auto-equalizer/releases/latest).
+It installs the app and, if you don't have it yet, Equalizer APO too: tick your speakers or headphones
+when asked and restart once. For Windows 10 (2004 or newer) and Windows 11, 64-bit.
 
-Already have Equalizer APO? `AutoEqualizer.exe` on the same page is a portable single file, no install needed.
-Windows SmartScreen may warn that the app is unrecognised because it isn't code-signed; choose
+Already have Equalizer APO? `AutoEqualizer.exe` on the same page is a portable single file, no install
+needed. Windows SmartScreen may warn that the app is unrecognised because it isn't code-signed; choose
 **More info → Run anyway**.
 
-Builds of every commit are also available under **Actions → Build** (artifact `AutoEqualizer-win-x64`).
+Builds of every commit are also available under
+[Actions → Build](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/build.yml).
 
-## First-time setup
+## How it works
 
-1. **Equalizer APO.** The setup installs it for you (portable exe: install it yourself), tick the speakers or
-   headphones you listen on, and restart Windows. AutoEqualizer then takes over its config (your old `config.txt` is backed up as
-   `config.before-autoequalizer.txt`). If Windows blocks the write, the app shows an "Allow access" button.
-2. **That's it.** Play music in Spotify (or any player that shows up in Windows' media controls).
+1. Windows tells AutoEqualizer which song is playing (the same info as the volume flyout), preferring Spotify.
+2. The song's genre is looked up in the iTunes catalog and cached, so repeat plays are instant.
+3. The matching preset is written to Equalizer APO, which applies it within a moment.
 
-Genres come from the song's entry in Apple's free [iTunes Search API](https://performance-partners.apple.com/search-api),
-which needs no key or account. If a song isn't found, the EQ stays flat.
-
-The current song is read from Windows' media controls, so detection itself needs no login.
+On first run AutoEqualizer takes over Equalizer APO's `config.txt`; your previous one is saved as
+`config.before-autoequalizer.txt`. If Windows blocks the write, the app shows an **Allow access** button.
 
 ## Build locally
 
