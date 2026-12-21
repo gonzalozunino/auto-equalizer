@@ -126,6 +126,7 @@ public partial class MainWindow : FluentWindow
         PresetGrid.Columns = wide ? 2 : 5;
         CustomGrid.Columns = wide ? 2 : 5;
         Resources["TileHeight"] = wide ? 120.0 : 86.0;
+        UpdateTrackHeight();
     }
 
     // ---------- Preset cards ----------
@@ -251,33 +252,75 @@ public partial class MainWindow : FluentWindow
 
     // ---------- Editor ----------
 
+    private const double TrackHeight = 180, WideTrackMax = 420;
+    private static readonly Brush ZeroValueBrush = Frozen(Color.FromRgb(0xA9, 0xA9, 0xB6));
+    private static readonly Brush BandLabelBrush = Frozen(Color.FromRgb(0xCF, 0xCF, 0xD8));
+    private readonly List<BandRail> _rails = [];
+
     private void BuildSliders()
     {
         for (var i = 0; i < EqBands.Count; i++)
         {
             var index = i;
-            var value = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+            var color = Frozen(EqVisualizer.ColorAt(i / (double)(EqBands.Count - 1)));
+            var value = new TextBlock
+            {
+                FontSize = 15, FontWeight = FontWeights.Bold, Height = 20, Margin = new Thickness(0, 0, 0, 10),
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            var rail = new BandRail { Fill = color, Height = TrackHeight };
             var slider = new Slider
             {
-                Orientation = Orientation.Vertical, Minimum = EqPreset.MinGain, Maximum = EqPreset.MaxGain, Height = 130,
+                Style = (Style)FindResource("BandSlider"), Foreground = color,
+                Minimum = EqPreset.MinGain, Maximum = EqPreset.MaxGain, Height = TrackHeight, Width = 28,
                 TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 3,
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 4),
+                HorizontalAlignment = HorizontalAlignment.Center,
             };
             System.Windows.Automation.AutomationProperties.SetName(slider, $"{EqBands.Label(EqBands.Frequencies[i])} Hz band");
             slider.ValueChanged += (_, e) =>
             {
                 _draft[index] = e.NewValue;
-                value.Text = FormatDb(e.NewValue);
+                ShowValue(value, rail, e.NewValue);
                 if (_isEditorOpen) _state.PreviewGains = _draft.ToArray();
             };
-            var label = new TextBlock { Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 13, Foreground = Frozen(Color.FromRgb(0xB4, 0xB4, 0xC0)), HorizontalAlignment = HorizontalAlignment.Center };
+            var label = new TextBlock
+            {
+                Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 15, Foreground = BandLabelBrush,
+                Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            var track = new Grid();
+            track.Children.Add(rail);
+            track.Children.Add(slider);
             var column = new StackPanel();
             column.Children.Add(value);
-            column.Children.Add(slider);
+            column.Children.Add(track);
             column.Children.Add(label);
             SliderGrid.Children.Add(column);
             _sliders.Add((slider, value));
+            _rails.Add(rail);
+            ShowValue(value, rail, 0);
         }
+    }
+
+    private static void ShowValue(TextBlock text, BandRail rail, double v)
+    {
+        text.Text = FormatDb(v);
+        text.Foreground = v == 0 ? ZeroValueBrush : Brushes.White;
+        rail.Value = v;
+    }
+
+    // Maximized, the editor fills the right column: the tracks grow (up to 420 px) and stay centred.
+    // In the normal window the editor sizes to its content, so the tracks stay at 180 px.
+    private void OnSliderHostSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTrackHeight();
+
+    private void UpdateTrackHeight()
+    {
+        // Value (20 + 10) and frequency (10 + 20) rows around each track.
+        var height = _isWide == true ? Math.Clamp(Math.Floor(SliderHost.ActualHeight - 70), TrackHeight, WideTrackMax) : TrackHeight;
+        if (Math.Abs(SliderScale.Height - height) < 1) return;
+        SliderScale.Height = height;
+        foreach (var (slider, _) in _sliders) slider.Height = height;
+        foreach (var rail in _rails) rail.Height = height;
     }
 
     private static string FormatDb(double v) => v > 0 ? $"+{v:0}" : $"{v:0}";
@@ -288,7 +331,7 @@ public partial class MainWindow : FluentWindow
         var start = preset?.Gains ?? _state.Gains;
         _isEditorOpen = false; // Don't preview while loading values.
         for (var i = 0; i < EqBands.Count; i++) _sliders[i].Slider.Value = start[i];
-        for (var i = 0; i < EqBands.Count; i++) _sliders[i].Value.Text = FormatDb(_sliders[i].Slider.Value);
+        for (var i = 0; i < EqBands.Count; i++) ShowValue(_sliders[i].Value, _rails[i], _sliders[i].Slider.Value);
         _isEditorOpen = true;
         _state.PreviewGains = _draft.ToArray();
 
