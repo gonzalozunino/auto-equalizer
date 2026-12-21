@@ -1,0 +1,40 @@
+<ui:FluentWindow x:Class="AutoEqualizer.SetupWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="AutoEqualizer setup"
+                 Width="720" SizeToContent="Height" ResizeMode="CanMinimize"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 Icon="pack://application:,,,/Assets/app.ico">
+    <StackPanel>
+        <ui:TitleBar Title="AutoEqualizer" ShowMaximize="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <StackPanel Margin="40,10,40,24">
+            <TextBlock Text="One step before the music" FontSize="24" FontWeight="Bold" />
+            <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="14" LineHeight="21" Foreground="#A9A9B6">
+                AutoEqualizer shapes your sound through <Run Text="Equalizer APO" FontWeight="SemiBold" Foreground="#DCDCE2" />,
+                a free, open-source system equalizer. Windows doesn't let Store apps install it for you,
+                so it takes a minute to set up once.
+            </TextBlock>
+
+            <!-- Steps: filled in from code -->
+            <StackPanel x:Name="Steps" Margin="0,18,0,0" />
+
+            <Grid Margin="0,18,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="Footer" VerticalAlignment="Center" FontSize="12.5" Foreground="#A9A9B6" TextWrapping="Wrap" />
+                <ui:Button x:Name="SkipButton" Grid.Column="1" Margin="12,0,0,0" Click="OnSkip" />
+            </Grid>
+        </StackPanel>
+    </StackPanel>
+</ui:FluentWindow>

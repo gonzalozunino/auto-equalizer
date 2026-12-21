@@ -40,6 +40,9 @@ public partial class MainWindow : FluentWindow
     /// <summary>Set by the app when it is really exiting, so closing doesn't just hide to the tray.</summary>
     public bool AllowClose { get; set; }
 
+    /// <summary>The Store build opens its step-by-step setup screen instead of a bare download link.</summary>
+    public event EventHandler? SetupRequested;
+
     public MainWindow(AppState state, AutoEqController controller)
     {
         _state = state;
@@ -323,19 +326,21 @@ public partial class MainWindow : FluentWindow
                 ApoTitle.Text = "Install Equalizer APO to hear the changes";
                 ApoMessage.Text = "It's the free system-wide equalizer AutoEqualizer controls. During setup, tick the "
                                   + "speakers or headphones you use, then restart Windows and press Check again.";
-                ApoActionButton.Content = "Download";
+                ApoActionButton.Content = StorePackage.IsPackaged ? "Set up" : "Download";
                 break;
             case ApoState.NeedsPermission:
                 ApoTitle.Text = "Allow AutoEqualizer to change Equalizer APO's settings";
                 ApoMessage.Text = "Windows will ask for administrator permission once.";
-                ApoActionButton.Content = "Allow access";
+                ApoActionButton.Content = StorePackage.IsPackaged ? "Set up" : "Allow access";
                 break;
         }
     }
 
     private void OnApoAction(object sender, RoutedEventArgs e)
     {
-        if (_state.ApoState == ApoState.NotInstalled)
+        if (StorePackage.IsPackaged)
+            SetupRequested?.Invoke(this, EventArgs.Empty);
+        else if (_state.ApoState == ApoState.NotInstalled)
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ApoService.DownloadUrl) { UseShellExecute = true });
         else
             _controller.FixApoPermissions();

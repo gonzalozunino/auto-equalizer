@@ -14,6 +14,9 @@ public sealed class Settings
     public bool AutoMode { get; set; } = true;
     public bool StartMinimized { get; set; }
 
+    /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
+    public bool SetupPending { get; set; }
+
     /// <summary>Send the playing song's title and artist to Apple's iTunes Search API to find its genre.
     /// Null until the user decides in the app; then the installer's choice (or on) applies.</summary>
     public bool? OnlineLookup { get; set; }
