@@ -16,8 +16,6 @@ public sealed class AutoEqController : IDisposable
     private readonly GenreResolver _resolver;
     private readonly HttpClient _http;
     private readonly Settings _settings;
-    private readonly ProtectedTokenStore _tokens = new();
-    private SpotifyAuth? _spotify;
     private CancellationTokenSource? _lookup;
     private string? _currentKey;
 
@@ -31,15 +29,9 @@ public sealed class AutoEqController : IDisposable
 
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AutoEqualizer", "genre-cache.json");
-        if (!string.IsNullOrWhiteSpace(settings.SpotifyClientId))
-            _spotify = new SpotifyAuth(_http, settings.SpotifyClientId, _tokens);
-        _state.SpotifyConnected = _spotify?.IsConnected == true;
-
-        // First the exact song's tags on Last.fm. If they don't name a genre, fall back to the artist level:
-        // Spotify's artist genres combined with MusicBrainz (free, no account).
+        // Genre comes from the exact song's Last.fm tags. No tags with a genre means a flat EQ.
         var lastFm = new LastFmGenreSource(_http, () => string.IsNullOrWhiteSpace(_settings.LastFmApiKey) ? BuiltInLastFmKey : _settings.LastFmApiKey);
-        var spotifySource = new SpotifyGenreSource(_http, ct => _spotify is { } s ? s.GetAccessTokenAsync(ct) : Task.FromResult<string?>(null));
-        _resolver = new GenreResolver([[lastFm], [spotifySource, new MusicBrainzGenreSource(_http)]], cache);
+        _resolver = new GenreResolver([lastFm], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
         _state.PropertyChanged += OnStateChanged;
@@ -79,44 +71,6 @@ public sealed class AutoEqController : IDisposable
         else _state.Status = "Equalizer APO access wasn't granted.";
     }
 
-    public string? SpotifyClientId => _settings.SpotifyClientId;
-
-    /// <summary>Saves the Client ID and opens the Spotify login page in the browser.</summary>
-    public async Task ConnectSpotifyAsync(string clientId)
-    {
-        clientId = clientId.Trim();
-        if (clientId.Length < 16)
-        {
-            _state.Status = "That doesn't look like a Spotify Client ID.";
-            return;
-        }
-        _settings.SpotifyClientId = clientId;
-        _settings.Save();
-        _spotify = new SpotifyAuth(_http, clientId, _tokens);
-        _state.Status = "Waiting for you to approve in the browser…";
-        try
-        {
-            await _spotify.ConnectAsync(url =>
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }),
-                CancellationToken.None);
-            _state.SpotifyConnected = true;
-            _state.Status = "Spotify connected";
-            _currentKey = null; // Look the current song up again with Spotify's genres.
-        }
-        catch (Exception ex)
-        {
-            _state.SpotifyConnected = false;
-            _state.Status = $"Spotify connection failed: {ex.Message}";
-        }
-    }
-
-    public void DisconnectSpotify()
-    {
-        _spotify?.Disconnect();
-        _state.SpotifyConnected = false;
-        _state.Status = "Spotify disconnected";
-    }
-
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
         _state.IsPlaying = playing;
@@ -154,7 +108,7 @@ public sealed class AutoEqController : IDisposable
 
         _state.DetectedGenre = result.Genre ?? Genre.Flat;
         _state.Status = result.Genre is null
-            ? "Genre not found, using Flat"
+            ? "No genre tag on Last.fm, EQ flat"
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()})";
         if (_state.AutoMode) _state.Genre = _state.DetectedGenre.Value;
     }

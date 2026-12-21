@@ -27,13 +27,10 @@ Builds of every commit are also available under **Actions → Build** (artifact 
 1. **Equalizer APO.** The setup installs it for you (portable exe: install it yourself), tick the speakers or
    headphones you listen on, and restart Windows. AutoEqualizer then takes over its config (your old `config.txt` is backed up as
    `config.before-autoequalizer.txt`). If Windows blocks the write, the app shows an "Allow access" button.
-2. **Spotify (for genres).** In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app,
-   tick **Web API**, and add the redirect URI `http://127.0.0.1:43821/callback`. Paste the app's Client ID into
-   AutoEqualizer and press **Connect**. Each person uses their own Client ID (Spotify limits a development-mode
-   app to five users and requires its owner to have Premium). Without Spotify, genres come from MusicBrainz only.
+2. **That's it.** Play music in Spotify (or any player that shows up in Windows' media controls).
 
-Genres for each song come from **Last.fm** song tags (built into release builds), Spotify's artist genres and
-MusicBrainz, combined so that the song's own tags count most. Building from source? Put a free
+Genres come from the song's **Last.fm** tags; the API key is built into release builds, so there is nothing to
+sign in to. If a song has no genre tag, the EQ stays flat. Building from source? Put a free
 [Last.fm API key](https://www.last.fm/api/account/create) in the `LASTFM_API_KEY` environment variable
 (or `LastFmApiKey` in `%AppData%\AutoEqualizer\settings.json`).
 
@@ -64,7 +61,6 @@ Tags starting with `v0.` or containing `-` are marked as pre-releases.
 [MIT](LICENSE). Free to use, modify and share.
 
 Built with [WPF-UI](https://github.com/lepoco/wpfui) (MIT) and
-[Hardcodet NotifyIcon](https://github.com/hardcodet/wpf-notifyicon) (MIT). Genre data from the
-[Spotify Web API](https://developer.spotify.com/documentation/web-api) and [MusicBrainz](https://musicbrainz.org)
-(CC0 / CC BY-NC-SA). Works with [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (GPL-2.0),
-which is installed separately and not bundled. AutoEqualizer is not affiliated with Spotify.
+[Hardcodet NotifyIcon](https://github.com/hardcodet/wpf-notifyicon) (MIT). Genre tags from
+[Last.fm](https://www.last.fm/api). Uses [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (GPL-2.0), a separate program whose
+unmodified installer is included in AutoEqualizer-Setup (see THIRD-PARTY-NOTICES.txt). AutoEqualizer is not affiliated with Spotify.

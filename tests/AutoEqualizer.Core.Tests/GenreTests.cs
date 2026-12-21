@@ -81,57 +81,6 @@ public class TrackInfoTests
 
 public class SourceTests
 {
-    [Fact]
-    public async Task SpotifyUsesTheSongPlayingOnTheAccount()
-    {
-        var handler = new FakeHandler(uri => uri.AbsolutePath switch
-        {
-            "/v1/me/player/currently-playing" =>
-                """{"is_playing":true,"item":{"name":"Enter Sandman - Remastered 2021","artists":[{"id":"met"}]}}""",
-            "/v1/artists/met" => """{"id":"met","genres":["thrash metal","hard rock","metal"]}""",
-            _ => throw new InvalidOperationException(uri.ToString()),
-        });
-        var source = new SpotifyGenreSource(new HttpClient(handler), _ => Task.FromResult<string?>("token"));
-
-        var tags = await source.GetTagsAsync(new TrackInfo("Enter Sandman - Remastered 2021", "Metallica"), default);
-
-        Assert.Equal(["thrash metal", "hard rock", "metal"], tags.Select(t => t.Name));
-        Assert.Equal(Genre.Metal, GenreClassifier.Classify(tags));
-    }
-
-    [Fact]
-    public async Task SpotifySearchesWhenAccountPlaysSomethingElse()
-    {
-        var handler = new FakeHandler(uri => uri.AbsolutePath switch
-        {
-            "/v1/me/player/currently-playing" => """{"item":{"name":"Other Song","artists":[{"id":"x"}]}}""",
-            "/v1/search" => """{"tracks":{"items":[{"name":"Persiana Americana","artists":[{"id":"soda"},{"id":"guest"}]}]}}""",
-            "/v1/artists/soda" => """{"genres":["rock en espanol","rock argentino","latin rock"]}""",
-            "/v1/artists/guest" => """{"genres":["latin pop"]}""",
-            _ => throw new InvalidOperationException(uri.ToString()),
-        });
-        var source = new SpotifyGenreSource(new HttpClient(handler), _ => Task.FromResult<string?>("token"));
-
-        var tags = await source.GetTagsAsync(new TrackInfo("Persiana Americana", "Soda Stereo"), default);
-
-        Assert.Equal(Genre.Rock, GenreClassifier.Classify(tags));
-        Assert.Equal(0.4, tags.Single(t => t.Name == "latin pop").Weight);
-    }
-
-    [Fact]
-    public async Task SpotifyDoesNothingWhenNotConnected()
-    {
-        var handler = new FakeHandler(_ => throw new InvalidOperationException("should not call"));
-        var source = new SpotifyGenreSource(new HttpClient(handler), _ => Task.FromResult<string?>(null));
-        Assert.Empty(await source.GetTagsAsync(new TrackInfo("a", "b"), default));
-    }
-
-    [Theory]
-    [InlineData("Enter Sandman - Remastered 2021", "Enter Sandman", true)]
-    [InlineData("HUMBLE.", "humble", true)]
-    [InlineData("One", "Two", false)]
-    public void TitleMatching(string a, string b, bool same) => Assert.Equal(same, SpotifyGenreSource.SameTitle(a, b));
-
     internal sealed class FakeHandler(Func<Uri, string> respond) : HttpMessageHandler
     {
         public List<Uri> Calls { get; } = [];
@@ -144,29 +93,6 @@ public class SourceTests
                 Content = new StringContent(respond(request.RequestUri!), Encoding.UTF8, "application/json"),
             });
         }
-    }
-
-    [Fact]
-    public async Task MusicBrainzWeightsTagsByVotes()
-    {
-        var handler = new FakeHandler(_ =>
-            """{"artists":[{"id":"65f4f0c5","score":100,"name":"Metallica","tags":[{"count":20,"name":"thrash metal"},{"count":10,"name":"heavy metal"},{"count":2,"name":"rock"}]}]}""");
-        var source = new MusicBrainzGenreSource(new HttpClient(handler));
-
-        var tags = await source.GetTagsAsync(new TrackInfo("One", "Metallica"), default);
-
-        Assert.Equal("thrash metal", tags[0].Name);
-        Assert.Equal(1.0, tags[0].Weight);
-        Assert.Equal(0.5, tags[1].Weight);
-    }
-
-    [Fact]
-    public async Task MusicBrainzIgnoresWeakMatches()
-    {
-        var handler = new FakeHandler(_ => """{"artists":[{"id":"x","score":40,"name":"Someone Else","tags":[{"count":5,"name":"rock"}]}]}""");
-        var source = new MusicBrainzGenreSource(new HttpClient(handler));
-
-        Assert.Empty(await source.GetTagsAsync(new TrackInfo("Song", "Unknown Band"), default));
     }
 }
 
