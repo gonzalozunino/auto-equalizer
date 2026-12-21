@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $pre = if ("${{ env.TAG }}" -match '-|^v0\.') { '--prerelease' } else { '' }
+          $pre = if ("${{ env.TAG }}" -match '-') { '--prerelease' } else { '' }
           gh release create "${{ env.TAG }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
             --target "${{ github.sha }}" --title "AutoEqualizer ${{ env.TAG }}" --generate-notes $pre `
             --notes "Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md · Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md"
