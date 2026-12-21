@@ -28,13 +28,10 @@ Compression=lzma2/max
 SolidCompression=yes
 
 [Languages]
-Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-spanish.InstallingApo=Instalando Equalizer APO. Cuando aparezca la lista de dispositivos, marcá los parlantes o auriculares que usás y aceptá.
 english.InstallingApo=Installing Equalizer APO. When the device list appears, tick the speakers or headphones you use and confirm.
-spanish.StartWithWindows=Iniciar AutoEqualizer con Windows
 english.StartWithWindows=Start AutoEqualizer with Windows
 
 [Tasks]

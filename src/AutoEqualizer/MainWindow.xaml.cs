@@ -1,20 +1,40 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using AutoEqualizer.Controls;
 using AutoEqualizer.Core;
 using AutoEqualizer.Services;
 using Wpf.Ui.Controls;
+using Button = System.Windows.Controls.Button;
+using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace AutoEqualizer;
 
 public partial class MainWindow : FluentWindow
 {
+    private static readonly Brush SelectedBg = Frozen(Color.FromRgb(0x2F, 0x2F, 0x4A));
+    private static readonly Brush NormalBg = Frozen(Color.FromRgb(0x26, 0x26, 0x2F));
+    private static readonly Brush SelectedBorder = Frozen(Color.FromRgb(0x8C, 0x8C, 0xFF));
+    private static readonly Brush NormalBorder = Frozen(Color.FromRgb(0x34, 0x34, 0x3F));
+    private static readonly Brush SelectedCurve = Frozen(Color.FromRgb(0xB4, 0xB4, 0xFF));
+    private static readonly Brush NormalCurve = Frozen(Color.FromRgb(0x8A, 0x8A, 0x99));
+    private static readonly Brush Accent = Frozen(Color.FromRgb(0xB4, 0xB4, 0xFF));
+    private static readonly Brush Danger = Frozen(Color.FromRgb(0xFF, 0x9B, 0x8F));
+
     private readonly AppState _state;
-    private readonly Dictionary<Genre, Wpf.Ui.Controls.Button> _genreButtons = new();
+    private readonly AutoEqController _controller;
+    private readonly Dictionary<Genre, (Button Button, MiniCurve Curve, TextBlock Badge)> _genreTiles = new();
+    private readonly double[] _draft = new double[EqBands.Count];
+    private readonly List<(Slider Slider, TextBlock Value)> _sliders = [];
+    private CustomPreset? _editing;
+    private bool _isEditorOpen;
 
     /// <summary>Set by the app when it is really exiting, so closing doesn't just hide to the tray.</summary>
     public bool AllowClose { get; set; }
-
-    private readonly AutoEqController _controller;
 
     public MainWindow(AppState state, AutoEqController controller)
     {
@@ -23,52 +43,252 @@ public partial class MainWindow : FluentWindow
         DataContext = state;
         InitializeComponent();
 
-        foreach (var genre in GenreInfo.All)
+        foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
-            var button = new Wpf.Ui.Controls.Button
-            {
-                Content = genre.DisplayName(),
-                Margin = new Thickness(0, 0, 8, 8),
-                Padding = new Thickness(14, 6, 14, 6),
-                Tag = genre,
-            };
-            button.Click += (_, _) => PickGenre(genre);
-            _genreButtons[genre] = button;
-            GenrePanel.Children.Add(button);
+            var (button, curve, badge) = MakeTile(genre.DisplayName(), DefaultPresets.For(genre).Gains);
+            button.Click += (_, _) => _controller.PickGenre(genre);
+            _genreTiles[genre] = (button, curve, badge);
+            PresetGrid.Children.Add(button);
         }
 
+        BuildSliders();
         state.PropertyChanged += OnStateChanged;
-        RefreshGenreButtons();
-        RefreshOverlayButton();
+        state.Customs.CollectionChanged += (_, _) => RebuildCustomTiles();
+        RebuildCustomTiles();
+        RefreshSelection();
         RefreshApoBanner();
     }
 
-    private void PickGenre(Genre genre)
+    // ---------- Preset cards ----------
+
+    private static (Button, MiniCurve, TextBlock) MakeTile(string name, IReadOnlyList<double> gains)
     {
-        // A manual pick means the user wants this sound now, so stop following the song.
-        _state.AutoMode = false;
-        _state.Genre = genre;
-        _state.Status = $"Manual preset: {genre.DisplayName()}";
+        var curve = new MiniCurve { Gains = gains, Height = 30, Stroke = NormalCurve };
+        var title = new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var badge = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center };
+        var bottom = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        DockPanel.SetDock(badge, Dock.Right);
+        bottom.Children.Add(badge);
+        bottom.Children.Add(title);
+
+        var content = new Grid();
+        content.Children.Add(curve);
+        curve.VerticalAlignment = VerticalAlignment.Top;
+        content.Children.Add(bottom);
+
+        var button = new Button { Content = content, Margin = new Thickness(0, 0, 10, 10) };
+        button.SetResourceReference(StyleProperty, "TileButton");
+        System.Windows.Automation.AutomationProperties.SetName(button, name);
+        return (button, curve, badge);
     }
+
+    private void RebuildCustomTiles()
+    {
+        CustomGrid.Children.Clear();
+        foreach (var preset in _state.Customs)
+        {
+            var (button, curve, badge) = MakeTile(preset.Name, preset.Gains);
+            // Keep the curve clear of the edit and delete buttons in the corner.
+            curve.Margin = new Thickness(0, 0, 58, 0);
+            button.Click += (_, _) => _controller.PickCustom(preset);
+            button.Tag = (preset, curve, badge);
+
+            var edit = IconButton(EditIcon(), $"Edit {preset.Name}", Accent);
+            edit.Click += (_, _) => OpenEditor(preset);
+            var delete = IconButton(DeleteIcon(), $"Delete {preset.Name}", Danger);
+            delete.Click += async (_, _) => await ConfirmDeleteAsync(preset);
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 6, 16, 0),
+            };
+            actions.Children.Add(edit);
+            actions.Children.Add(delete);
+
+            var cell = new Grid();
+            cell.Children.Add(button);
+            cell.Children.Add(actions);
+            CustomGrid.Children.Add(cell);
+        }
+
+        var add = new Button { Margin = new Thickness(0, 0, 10, 10), BorderBrush = Frozen(Color.FromRgb(0x55, 0x55, 0x66)), Background = Brushes.Transparent };
+        add.SetResourceReference(StyleProperty, "TileButton");
+        System.Windows.Automation.AutomationProperties.SetName(add, "New preset");
+        var plus = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        plus.Children.Add(new Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.Gainsboro, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Center });
+        plus.Children.Add(new TextBlock { Text = "New preset", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), Foreground = Brushes.Gainsboro });
+        add.Content = plus;
+        add.Click += (_, _) => OpenEditor(null);
+        CustomGrid.Children.Add(add);
+
+        RefreshSelection();
+    }
+
+    private static Button IconButton(UIElement icon, string label, Brush color)
+    {
+        var b = new Button { Content = icon, ToolTip = label.Split(' ')[0], Foreground = color, Margin = new Thickness(2, 0, 0, 0) };
+        b.SetResourceReference(StyleProperty, "IconButton");
+        System.Windows.Automation.AutomationProperties.SetName(b, label);
+        return b;
+    }
+
+    private static Path EditIcon() => new Path
+    {
+        Data = Geometry.Parse("M11,2 L14,5 L6,13 L3,13 L3,10 Z"), StrokeThickness = 1.5, Width = 13, Height = 13, Stretch = Stretch.Uniform,
+    }.WithStroke();
+
+    private static Path DeleteIcon() => new Path
+    {
+        Data = Geometry.Parse("M2.5,4 H13.5 M6,4 V2.5 H10 V4 M4,4 L4.7,13.5 H11.3 L12,4"), StrokeThickness = 1.5, Width = 13, Height = 13, Stretch = Stretch.Uniform,
+    }.WithStroke();
+
+    private void RefreshSelection()
+    {
+        var custom = _state.ActiveCustom;
+        foreach (var (genre, (button, curve, badge)) in _genreTiles)
+            StyleTile(button, curve, badge, !_isEditorOpen && custom is null && genre == _state.Genre);
+
+        foreach (var cell in CustomGrid.Children.OfType<Grid>())
+        {
+            var button = cell.Children.OfType<Button>().First();
+            var (preset, curve, badge) = ((CustomPreset, MiniCurve, TextBlock))button.Tag;
+            StyleTile(button, curve, badge, !_isEditorOpen && ReferenceEquals(preset, custom));
+            badge.Text = ""; // Custom presets are always manual, so they never show AUTO.
+        }
+    }
+
+    private void StyleTile(Button button, MiniCurve curve, TextBlock badge, bool selected)
+    {
+        button.Background = selected ? SelectedBg : NormalBg;
+        button.BorderBrush = selected ? SelectedBorder : NormalBorder;
+        button.BorderThickness = new Thickness(selected ? 1.5 : 1);
+        curve.Stroke = selected ? SelectedCurve : NormalCurve;
+        badge.Text = selected && _state.AutoMode ? "AUTO" : "";
+    }
+
+    // ---------- Editor ----------
+
+    private void BuildSliders()
+    {
+        for (var i = 0; i < EqBands.Count; i++)
+        {
+            var index = i;
+            var value = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+            var slider = new Slider
+            {
+                Orientation = Orientation.Vertical, Minimum = EqPreset.MinGain, Maximum = EqPreset.MaxGain, Height = 130,
+                TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 3,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 4),
+            };
+            System.Windows.Automation.AutomationProperties.SetName(slider, $"{EqBands.Label(EqBands.Frequencies[i])} Hz band");
+            slider.ValueChanged += (_, e) =>
+            {
+                _draft[index] = e.NewValue;
+                value.Text = FormatDb(e.NewValue);
+                if (_isEditorOpen) _state.PreviewGains = _draft.ToArray();
+            };
+            var label = new TextBlock { Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 11, Foreground = Frozen(Color.FromRgb(0xA9, 0xA9, 0xB6)), HorizontalAlignment = HorizontalAlignment.Center };
+            var column = new StackPanel();
+            column.Children.Add(value);
+            column.Children.Add(slider);
+            column.Children.Add(label);
+            SliderGrid.Children.Add(column);
+            _sliders.Add((slider, value));
+        }
+    }
+
+    private static string FormatDb(double v) => v > 0 ? $"+{v:0}" : $"{v:0}";
+
+    private void OpenEditor(CustomPreset? preset)
+    {
+        _editing = preset;
+        var start = preset?.Gains ?? _state.Gains;
+        _isEditorOpen = false; // Don't preview while loading values.
+        for (var i = 0; i < EqBands.Count; i++) _sliders[i].Slider.Value = start[i];
+        for (var i = 0; i < EqBands.Count; i++) _sliders[i].Value.Text = FormatDb(_sliders[i].Slider.Value);
+        _isEditorOpen = true;
+        _state.PreviewGains = _draft.ToArray();
+
+        EditorTitle.Text = preset is null ? "New preset" : "Edit preset";
+        EditorSaveButton.Content = preset is null ? "Save" : "Save changes";
+        EditorDeleteButton.Visibility = preset is null ? Visibility.Collapsed : Visibility.Visible;
+        EditorName.Text = preset?.Name ?? _controller.SuggestName();
+        BrowsePanel.Visibility = Visibility.Collapsed;
+        EditorPanel.Visibility = Visibility.Visible;
+        _state.Status = preset is null ? "Creating a new preset" : $"Editing \"{preset.Name}\"";
+        RefreshSelection();
+        EditorName.Focus();
+        EditorName.SelectAll();
+    }
+
+    private void CloseEditor()
+    {
+        _isEditorOpen = false;
+        _editing = null;
+        _state.PreviewGains = null;
+        EditorPanel.Visibility = Visibility.Collapsed;
+        BrowsePanel.Visibility = Visibility.Visible;
+        RefreshSelection();
+    }
+
+    private void OnEditorCancel(object sender, RoutedEventArgs e)
+    {
+        CloseEditor();
+        _state.Status = "Ready";
+    }
+
+    private void OnEditorSave(object sender, RoutedEventArgs e)
+    {
+        var error = _controller.SaveCustom(_editing, EditorName.Text, _draft.ToArray());
+        if (error is not null)
+        {
+            _state.Status = error;
+            return;
+        }
+        CloseEditor();
+    }
+
+    private async void OnEditorDelete(object sender, RoutedEventArgs e)
+    {
+        if (_editing is { } preset && await ConfirmDeleteAsync(preset)) CloseEditor();
+    }
+
+    private async Task<bool> ConfirmDeleteAsync(CustomPreset preset)
+    {
+        var box = new Wpf.Ui.Controls.MessageBox
+        {
+            Title = $"Delete \"{preset.Name}\"?",
+            Content = ReferenceEquals(_state.ActiveCustom, preset)
+                ? "You're using it right now, so the equalizer goes back to Auto. This can't be undone."
+                : "This can't be undone.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            Owner = this,
+        };
+        if (await box.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary) return false;
+        _controller.DeleteCustom(preset);
+        return true;
+    }
+
+    // ---------- State, banner, overlay ----------
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
-            case nameof(AppState.Genre): RefreshGenreButtons(); break;
-            case nameof(AppState.OverlayVisible): RefreshOverlayButton(); break;
-            case nameof(AppState.ApoState): RefreshApoBanner(); break;
+            case nameof(AppState.Genre):
+            case nameof(AppState.ActiveCustom):
+            case nameof(AppState.AutoMode):
+                RefreshSelection();
+                break;
+            case nameof(AppState.ApoState):
+                RefreshApoBanner();
+                break;
         }
     }
-
-    private void RefreshGenreButtons()
-    {
-        foreach (var (genre, button) in _genreButtons)
-            button.Appearance = genre == _state.Genre ? ControlAppearance.Primary : ControlAppearance.Secondary;
-    }
-
-    private void RefreshOverlayButton() =>
-        OverlayButton.Content = _state.OverlayVisible ? "Hide overlay" : "Show overlay";
 
     private void RefreshApoBanner()
     {
@@ -99,7 +319,7 @@ public partial class MainWindow : FluentWindow
 
     private void OnApoRecheck(object sender, RoutedEventArgs e) => _controller.CheckApo();
 
-    private void OnOverlayClick(object sender, RoutedEventArgs e) => _state.OverlayVisible = !_state.OverlayVisible;
+    private void OnOverlayMode(object sender, RoutedEventArgs e) => _state.OverlayVisible = true;
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -107,8 +327,32 @@ public partial class MainWindow : FluentWindow
         if (!AllowClose)
         {
             e.Cancel = true;
+            if (_isEditorOpen) CloseEditor();
             Hide();
         }
         base.OnClosing(e);
+    }
+
+    private static SolidColorBrush Frozen(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+}
+
+internal static class PathExtensions
+{
+    /// <summary>Icon paths take their colour from the button they sit in.</summary>
+    public static Path WithStroke(this Path p)
+    {
+        p.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1),
+        });
+        p.StrokeLineJoin = PenLineJoin.Round;
+        p.StrokeStartLineCap = PenLineCap.Round;
+        p.StrokeEndLineCap = PenLineCap.Round;
+        return p;
     }
 }

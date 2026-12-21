@@ -4,12 +4,72 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:controls="clr-namespace:AutoEqualizer.Controls"
                  Title="AutoEqualizer"
-                 Width="780" Height="660" MinWidth="640" MinHeight="560"
+                 Width="800" Height="800" MinWidth="680" MinHeight="640"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
                  WindowCornerPreference="Round"
                  Icon="pack://application:,,,/Assets/app.ico">
+    <ui:FluentWindow.Resources>
+        <SolidColorBrush x:Key="CardBg" Color="#26262F" />
+        <SolidColorBrush x:Key="CardBorder" Color="#34343F" />
+        <SolidColorBrush x:Key="Muted" Color="#A9A9B6" />
+
+        <!-- Preset card: rounded, flat, highlights on hover. Selected look is set from code. -->
+        <Style x:Key="TileButton" TargetType="Button">
+            <Setter Property="Background" Value="#26262F" />
+            <Setter Property="BorderBrush" Value="#34343F" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#F3F3F5" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Height" Value="78" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="10" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
+                            <Border x:Name="Hover" CornerRadius="10" Background="#14FFFFFF" Opacity="0" />
+                            <Border x:Name="Focus" CornerRadius="10" BorderBrush="#B4B4FF" BorderThickness="2" Opacity="0" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1" /></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.5" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Opacity" Value="1" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Small square icon button used on custom preset cards. -->
+        <Style x:Key="IconButton" TargetType="Button">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#DCDCE2" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="#1D1D24">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#3A3A46" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -20,53 +80,51 @@
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
             </ui:TitleBar.Icon>
+            <ui:TitleBar.TrailingContent>
+                <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="12,6"
+                           Margin="0,0,4,0" ToolTip="Overlay mode" AutomationProperties.Name="Overlay mode"
+                           Icon="{ui:SymbolIcon PictureInPicture24}" Click="OnOverlayMode" />
+            </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
 
-        <Grid Grid.Row="1" Margin="24,4,24,20">
+        <Grid Grid.Row="1" Margin="20,4,20,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="*" MinHeight="180" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Now playing -->
-            <ui:Card Grid.Row="0" Padding="20,16">
+            <Border Grid.Row="0" Background="{StaticResource CardBg}" CornerRadius="10" Padding="16,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0" Width="52" Height="52" CornerRadius="12"
-                            Background="{StaticResource EqGradient}" Margin="0,0,16,0">
-                        <ui:SymbolIcon Symbol="HeadphonesSoundWave24" FontSize="26" Foreground="White" />
+                    <Border Width="48" Height="48" CornerRadius="8" Background="#33334A" Margin="0,0,14,0">
+                        <Path Data="M9,18 V5 L20,3 V16 M6,21 A3,3 0 1 1 6.01,21 M17,19 A3,3 0 1 1 17.01,19" Stroke="#B4B4FF"
+                              StrokeThickness="1.6" Width="24" Height="24" Stretch="Uniform" Margin="12" />
                     </Border>
-
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding TrackTitle}" FontSize="18" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Artist}" FontSize="13" Margin="0,2,0,0"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        <TextBlock Text="{Binding TrackTitle}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Artist}" FontSize="13" Margin="0,2,0,0" Foreground="{StaticResource Muted}"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
-                        <Border CornerRadius="14" Padding="14,5" HorizontalAlignment="Right"
-                                Background="{StaticResource EqGradient}">
-                            <TextBlock Text="{Binding GenreName}" FontWeight="SemiBold" Foreground="White" />
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <Border HorizontalAlignment="Right" CornerRadius="12" Padding="12,4" Background="#3B3B78">
+                            <TextBlock Text="{Binding GenreName}" FontWeight="SemiBold" FontSize="13" Foreground="White" />
                         </Border>
-                        <ui:ToggleSwitch Content="Auto by genre" Margin="0,10,0,0" HorizontalAlignment="Right"
+                        <ui:ToggleSwitch Content="Auto by genre" Margin="0,8,0,0" HorizontalAlignment="Right"
                                          IsChecked="{Binding AutoMode}" />
                     </StackPanel>
                 </Grid>
-            </ui:Card>
+            </Border>
 
-            <StackPanel Grid.Row="1">
             <!-- Equalizer APO setup banner -->
-            <Border x:Name="ApoBanner" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
+            <Border x:Name="ApoBanner" Grid.Row="1" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
                     Background="#33FFB900" BorderBrush="#66FFB900" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -84,44 +142,52 @@
                     </StackPanel>
                 </Grid>
             </Border>
-            </StackPanel>
 
             <!-- Equalizer -->
-            <ui:Card Grid.Row="2" Margin="0,12,0,0" Padding="16,14" VerticalContentAlignment="Stretch">
-                <controls:EqVisualizer Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" MinHeight="200" />
-            </ui:Card>
+            <Border Grid.Row="2" Margin="0,12,0,0" Background="{StaticResource CardBg}" CornerRadius="10" Padding="14,12,14,8">
+                <controls:EqVisualizer Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" />
+            </Border>
 
-            <!-- Genre picker -->
-            <StackPanel Grid.Row="3" Margin="0,16,0,0">
-                <TextBlock Text="Genre preset" FontSize="13" FontWeight="SemiBold" Margin="2,0,0,8"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <WrapPanel x:Name="GenrePanel" />
+            <!-- Preset cards -->
+            <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,14,0,0">
+                <DockPanel Margin="0,0,0,8">
+                    <TextBlock DockPanel.Dock="Right" Text="Click one to pick it by hand" FontSize="12" Foreground="{StaticResource Muted}"
+                               VerticalAlignment="Bottom" />
+                    <TextBlock Text="Presets" FontSize="14" FontWeight="SemiBold" />
+                </DockPanel>
+                <UniformGrid x:Name="PresetGrid" Columns="5" />
+                <TextBlock Text="Your presets" FontSize="14" FontWeight="SemiBold" Margin="0,8,0,8" />
+                <UniformGrid x:Name="CustomGrid" Columns="5" />
             </StackPanel>
 
-            <!-- Overlay and status -->
-            <Grid Grid.Row="4" Margin="0,14,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <ui:Button x:Name="OverlayButton" Grid.Column="0" Appearance="Primary"
-                           Icon="{ui:SymbolIcon WindowNew24}" Content="Show overlay" Click="OnOverlayClick" />
-                <ui:ToggleSwitch Grid.Column="1" Margin="16,0,0,0" Content="Click-through"
-                                 ToolTip="Let the mouse pass through the overlay"
-                                 IsChecked="{Binding OverlayClickThrough}" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="20,0,0,0" VerticalAlignment="Center">
-                    <TextBlock Text="Opacity" VerticalAlignment="Center" Margin="0,0,8,0"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Slider Width="110" Minimum="0.3" Maximum="1" VerticalAlignment="Center"
-                            Value="{Binding OverlayOpacity}" />
+            <!-- Preset editor -->
+            <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
+                    Background="{StaticResource CardBg}" CornerRadius="10" Padding="16,14">
+                <StackPanel>
+                    <DockPanel>
+                        <ui:Button x:Name="EditorDeleteButton" DockPanel.Dock="Right" Content="Delete preset" Appearance="Transparent"
+                                   Foreground="#FF9B8F" Click="OnEditorDelete" />
+                        <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox x:Name="EditorName" PlaceholderText="Preset name" MaxLength="40" />
+                        <ui:Button Grid.Column="1" Content="Cancel" Margin="10,0,0,0" Click="OnEditorCancel" />
+                        <ui:Button x:Name="EditorSaveButton" Grid.Column="2" Content="Save" Appearance="Primary" Margin="8,0,0,0"
+                                   Click="OnEditorSave" />
+                    </Grid>
+                    <UniformGrid x:Name="SliderGrid" Columns="10" Margin="0,14,0,0" />
+                    <TextBlock Text="Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off."
+                               FontSize="12" Foreground="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBlock Grid.Column="3" Text="{Binding Status}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
-                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-            </Grid>
+            </Border>
+
+            <TextBlock Grid.Row="4" Margin="2,12,0,0" Text="{Binding Status}" FontSize="12"
+                       Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
         </Grid>
     </Grid>
 </ui:FluentWindow>

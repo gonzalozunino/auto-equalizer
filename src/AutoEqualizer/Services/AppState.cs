@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using AutoEqualizer.Core;
@@ -9,7 +10,7 @@ public sealed class AppState : INotifyPropertyChanged
 {
     private Genre _genre = Genre.Flat;
     private string _trackTitle = "Nothing playing";
-    private string _artist = "Start a song in Spotify";
+    private string _artist = "Play a song in Spotify";
     private bool _isPlaying;
     private bool _autoMode = true;
     private string _status = "Ready";
@@ -18,6 +19,8 @@ public sealed class AppState : INotifyPropertyChanged
     private double _overlayOpacity = 0.9;
     private Genre? _detectedGenre;
     private ApoState _apoState = ApoState.NotInstalled;
+    private CustomPreset? _activeCustom;
+    private IReadOnlyList<double>? _previewGains;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -26,17 +29,44 @@ public sealed class AppState : INotifyPropertyChanged
         get => _genre;
         set
         {
-            if (Set(ref _genre, value))
-            {
-                OnPropertyChanged(nameof(GenreName));
-                OnPropertyChanged(nameof(Gains));
-            }
+            if (Set(ref _genre, value)) OnSoundChanged();
         }
     }
 
-    public string GenreName => _genre.DisplayName();
+    /// <summary>The user's own preset in use, or null when a genre preset is in use.</summary>
+    public CustomPreset? ActiveCustom
+    {
+        get => _activeCustom;
+        set
+        {
+            if (Set(ref _activeCustom, value)) OnSoundChanged();
+        }
+    }
 
-    public IReadOnlyList<double> Gains => DefaultPresets.For(_genre).Gains;
+    /// <summary>Gains being edited in the preset editor; heard and shown live until saved or cancelled.</summary>
+    public IReadOnlyList<double>? PreviewGains
+    {
+        get => _previewGains;
+        set
+        {
+            _previewGains = value;
+            OnPropertyChanged();
+            OnSoundChanged();
+        }
+    }
+
+    /// <summary>Name shown in the genre pill and overlay: the custom preset's name, or the genre.</summary>
+    public string GenreName => _activeCustom?.Name ?? _genre.DisplayName();
+
+    public IReadOnlyList<double> Gains => _previewGains ?? (IReadOnlyList<double>?)_activeCustom?.Gains ?? DefaultPresets.For(_genre).Gains;
+
+    public ObservableCollection<CustomPreset> Customs { get; } = [];
+
+    private void OnSoundChanged()
+    {
+        OnPropertyChanged(nameof(GenreName));
+        OnPropertyChanged(nameof(Gains));
+    }
 
     public string TrackTitle { get => _trackTitle; set => Set(ref _trackTitle, value); }
 
@@ -63,6 +93,7 @@ public sealed class AppState : INotifyPropertyChanged
 
     public bool ApoNeedsAttention => _apoState != ApoState.Ready;
 
+    /// <summary>Overlay mode: the whole app shrinks to a small always-on-top panel.</summary>
     public bool OverlayVisible { get => _overlayVisible; set => Set(ref _overlayVisible, value); }
 
     /// <summary>When on, the overlay ignores the mouse so it can sit over games or videos.</summary>
@@ -82,6 +113,6 @@ public sealed class AppState : INotifyPropertyChanged
         return true;
     }
 
-    private void OnPropertyChanged(string? name) =>
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
