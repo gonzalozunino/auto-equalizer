@@ -18,6 +18,7 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _overlayClickThrough;
     private double _overlayOpacity = 0.9;
     private Genre? _detectedGenre;
+    private bool _genreNotFound;
     private ApoState _apoState = ApoState.NotInstalled;
     private CustomPreset? _activeCustom;
     private IReadOnlyList<double>? _previewGains;
@@ -75,12 +76,32 @@ public sealed class AppState : INotifyPropertyChanged
     public bool IsPlaying { get => _isPlaying; set => Set(ref _isPlaying, value); }
 
     /// <summary>When on, the genre follows the playing song. When off, the user's manual pick sticks.</summary>
-    public bool AutoMode { get => _autoMode; set => Set(ref _autoMode, value); }
+    public bool AutoMode
+    {
+        get => _autoMode;
+        set
+        {
+            if (Set(ref _autoMode, value)) OnPropertyChanged(nameof(ShowNotFound));
+        }
+    }
 
     public string Status { get => _status; set => Set(ref _status, value); }
 
     /// <summary>The genre found for the playing song, even when a manual pick is active.</summary>
     public Genre? DetectedGenre { get => _detectedGenre; set => Set(ref _detectedGenre, value); }
+
+    /// <summary>The last lookup found no genre for the playing song, so Auto falls back to the Default preset.</summary>
+    public bool GenreNotFound
+    {
+        get => _genreNotFound;
+        set
+        {
+            if (Set(ref _genreNotFound, value)) OnPropertyChanged(nameof(ShowNotFound));
+        }
+    }
+
+    /// <summary>Auto is using Default because no genre was found: drives the message and the amber highlight.</summary>
+    public bool ShowNotFound => _genreNotFound && _autoMode;
 
     public ApoState ApoState
     {

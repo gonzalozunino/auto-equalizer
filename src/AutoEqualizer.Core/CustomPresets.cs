@@ -5,7 +5,15 @@ namespace AutoEqualizer.Core;
 /// <summary>A preset the user made. Gains in dB, one per <see cref="EqBands.Frequencies"/>.</summary>
 public sealed record CustomPreset(string Name, double[] Gains)
 {
+    /// <summary>Name of the built-in preset used whenever no genre is found. It can be edited but not renamed or deleted.</summary>
+    public const string DefaultName = "Default";
+
+    public bool IsDefault => string.Equals(Name, DefaultName, StringComparison.OrdinalIgnoreCase);
+
     public EqPreset ToEqPreset() => EqPreset.Create(Genre.Flat, Gains);
+
+    /// <summary>The Default preset as shipped: flat.</summary>
+    public static CustomPreset NewDefault() => new(DefaultName, new double[EqBands.Count]);
 }
 
 /// <summary>Loads and saves the user's own presets as JSON.</summary>
@@ -13,7 +21,10 @@ public sealed class CustomPresetStore(string path)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
-    public List<CustomPreset> Load()
+    /// <summary>The user's presets, always with Default first.</summary>
+    public List<CustomPreset> Load() => WithDefaultFirst(Read());
+
+    private List<CustomPreset> Read()
     {
         try
         {
@@ -28,6 +39,15 @@ public sealed class CustomPresetStore(string path)
         {
             return [];
         }
+    }
+
+    /// <summary>Puts one Default at the front (flat if missing) and drops any duplicate of it.</summary>
+    internal static List<CustomPreset> WithDefaultFirst(IEnumerable<CustomPreset> items)
+    {
+        var list = items.ToList();
+        var found = list.FirstOrDefault(p => p.IsDefault);
+        var def = found is null ? CustomPreset.NewDefault() : found with { Name = CustomPreset.DefaultName };
+        return [def, .. list.Where(p => !p.IsDefault)];
     }
 
     public void Save(IEnumerable<CustomPreset> presets)

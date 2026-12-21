@@ -24,6 +24,10 @@ public partial class MainWindow : FluentWindow
     private static readonly Brush NormalCurve = Frozen(Color.FromRgb(0x8A, 0x8A, 0x99));
     private static readonly Brush Accent = Frozen(Color.FromRgb(0xB4, 0xB4, 0xFF));
     private static readonly Brush Danger = Frozen(Color.FromRgb(0xFF, 0x9B, 0x8F));
+    private static readonly Brush FallbackBg = Frozen(Color.FromRgb(0x3A, 0x33, 0x26));
+    private static readonly Brush FallbackColor = Frozen(Color.FromRgb(0xFF, 0xCF, 0x7A));
+    private const string NormalHint = "Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off.";
+    private const string DefaultHint = "Default plays whenever a song has no genre, and Auto stays on. You can change how it sounds, but not rename or delete it.";
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
@@ -95,8 +99,6 @@ public partial class MainWindow : FluentWindow
 
             var edit = IconButton(EditIcon(), $"Edit {preset.Name}", Accent);
             edit.Click += (_, _) => OpenEditor(preset);
-            var delete = IconButton(DeleteIcon(), $"Delete {preset.Name}", Danger);
-            delete.Click += async (_, _) => await ConfirmDeleteAsync(preset);
 
             var actions = new StackPanel
             {
@@ -106,7 +108,12 @@ public partial class MainWindow : FluentWindow
                 Margin = new Thickness(0, 6, 16, 0),
             };
             actions.Children.Add(edit);
-            actions.Children.Add(delete);
+            if (!preset.IsDefault) // Default can't be deleted: Auto falls back to it.
+            {
+                var delete = IconButton(DeleteIcon(), $"Delete {preset.Name}", Danger);
+                delete.Click += async (_, _) => await ConfirmDeleteAsync(preset);
+                actions.Children.Add(delete);
+            }
 
             var cell = new Grid();
             cell.Children.Add(button);
@@ -155,8 +162,16 @@ public partial class MainWindow : FluentWindow
         {
             var button = cell.Children.OfType<Button>().First();
             var (preset, curve, badge) = ((CustomPreset, MiniCurve, TextBlock))button.Tag;
-            StyleTile(button, curve, badge, !_isEditorOpen && ReferenceEquals(preset, custom));
-            badge.Text = ""; // Custom presets are always manual, so they never show AUTO.
+            var selected = !_isEditorOpen && ReferenceEquals(preset, custom);
+            StyleTile(button, curve, badge, selected);
+            // Your presets are manual, except Default when Auto falls back to it because no genre was found.
+            if (!preset.IsDefault) badge.Text = "";
+            if (selected && preset.IsDefault && _state.ShowNotFound)
+            {
+                button.Background = FallbackBg;
+                button.BorderBrush = FallbackColor;
+                curve.Stroke = FallbackColor;
+            }
         }
     }
 
@@ -212,14 +227,21 @@ public partial class MainWindow : FluentWindow
         _isEditorOpen = true;
         _state.PreviewGains = _draft.ToArray();
 
-        EditorTitle.Text = preset is null ? "New preset" : "Edit preset";
+        var isDefault = preset is { IsDefault: true };
+        EditorTitle.Text = preset is null ? "New preset" : isDefault ? "Edit Default" : "Edit preset";
         EditorSaveButton.Content = preset is null ? "Save" : "Save changes";
-        EditorDeleteButton.Visibility = preset is null ? Visibility.Collapsed : Visibility.Visible;
+        EditorDeleteButton.Visibility = preset is null || isDefault ? Visibility.Collapsed : Visibility.Visible;
         EditorName.Text = preset?.Name ?? _controller.SuggestName();
+        EditorName.IsReadOnly = isDefault;
+        EditorName.ToolTip = isDefault ? "Default can't be renamed" : null;
+        EditorHint.Text = isDefault ? DefaultHint : NormalHint;
         BrowsePanel.Visibility = Visibility.Collapsed;
         EditorPanel.Visibility = Visibility.Visible;
-        _state.Status = preset is null ? "Creating a new preset" : $"Editing \"{preset.Name}\"";
+        _state.Status = preset is null ? "Creating a new preset"
+            : isDefault ? "Editing Default, the preset used whenever no genre is found"
+            : $"Editing \"{preset.Name}\"";
         RefreshSelection();
+        if (isDefault) return;
         EditorName.Focus();
         EditorName.SelectAll();
     }
@@ -282,6 +304,7 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.Genre):
             case nameof(AppState.ActiveCustom):
             case nameof(AppState.AutoMode):
+            case nameof(AppState.ShowNotFound):
                 RefreshSelection();
                 break;
             case nameof(AppState.ApoState):

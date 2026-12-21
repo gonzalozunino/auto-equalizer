@@ -14,7 +14,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 
 - **Per-song genre detection.** Each track is looked up in Apple's free iTunes catalog and mapped to one of
   ten presets: Rock, Metal, Pop, Hip-hop, Electronic, Jazz, Classical, Acoustic, Latin and R&B. If the song
-  isn't listed it uses the artist's usual genre; if nothing is found the EQ stays flat.
+  isn't listed it uses the artist's usual genre; if nothing is found it uses your Default preset (flat until you edit it) and Auto stays on.
 - **Smooth, system-wide EQ.** A 10-band curve is applied to everything you hear through
   [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom so boosted bands
   never clip. Spotify's own equalizer can't be controlled by other apps; this one can.

@@ -31,7 +31,7 @@ public sealed class AutoEqController : IDisposable
 
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AutoEqualizer", "genre-cache.json");
-        // Genre of the exact song from the free iTunes Search API. Not found means a flat EQ.
+        // Genre of the exact song from the free iTunes Search API. Not found means the user's Default preset.
         _resolver = new GenreResolver([new ITunesGenreSource(_http)], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
@@ -113,12 +113,27 @@ public sealed class AutoEqController : IDisposable
         }
         if (ct.IsCancellationRequested) return;
 
-        _state.DetectedGenre = result.Genre ?? Genre.Flat;
+        _state.DetectedGenre = result.Genre;
+        _state.GenreNotFound = result.Genre is null;
         _state.Status = result.Genre is null
-            ? "Genre not found, EQ flat"
+            ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()})";
-        if (_state.AutoMode) _state.Genre = _state.DetectedGenre.Value;
+        if (_state.AutoMode) FollowDetected();
     }
+
+    /// <summary>Auto mode: the detected genre's preset, or the Default preset when no genre was found.</summary>
+    private void FollowDetected()
+    {
+        if (_state.GenreNotFound)
+        {
+            _state.ActiveCustom = DefaultPreset;
+            return;
+        }
+        _state.ActiveCustom = null;
+        if (_state.DetectedGenre is { } g) _state.Genre = g;
+    }
+
+    private CustomPreset DefaultPreset => _state.Customs.First(p => p.IsDefault);
 
     /// <summary>Use a genre preset by hand. Auto turns off so the choice sticks.</summary>
     public void PickGenre(Genre genre)
@@ -139,9 +154,20 @@ public sealed class AutoEqController : IDisposable
 
     public string SuggestName() => CustomPresetStore.NextName(_state.Customs);
 
-    /// <summary>Saves a new preset (original null) or replaces an existing one, then switches to it.</summary>
+    /// <summary>Saves a new preset (original null) or replaces an existing one, then switches to it.
+    /// Default keeps its name and doesn't turn Auto off, since Auto falls back to it.</summary>
     public string? SaveCustom(CustomPreset? original, string name, IReadOnlyList<double> gains)
     {
+        if (original is { IsDefault: true })
+        {
+            var updated = original with { Gains = gains.ToArray() };
+            _state.Customs[_state.Customs.IndexOf(original)] = updated;
+            if (ReferenceEquals(_state.ActiveCustom, original)) _state.ActiveCustom = updated;
+            if (!PersistCustoms()) return "Couldn't save your presets to disk.";
+            _state.Status = "Saved Default. It plays whenever a song has no genre.";
+            return null;
+        }
+
         name = name.Trim();
         if (name.Length == 0) return "Give the preset a name.";
         if (_state.Customs.Any(p => !ReferenceEquals(p, original) && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
@@ -157,13 +183,14 @@ public sealed class AutoEqController : IDisposable
 
     public void DeleteCustom(CustomPreset preset)
     {
+        if (preset.IsDefault) return; // Auto needs it when no genre is found.
         var wasActive = ReferenceEquals(_state.ActiveCustom, preset);
         _state.Customs.Remove(preset);
         PersistCustoms();
         if (wasActive)
         {
-            _state.AutoMode = true; // Goes back to following the music.
             _state.ActiveCustom = null;
+            _state.AutoMode = true; // Goes back to following the music.
         }
         _state.Status = $"Deleted \"{preset.Name}\"";
     }
@@ -191,8 +218,7 @@ public sealed class AutoEqController : IDisposable
                 _applyTimer.Start();
                 break;
             case nameof(AppState.AutoMode) when _state.AutoMode:
-                _state.ActiveCustom = null;
-                if (_state.DetectedGenre is { } g) _state.Genre = g;
+                FollowDetected();
                 break;
         }
     }
