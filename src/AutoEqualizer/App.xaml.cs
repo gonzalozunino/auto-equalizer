@@ -1,0 +1,146 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using AutoEqualizer.Services;
+using Hardcodet.Wpf.TaskbarNotification;
+
+namespace AutoEqualizer;
+
+public partial class App : Application
+{
+    private Mutex? _singleInstance;
+    private Settings _settings = new();
+    private AppState _state = new();
+    private MainWindow? _main;
+    private OverlayWindow? _overlay;
+    private TaskbarIcon? _tray;
+    private MenuItem? _trayOverlayItem;
+    private MenuItem? _trayClickThroughItem;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _singleInstance = new Mutex(true, @"Local\AutoEqualizer.SingleInstance", out var isFirst);
+        if (!isFirst)
+        {
+            System.Windows.MessageBox.Show("AutoEqualizer is already running. Look for its icon in the system tray.",
+                "AutoEqualizer", MessageBoxButton.OK, MessageBoxImage.Information);
+            Shutdown();
+            return;
+        }
+
+        _settings = Settings.Load();
+        _state = new AppState
+        {
+            AutoMode = _settings.AutoMode,
+            OverlayOpacity = _settings.OverlayOpacity,
+            OverlayClickThrough = _settings.OverlayClickThrough,
+        };
+
+        _main = new MainWindow(_state);
+        _overlay = new OverlayWindow(_state);
+        _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
+        _overlay.OpenAppRequested += (_, _) => ShowMain();
+        _overlay.LocationChanged += (_, _) =>
+        {
+            _settings.OverlayLeft = _overlay.Left;
+            _settings.OverlayTop = _overlay.Top;
+        };
+
+        CreateTray();
+        _state.PropertyChanged += OnStateChanged;
+
+        // Apply the saved overlay visibility through the normal path so the tray menu stays in sync.
+        _state.OverlayVisible = _settings.OverlayVisible;
+        if (!_settings.StartMinimized || !_state.OverlayVisible) _main.Show();
+    }
+
+    private void CreateTray()
+    {
+        _trayOverlayItem = new MenuItem { Header = "Show overlay", IsCheckable = true };
+        _trayOverlayItem.Click += (_, _) => _state.OverlayVisible = _trayOverlayItem.IsChecked;
+
+        _trayClickThroughItem = new MenuItem { Header = "Overlay click-through", IsCheckable = true,
+            IsChecked = _state.OverlayClickThrough };
+        _trayClickThroughItem.Click += (_, _) => _state.OverlayClickThrough = _trayClickThroughItem.IsChecked;
+
+        var open = new MenuItem { Header = "Open AutoEqualizer", FontWeight = FontWeights.SemiBold };
+        open.Click += (_, _) => ShowMain();
+        var exit = new MenuItem { Header = "Exit" };
+        exit.Click += (_, _) => ExitApp();
+
+        var menu = new ContextMenu();
+        menu.Items.Add(open);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(_trayOverlayItem);
+        menu.Items.Add(_trayClickThroughItem);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(exit);
+
+        _tray = new TaskbarIcon
+        {
+            IconSource = new BitmapImage(new Uri("pack://application:,,,/Assets/app.ico")),
+            ToolTipText = "AutoEqualizer",
+            ContextMenu = menu,
+        };
+        _tray.TrayMouseDoubleClick += (_, _) => ShowMain();
+    }
+
+    private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(AppState.OverlayVisible):
+                if (_state.OverlayVisible) _overlay?.Show(); else _overlay?.Hide();
+                if (_trayOverlayItem is not null) _trayOverlayItem.IsChecked = _state.OverlayVisible;
+                _settings.OverlayVisible = _state.OverlayVisible;
+                break;
+            case nameof(AppState.OverlayClickThrough):
+                if (_trayClickThroughItem is not null) _trayClickThroughItem.IsChecked = _state.OverlayClickThrough;
+                _settings.OverlayClickThrough = _state.OverlayClickThrough;
+                break;
+            case nameof(AppState.OverlayOpacity):
+                _settings.OverlayOpacity = _state.OverlayOpacity;
+                break;
+            case nameof(AppState.AutoMode):
+                _settings.AutoMode = _state.AutoMode;
+                break;
+            case nameof(AppState.GenreName):
+                if (_tray is not null) _tray.ToolTipText = $"AutoEqualizer: {_state.GenreName}";
+                break;
+            default:
+                return;
+        }
+        _settings.Save();
+    }
+
+    private void ShowMain()
+    {
+        if (_main is null) return;
+        _main.Show();
+        if (_main.WindowState == WindowState.Minimized) _main.WindowState = WindowState.Normal;
+        _main.Activate();
+    }
+
+    private void ExitApp()
+    {
+        _settings.Save();
+        if (_main is not null)
+        {
+            _main.AllowClose = true;
+            _main.Close();
+        }
+        _overlay?.Close();
+        _tray?.Dispose();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _singleInstance?.Dispose();
+        base.OnExit(e);
+    }
+}

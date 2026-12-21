@@ -1,0 +1,39 @@
+<Window x:Class="AutoEqualizer.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:AutoEqualizer.Controls"
+        Title="AutoEqualizer overlay"
+        Width="320" Height="128"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        Opacity="{Binding OverlayOpacity}">
+    <Border CornerRadius="16" Padding="14,10,14,8" BorderThickness="1"
+            BorderBrush="#33FFFFFF" Background="#E0181820">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="18" ShadowDepth="0" Opacity="0.45" />
+        </Border.Effect>
+        <Border.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="Open AutoEqualizer" Click="OnOpenApp" />
+                <MenuItem Header="Click-through (unlock from the tray icon)" Click="OnClickThrough" />
+                <Separator />
+                <MenuItem Header="Hide overlay" Click="OnHide" />
+            </ContextMenu>
+        </Border.ContextMenu>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" LastChildFill="True">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding GenreName}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource EqGradient}" />
+                <TextBlock Text="{Binding TrackTitle}" FontSize="11.5" Margin="10,2,0,0"
+                           HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                           Foreground="#99FFFFFF" />
+            </DockPanel>
+            <controls:EqVisualizer Grid.Row="1" Margin="0,6,0,0" ShowLabels="False"
+                                   Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" />
+        </Grid>
+    </Border>
+</Window>
