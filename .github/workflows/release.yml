@@ -59,7 +59,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $pre = if ("${{ env.TAG }}" -match '-') { '--prerelease' } else { '' }
-          gh release create "${{ env.TAG }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
-            --target "${{ github.sha }}" --title "AutoEqualizer ${{ env.TAG }}" --generate-notes $pre `
-            --notes "Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md"
+          # Build the argument list so a normal release doesn't pass an empty '' argument (gh reads it as a file).
+          $ghArgs = @("${{ env.TAG }}", "dist/AutoEqualizer-Setup.exe", "publish/AutoEqualizer.exe",
+            "--target", "${{ github.sha }}", "--title", "AutoEqualizer ${{ env.TAG }}", "--generate-notes",
+            "--notes", "Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md")
+          if ("${{ env.TAG }}" -match '-') { $ghArgs += "--prerelease" }
+          gh release create @ghArgs
