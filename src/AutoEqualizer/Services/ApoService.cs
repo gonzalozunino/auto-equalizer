@@ -79,60 +79,17 @@ public sealed class ApoService
         }
     }
 
-    /// <summary>Writes the preset. APO picks the change up within a moment, no restart needed.</summary>
+    /// <summary>
+    /// Writes the preset. APO picks the change up within a moment, no restart needed. False means the file
+    /// couldn't be replaced right now (APO had it open): the previous preset stays intact, so just try again.
+    /// </summary>
     public bool Apply(EqPreset preset, string? name = null)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
-        var text = ApoConfig.RenderPreset(preset, name);
-        var tmp = path + ".tmp";
-
-        // APO re-reads the file every time it changes. While it has the file open, replacing it fails with
-        // "access denied" (Windows reports a sharing clash that way), which happens easily while a slider is
-        // dragged. Retry briefly, then write in place, which works even while APO is reading.
-        Exception? last = null;
-        for (var attempt = 0; attempt < 6; attempt++)
-        {
-            try
-            {
-                File.WriteAllText(tmp, text);
-                File.Move(tmp, path, overwrite: true);
-                LastError = null;
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                last = ex;
-                Thread.Sleep(15 + attempt * 15);
-            }
-        }
-        try
-        {
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
-            using (var writer = new StreamWriter(stream))
-                writer.Write(text);
-            TryDelete(tmp);
-            LastError = null;
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            TryDelete(tmp);
-            LastError = (last ?? ex).Message;
-            return false;
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            if (File.Exists(path)) File.Delete(path);
-        }
-        catch (Exception)
-        {
-            // A leftover temp file is harmless: APO only reads the files config.txt includes.
-        }
+        var error = SafeFileWriter.Write(path, ApoConfig.RenderPreset(preset, name));
+        LastError = error?.Message;
+        return error is null;
     }
 
     /// <summary>
