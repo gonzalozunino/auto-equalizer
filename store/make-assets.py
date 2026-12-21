@@ -22,6 +22,8 @@ specs = {"Square44x44Logo": (44, 44, 1.0), "Square150x150Logo": (150, 150, 0.66)
 for name, (w, h, fill) in specs.items():
     for scale in (100, 200):
         tile(w * scale // 100, h * scale // 100, fill).save(out / f"{name}.scale-{scale}.png")
+    # Unqualified copy, which the manifest names; resources.pri picks the best scale at run time.
+    tile(w * 2, h * 2, fill).save(out / f"{name}.png")
 # Taskbar and Start list sizes, drawn without a plate.
 for size in (16, 24, 32, 48, 256):
     tile(size, size, 1.0).save(out / f"Square44x44Logo.targetsize-{size}_altform-unplated.png")

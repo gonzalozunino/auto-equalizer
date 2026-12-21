@@ -32,6 +32,13 @@ $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64" -Di
 $makeappx = Join-Path $sdk.FullName "makeappx.exe"
 $signtool = Join-Path $sdk.FullName "signtool.exe"
 
+# resources.pri lets Windows pick the right logo size for each scale.
+$makepri = Join-Path $sdk.FullName "makepri.exe"
+$priconfig = Join-Path $env:TEMP "priconfig.xml"
+& $makepri createconfig /cf $priconfig /dq en-US /o
+& $makepri new /pr $layout /cf $priconfig /mn (Join-Path $layout "AppxManifest.xml") /of (Join-Path $layout "resources.pri") /o
+if ($LASTEXITCODE -ne 0) { throw "makepri failed" }
+
 $msix = Join-Path $dist "AutoEqualizer.msix"
 & $makeappx pack /o /d $layout /p $msix
 if ($LASTEXITCODE -ne 0) { throw "makeappx failed" }
