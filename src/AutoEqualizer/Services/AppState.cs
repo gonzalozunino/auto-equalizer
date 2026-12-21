@@ -16,7 +16,7 @@ public sealed class AppState : INotifyPropertyChanged
     private string _status = "Ready";
     private bool _overlayVisible;
     private bool _overlayClickThrough;
-    private double _overlayOpacity = 0.9;
+    private double _overlayOpacity = 0.5;
     private Genre? _detectedGenre;
     private bool _genreNotFound;
     private bool _onlineLookup = true;

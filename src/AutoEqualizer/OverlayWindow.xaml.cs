@@ -9,7 +9,7 @@ namespace AutoEqualizer;
 /// <summary>Overlay mode: the app shrunk to a small always-on-top panel with only the equalizer and genre.</summary>
 public partial class OverlayWindow : Window
 {
-    private static readonly double[] OpacityLevels = [1.0, 0.9, 0.75, 0.6, 0.45];
+    private static readonly double[] OpacityLevels = [1.0, 0.9, 0.75, 0.6, 0.5, 0.4, 0.3];
     private readonly AppState _state;
 
     public event EventHandler? HideRequested;
