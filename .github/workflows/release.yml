@@ -1,9 +1,18 @@
 name: Release
 
-# Push a tag like v0.1.0 to publish AutoEqualizer.exe as a GitHub Release anyone can download.
+# Publishes a GitHub Release anyone can download. Either push a tag like v0.1.0, or run this workflow from
+# the Actions tab (Run workflow) and type the version: it creates the tag on the chosen branch for you.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, for example 0.1.0'
+        required: true
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
 
 permissions:
   contents: write
@@ -29,19 +38,19 @@ jobs:
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
-          -p:Version=$("${{ github.ref_name }}".TrimStart('v').Split('-')[0])
+          -p:Version=$("${{ env.TAG }}".TrimStart('v').Split('-')[0])
           -o publish
 
       - name: Build installer (app + Equalizer APO)
         shell: pwsh
-        run: ./installer/build-installer.ps1 -Version ("${{ github.ref_name }}".TrimStart('v').Split('-')[0])
+        run: ./installer/build-installer.ps1 -Version ("${{ env.TAG }}".TrimStart('v').Split('-')[0])
 
       - name: Create release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $pre = if ("${{ github.ref_name }}" -match '-|^v0\.') { '--prerelease' } else { '' }
-          gh release create "${{ github.ref_name }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
-            --title "AutoEqualizer ${{ github.ref_name }}" --generate-notes $pre `
+          $pre = if ("${{ env.TAG }}" -match '-|^v0\.') { '--prerelease' } else { '' }
+          gh release create "${{ env.TAG }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
+            --target "${{ github.sha }}" --title "AutoEqualizer ${{ env.TAG }}" --generate-notes $pre `
             --notes "Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md · Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md"
