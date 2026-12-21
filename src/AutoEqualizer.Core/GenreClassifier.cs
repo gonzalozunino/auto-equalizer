@@ -14,7 +14,7 @@ public static class GenreClassifier
         (Genre.Rock, ["rock", "punk", "grunge", "alternative", "new wave", "shoegaze", "emo", "post-hardcore"]),
         (Genre.HipHop, ["hip hop", "hip-hop", "hiphop", "rap", "trap", "drill", "grime", "boom bap"]),
         (Genre.Latin, ["latin", "reggaeton", "reggaetón", "salsa", "cumbia", "bachata", "tango", "samba", "bossa nova",
-                       "merengue", "flamenco", "mpb", "brazilian", "urbano", "corrido", "mariachi", "ranchera", "dembow"]),
+                       "merengue", "flamenco", "mpb", "brazilian", "urbano", "corrido", "mexicana", "mariachi", "ranchera", "dembow"]),
         (Genre.RnB, ["r&b", "rnb", "rhythm and blues", "soul", "funk", "motown", "disco", "gospel"]),
         (Genre.Jazz, ["jazz", "bebop", "swing", "blues", "big band", "fusion"]),
         (Genre.Classical, ["classical", "orchestra", "symphon", "baroque", "opera", "romantic era",
@@ -23,7 +23,7 @@ public static class GenreClassifier
         (Genre.Electronic, ["electro", "edm", "house", "techno", "trance", "dubstep", "drum and bass", "drum & bass",
                             "dnb", "dance", "synth", "ambient", "idm", "garage", "breakbeat", "hardstyle", "downtempo",
                             "chillout", "lo-fi", "lofi", "electronic", "electronica"]),
-        (Genre.Acoustic, ["folk", "acoustic", "singer-songwriter", "singer & songwriter", "country", "bluegrass",
+        (Genre.Acoustic, ["folk", "acoustic", "singer-songwriter", "singer/songwriter", "singer & songwriter", "country", "bluegrass",
                           "americana", "unplugged"]),
     ];
 

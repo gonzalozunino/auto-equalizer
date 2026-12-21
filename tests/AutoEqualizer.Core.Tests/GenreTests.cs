@@ -155,7 +155,7 @@ public class ResolverTests
     [Fact]
     public async Task SongTagsWinWhenTheyNameAGenre()
     {
-        var song = new StubSource("Last.fm", _ => [new GenreTag("acoustic"), new GenreTag("ballad")]);
+        var song = new StubSource("Song tags", _ => [new GenreTag("acoustic"), new GenreTag("ballad")]);
         var artist = new StubSource("Spotify", _ => [new GenreTag("heavy metal"), new GenreTag("thrash metal")]);
         var resolver = new GenreResolver([[song], [artist]]);
 
@@ -166,7 +166,7 @@ public class ResolverTests
     [Fact]
     public async Task FallsBackToArtistLevelWhenSongTagsHaveNoGenre()
     {
-        var song = new StubSource("Last.fm", _ => [new GenreTag("seen live"), new GenreTag("favorites")]);
+        var song = new StubSource("Song tags", _ => [new GenreTag("seen live"), new GenreTag("favorites")]);
         var artist = new StubSource("Spotify", _ => [new GenreTag("thrash metal")]);
         var resolver = new GenreResolver([[song], [artist]]);
 

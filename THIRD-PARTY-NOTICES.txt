@@ -13,5 +13,5 @@ WPF-UI (https://github.com/lepoco/wpfui) - MIT License
 Hardcodet NotifyIcon for WPF (https://github.com/hardcodet/wpf-notifyicon) - MIT License
 .NET runtime (https://github.com/dotnet/runtime) - MIT License
 
-Genre tags come from the Last.fm API (https://www.last.fm/api). AutoEqualizer is
-not affiliated with or endorsed by Last.fm or Spotify.
+Genre data comes from Apple's iTunes Search API. AutoEqualizer is not affiliated
+with or endorsed by Apple or Spotify.

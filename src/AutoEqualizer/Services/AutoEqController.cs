@@ -29,9 +29,8 @@ public sealed class AutoEqController : IDisposable
 
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AutoEqualizer", "genre-cache.json");
-        // Genre comes from the exact song's Last.fm tags. No tags with a genre means a flat EQ.
-        var lastFm = new LastFmGenreSource(_http, () => string.IsNullOrWhiteSpace(_settings.LastFmApiKey) ? BuiltInLastFmKey : _settings.LastFmApiKey);
-        _resolver = new GenreResolver([lastFm], cache);
+        // Genre of the exact song from the free iTunes Search API. Not found means a flat EQ.
+        _resolver = new GenreResolver([new ITunesGenreSource(_http)], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
         _state.PropertyChanged += OnStateChanged;
@@ -39,11 +38,6 @@ public sealed class AutoEqController : IDisposable
     }
 
     public ApoService Apo => _apo;
-
-    private static readonly string? BuiltInLastFmKey = typeof(AutoEqController).Assembly
-        .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
-        .OfType<System.Reflection.AssemblyMetadataAttribute>()
-        .FirstOrDefault(a => a.Key == "LastFmApiKey")?.Value is { Length: > 0 } k ? k : null;
 
     public async Task StartAsync()
     {
@@ -108,7 +102,7 @@ public sealed class AutoEqController : IDisposable
 
         _state.DetectedGenre = result.Genre ?? Genre.Flat;
         _state.Status = result.Genre is null
-            ? "No genre tag on Last.fm, EQ flat"
+            ? "Genre not found, EQ flat"
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()})";
         if (_state.AutoMode) _state.Genre = _state.DetectedGenre.Value;
     }

@@ -5,9 +5,6 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-
 jobs:
   build:
     runs-on: windows-latest

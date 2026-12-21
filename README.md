@@ -29,10 +29,8 @@ Builds of every commit are also available under **Actions → Build** (artifact 
    `config.before-autoequalizer.txt`). If Windows blocks the write, the app shows an "Allow access" button.
 2. **That's it.** Play music in Spotify (or any player that shows up in Windows' media controls).
 
-Genres come from the song's **Last.fm** tags; the API key is built into release builds, so there is nothing to
-sign in to. If a song has no genre tag, the EQ stays flat. Building from source? Put a free
-[Last.fm API key](https://www.last.fm/api/account/create) in the `LASTFM_API_KEY` environment variable
-(or `LastFmApiKey` in `%AppData%\AutoEqualizer\settings.json`).
+Genres come from the song's entry in Apple's free [iTunes Search API](https://performance-partners.apple.com/search-api),
+which needs no key or account. If a song isn't found, the EQ stays flat.
 
 The current song is read from Windows' media controls, so detection itself needs no login.
 
@@ -61,6 +59,6 @@ Tags starting with `v0.` or containing `-` are marked as pre-releases.
 [MIT](LICENSE). Free to use, modify and share.
 
 Built with [WPF-UI](https://github.com/lepoco/wpfui) (MIT) and
-[Hardcodet NotifyIcon](https://github.com/hardcodet/wpf-notifyicon) (MIT). Genre tags from
-[Last.fm](https://www.last.fm/api). Uses [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (GPL-2.0), a separate program whose
+[Hardcodet NotifyIcon](https://github.com/hardcodet/wpf-notifyicon) (MIT). Genre data from the
+[iTunes Search API](https://performance-partners.apple.com/search-api). Uses [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (GPL-2.0), a separate program whose
 unmodified installer is included in AutoEqualizer-Setup (see THIRD-PARTY-NOTICES.txt). AutoEqualizer is not affiliated with Spotify.

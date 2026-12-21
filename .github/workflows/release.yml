@@ -8,9 +8,6 @@ on:
 permissions:
   contents: write
 
-env:
-  LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-
 jobs:
   release:
     runs-on: windows-latest

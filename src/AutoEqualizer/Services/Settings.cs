@@ -13,8 +13,6 @@ public sealed class Settings
     public bool OverlayClickThrough { get; set; }
     public bool AutoMode { get; set; } = true;
     public bool StartMinimized { get; set; }
-    /// <summary>Optional: your own Last.fm API key, used instead of the one built into the app.</summary>
-    public string? LastFmApiKey { get; set; }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer", "settings.json");
