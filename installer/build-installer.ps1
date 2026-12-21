@@ -13,7 +13,10 @@ if (-not (Test-Path $apo)) {
 }
 $head = [System.IO.File]::ReadAllBytes($apo)[0..1]
 if ([char]$head[0] -ne 'M' -or [char]$head[1] -ne 'Z') { throw "Equalizer APO download is not an .exe" }
-Write-Host "Equalizer APO installer SHA256: $((Get-FileHash $apo).Hash)"
+# Pinned so a tampered mirror download can never end up inside our installer.
+$expected = "7403BE7427BBE1936A40DDED082829B6E217FC4F5990FEE5CBA501F0AE055AFA"
+$actual = (Get-FileHash $apo -Algorithm SHA256).Hash
+if ($actual -ne $expected) { throw "Equalizer APO installer hash mismatch: $actual" }
 
 $gpl = Join-Path $redist "gpl-2.0.txt"
 if (-not (Test-Path $gpl)) {
