@@ -13,19 +13,34 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 ## Highlights
 
 - **Per-song genre detection.** Each track is looked up in Apple's free iTunes catalog and mapped to one of
-  ten presets: Rock, Metal, Pop, Hip-hop, Electronic, Jazz, Classical, Acoustic, Latin and R&B. If the song
-  isn't listed it uses the artist's usual genre; if nothing is found it uses your Default preset (flat until you edit it) and Auto stays on.
+  ten presets: Rock, Metal, Pop, Hip-hop, Electronic, Jazz, Classical, Acoustic, Latin and R&B / Soul. If the
+  song isn't listed, it uses the artist's usual genre.
+- **A Default for everything else.** When no genre is found, AutoEqualizer plays your **Default** preset (flat
+  until you change it), says so on screen, and keeps Auto on so the next song switches again.
 - **Smooth, system-wide EQ.** A 10-band curve is applied to everything you hear through
   [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom so boosted bands
   never clip. Spotify's own equalizer can't be controlled by other apps; this one can.
-- **Overlay mode.** A small, translucent, always-on-top panel shows only the animated EQ and the current
-  genre. Drag it anywhere, set its opacity, or make it click-through so it can sit over a game or a video.
+- **Your own presets.** Press **+ New preset** under **Your presets**, shape the 10 bands while you listen,
+  and name it. Each card has a pencil to edit it and a bin to delete it.
+- **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
+  always-on-top panel with the live EQ and the current genre. Drag it anywhere; right-click for opacity,
+  click-through (so it can sit over a game or a video) and back to the full window.
 - **Designed for Windows 11.** Fluent look with a dark theme and Mica background, built with WPF and
   [WPF-UI](https://github.com/lepoco/wpfui). Lives quietly in the system tray.
-- **Your call, any time.** Pick a preset by hand and it stays until you switch Auto back on.
-- **Private by design.** No accounts or telemetry. The only thing sent is the playing song's title and
-  artist, to Apple's iTunes Search API, and you can turn that off. See the [privacy policy](PRIVACY.md).
+- **Private by design.** No accounts, ads or telemetry. The only thing sent is the playing song's title and
+  artist, to Apple's iTunes Search API, and you can switch that off in the installer or in **Settings**.
+  See the [privacy policy](PRIVACY.md).
 - **Free and open source** under the MIT license.
+
+## Using it
+
+- **Auto by genre** (top right) follows the music. Its preset card is highlighted and marked **AUTO**.
+- Click any preset card, or one of your own, to pick it by hand. Auto turns off so your choice sticks;
+  switch it back on to follow the music again.
+- **Default** is always first under **Your presets**. You can change how it sounds with the pencil, but it
+  can't be renamed or deleted.
+- The **gear** in the title bar opens **Settings**: turn the online genre lookup on or off, open the privacy
+  policy, or clear the genres remembered on this PC.
 
 ## Download
 
@@ -44,7 +59,8 @@ Builds of every commit are also available under
 ## How it works
 
 1. Windows tells AutoEqualizer which song is playing (the same info as the volume flyout), preferring Spotify.
-2. The song's genre is looked up in the iTunes catalog and cached, so repeat plays are instant.
+2. The song's genre is looked up in the iTunes catalog and cached on your PC, so repeat plays are instant.
+   No genre, or lookup turned off: the Default preset.
 3. The matching preset is written to Equalizer APO, which applies it within a moment.
 
 On first run AutoEqualizer takes over Equalizer APO's `config.txt`; your previous one is saved as
@@ -67,8 +83,10 @@ dotnet run --project src/AutoEqualizer
 
 ## Releasing
 
-Push a tag such as `v0.2.0`; the Release workflow builds the exe and publishes a GitHub Release.
-Tags starting with `v0.` or containing `-` are marked as pre-releases.
+Open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml), press
+**Run workflow** and type the version (for example `0.2.0`), or push a tag such as `v0.2.0`. The workflow runs
+the tests, builds the installer and the portable exe, and publishes a GitHub Release. Versions starting with
+`0.` or containing `-` are marked as pre-releases.
 
 ## Code signing policy
 
@@ -83,4 +101,4 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 Built with [WPF-UI](https://github.com/lepoco/wpfui) (MIT) and
 [Hardcodet NotifyIcon](https://github.com/hardcodet/wpf-notifyicon) (MIT). Genre data from the
 [iTunes Search API](https://performance-partners.apple.com/search-api). Uses [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (GPL-2.0), a separate program whose
-unmodified installer is included in AutoEqualizer-Setup (see THIRD-PARTY-NOTICES.txt). AutoEqualizer is not affiliated with Spotify.
+unmodified installer is included in AutoEqualizer-Setup (see THIRD-PARTY-NOTICES.txt). AutoEqualizer is not affiliated with Spotify or Apple.
