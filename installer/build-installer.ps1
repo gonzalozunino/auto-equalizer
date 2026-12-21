@@ -20,7 +20,14 @@ if ($actual -ne $expected) { throw "Equalizer APO installer hash mismatch: $actu
 
 $gpl = Join-Path $redist "gpl-2.0.txt"
 if (-not (Test-Path $gpl)) {
-    Invoke-WebRequest -OutFile $gpl "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"
+    # gnu.org sometimes times out on CI runners: retry, then fall back to SPDX's copy of the same license text.
+    $sources = @("https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt",
+                 "https://raw.githubusercontent.com/spdx/license-list-data/main/text/GPL-2.0-only.txt")
+    foreach ($url in $sources) {
+        try { Invoke-WebRequest -OutFile $gpl -TimeoutSec 30 $url; break }
+        catch { Write-Warning "GPL download from $url failed: $($_.Exception.Message)"; Start-Sleep -Seconds 5 }
+    }
+    if (-not (Test-Path $gpl) -or (Get-Item $gpl).Length -lt 10000) { throw "Couldn't download the GPL-2.0 license text" }
 }
 
 $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue

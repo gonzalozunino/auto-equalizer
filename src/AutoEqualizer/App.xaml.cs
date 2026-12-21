@@ -36,6 +36,7 @@ public partial class App : Application
         _state = new AppState
         {
             AutoMode = _settings.AutoMode,
+            OnlineLookup = _settings.EffectiveOnlineLookup,
             OverlayOpacity = _settings.OverlayOpacity,
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
@@ -44,7 +45,8 @@ public partial class App : Application
         _main = new MainWindow(_state, _controller);
         _overlay = new OverlayWindow(_state);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
-        _overlay.OpenAppRequested += (_, _) => ShowMain();
+        _overlay.HideRequested += (_, _) => _overlay.Hide(); // App keeps running in the tray.
+        _overlay.ExitRequested += (_, _) => ExitApp();
         _overlay.LocationChanged += (_, _) =>
         {
             _settings.OverlayLeft = _overlay.Left;
@@ -54,16 +56,16 @@ public partial class App : Application
         CreateTray();
         _state.PropertyChanged += OnStateChanged;
 
-        // Apply the saved overlay visibility through the normal path so the tray menu stays in sync.
+        // Start in whichever mode the user left the app in.
         _state.OverlayVisible = _settings.OverlayVisible;
-        if (!_settings.StartMinimized || !_state.OverlayVisible) _main.Show();
+        if (!_state.OverlayVisible && !_settings.StartMinimized) _main.Show();
 
         _ = _controller.StartAsync();
     }
 
     private void CreateTray()
     {
-        _trayOverlayItem = new MenuItem { Header = "Show overlay", IsCheckable = true };
+        _trayOverlayItem = new MenuItem { Header = "Overlay mode", IsCheckable = true };
         _trayOverlayItem.Click += (_, _) => _state.OverlayVisible = _trayOverlayItem.IsChecked;
 
         _trayClickThroughItem = new MenuItem { Header = "Overlay click-through", IsCheckable = true,
@@ -71,7 +73,7 @@ public partial class App : Application
         _trayClickThroughItem.Click += (_, _) => _state.OverlayClickThrough = _trayClickThroughItem.IsChecked;
 
         var open = new MenuItem { Header = "Open AutoEqualizer", FontWeight = FontWeights.SemiBold };
-        open.Click += (_, _) => ShowMain();
+        open.Click += (_, _) => OpenFullWindow();
         var exit = new MenuItem { Header = "Exit" };
         exit.Click += (_, _) => ExitApp();
 
@@ -89,7 +91,7 @@ public partial class App : Application
             ToolTipText = "AutoEqualizer",
             ContextMenu = menu,
         };
-        _tray.TrayMouseDoubleClick += (_, _) => ShowMain();
+        _tray.TrayMouseDoubleClick += (_, _) => OpenFullWindow();
     }
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
@@ -97,7 +99,17 @@ public partial class App : Application
         switch (e.PropertyName)
         {
             case nameof(AppState.OverlayVisible):
-                if (_state.OverlayVisible) _overlay?.Show(); else _overlay?.Hide();
+                // Overlay mode swaps the full window for the small panel, and back.
+                if (_state.OverlayVisible)
+                {
+                    _main?.Hide();
+                    _overlay?.Show();
+                }
+                else
+                {
+                    _overlay?.Hide();
+                    ShowMain();
+                }
                 if (_trayOverlayItem is not null) _trayOverlayItem.IsChecked = _state.OverlayVisible;
                 _settings.OverlayVisible = _state.OverlayVisible;
                 break;
@@ -111,6 +123,9 @@ public partial class App : Application
             case nameof(AppState.AutoMode):
                 _settings.AutoMode = _state.AutoMode;
                 break;
+            case nameof(AppState.OnlineLookup):
+                _settings.OnlineLookup = _state.OnlineLookup;
+                break;
             case nameof(AppState.GenreName):
                 if (_tray is not null) _tray.ToolTipText = $"AutoEqualizer: {_state.GenreName}";
                 break;
@@ -118,6 +133,12 @@ public partial class App : Application
                 return;
         }
         _settings.Save();
+    }
+
+    private void OpenFullWindow()
+    {
+        if (_state.OverlayVisible) _state.OverlayVisible = false; // Shows the main window.
+        else ShowMain();
     }
 
     private void ShowMain()

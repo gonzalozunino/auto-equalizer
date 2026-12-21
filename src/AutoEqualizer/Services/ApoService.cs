@@ -57,11 +57,11 @@ public sealed class ApoService
     }
 
     /// <summary>Writes the preset. APO picks the change up within a moment, no restart needed.</summary>
-    public bool Apply(EqPreset preset)
+    public bool Apply(EqPreset preset, string? name = null)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
-        var text = ApoConfig.RenderPreset(preset);
+        var text = ApoConfig.RenderPreset(preset, name);
         // APO may be reading the file at the same moment; retry briefly.
         for (var attempt = 0; attempt < 5; attempt++)
         {

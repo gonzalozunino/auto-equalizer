@@ -11,11 +11,11 @@ public static class ApoConfig
     public const string IncludeLine = "Include: " + PresetFileName;
 
     /// <summary>The preset file: a pre-amp cut equal to the biggest boost (so loud songs don't clip) and a graphic EQ.</summary>
-    public static string RenderPreset(EqPreset preset)
+    public static string RenderPreset(EqPreset preset, string? name = null)
     {
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
-        sb.AppendLine($"# Written by AutoEqualizer. Genre: {preset.Genre.DisplayName()}. Changes here are overwritten.");
+        sb.AppendLine($"# Written by AutoEqualizer. Preset: {name ?? preset.Genre.DisplayName()}. Changes here are overwritten.");
         sb.AppendLine(string.Create(inv, $"Preamp: {(preset.Headroom > 0 ? -preset.Headroom : 0):0.0} dB"));
         var bands = EqBands.Frequencies.Select((hz, i) => string.Create(inv, $"{hz} {preset.Gains[i]:0.0}"));
         sb.AppendLine("GraphicEQ: " + string.Join("; ", bands));

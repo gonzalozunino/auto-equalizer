@@ -86,6 +86,13 @@ public sealed class GenreResolver
         return results.SelectMany(r => r).ToList();
     }
 
+    /// <summary>Forgets every remembered genre, in memory and on disk.</summary>
+    public void ClearCache()
+    {
+        _cache.Clear();
+        if (_cachePath is not null && File.Exists(_cachePath)) File.Delete(_cachePath);
+    }
+
     private void LoadCache()
     {
         if (_cachePath is null || !File.Exists(_cachePath)) return;

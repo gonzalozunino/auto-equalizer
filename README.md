@@ -14,7 +14,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 
 - **Per-song genre detection.** Each track is looked up in Apple's free iTunes catalog and mapped to one of
   ten presets: Rock, Metal, Pop, Hip-hop, Electronic, Jazz, Classical, Acoustic, Latin and R&B. If the song
-  isn't listed it uses the artist's usual genre; if nothing is found the EQ stays flat.
+  isn't listed it uses the artist's usual genre; if nothing is found it uses your Default preset (flat until you edit it) and Auto stays on.
 - **Smooth, system-wide EQ.** A 10-band curve is applied to everything you hear through
   [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom so boosted bands
   never clip. Spotify's own equalizer can't be controlled by other apps; this one can.
@@ -23,6 +23,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - **Designed for Windows 11.** Fluent look with a dark theme and Mica background, built with WPF and
   [WPF-UI](https://github.com/lepoco/wpfui). Lives quietly in the system tray.
 - **Your call, any time.** Pick a preset by hand and it stays until you switch Auto back on.
+- **Private by design.** No accounts or telemetry. The only thing sent is the playing song's title and
+  artist, to Apple's iTunes Search API, and you can turn that off. See the [privacy policy](PRIVACY.md).
 - **Free and open source** under the MIT license.
 
 ## Download
@@ -33,8 +35,8 @@ It installs the app and, if you don't have it yet, Equalizer APO too: tick your 
 when asked and restart once. For Windows 10 (2004 or newer) and Windows 11, 64-bit.
 
 Already have Equalizer APO? `AutoEqualizer.exe` on the same page is a portable single file, no install
-needed. Windows SmartScreen may warn that the app is unrecognised because it isn't code-signed; choose
-**More info → Run anyway**.
+needed. Until releases are signed, Windows SmartScreen may warn that the app is unrecognised; choose
+**More info → Run anyway**. See the [code signing policy](CODE_SIGNING.md).
 
 Builds of every commit are also available under
 [Actions → Build](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/build.yml).
@@ -67,6 +69,12 @@ dotnet run --project src/AutoEqualizer
 
 Push a tag such as `v0.2.0`; the Release workflow builds the exe and publishes a GitHub Release.
 Tags starting with `v0.` or containing `-` are marked as pre-releases.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). Who builds, reviews and approves signed releases is listed in the
+[Code signing policy](CODE_SIGNING.md); what the app sends over the network is in the [Privacy policy](PRIVACY.md).
 
 ## License
 

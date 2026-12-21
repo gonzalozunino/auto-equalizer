@@ -43,4 +43,5 @@ jobs:
         run: |
           $pre = if ("${{ github.ref_name }}" -match '-|^v0\.') { '--prerelease' } else { '' }
           gh release create "${{ github.ref_name }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
-            --title "AutoEqualizer ${{ github.ref_name }}" --generate-notes $pre
+            --title "AutoEqualizer ${{ github.ref_name }}" --generate-notes $pre `
+            --notes "Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md · Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md"

@@ -1,0 +1,12 @@
+WHAT AUTOEQUALIZER SENDS
+
+To find a song's genre, AutoEqualizer sends the song's title and artist to Apple's iTunes Search API. Nothing else: no account, no listening history, no files. You can turn this off on the "Select Additional Tasks" page, or later in the app's Settings. With it off, nothing is sent and Auto uses your Default preset for every song.
+
+WHAT THIS SETUP CHANGES
+
+- Installs Equalizer APO (free, open source) if it isn't installed yet. It asks which speakers or headphones to use, and Windows needs one restart.
+- AutoEqualizer points Equalizer APO at its own preset file, after backing up your current settings (config.before-autoequalizer.txt).
+- If you choose, AutoEqualizer starts with Windows.
+- Everything can be removed from Settings > Apps.
+
+Full privacy policy: https://github.com/gonzalozunino/auto-equalizer/blob/main/PRIVACY.md

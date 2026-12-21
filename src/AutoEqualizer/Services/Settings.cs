@@ -14,6 +14,26 @@ public sealed class Settings
     public bool AutoMode { get; set; } = true;
     public bool StartMinimized { get; set; }
 
+    /// <summary>Send the playing song's title and artist to Apple's iTunes Search API to find its genre.
+    /// Null until the user decides in the app; then the installer's choice (or on) applies.</summary>
+    public bool? OnlineLookup { get; set; }
+
+    /// <summary>The user's choice, else what they picked in the installer, else on.</summary>
+    public bool EffectiveOnlineLookup => OnlineLookup ?? InstallerOnlineLookup() ?? true;
+
+    private static bool? InstallerOnlineLookup()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\AutoEqualizer");
+            return key?.GetValue("OnlineLookup") is int v ? v != 0 : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer", "settings.json");
 
