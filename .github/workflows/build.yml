@@ -27,7 +27,16 @@ jobs:
           -p:EnableCompressionInSingleFile=true
           -o publish
 
+      - name: Build installer (app + Equalizer APO)
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
       - uses: actions/upload-artifact@v4
         with:
           name: AutoEqualizer-win-x64
           path: publish/AutoEqualizer.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-Setup
+          path: dist/AutoEqualizer-Setup.exe

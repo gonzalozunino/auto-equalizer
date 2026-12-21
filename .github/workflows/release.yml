@@ -32,11 +32,15 @@ jobs:
           -p:Version=$("${{ github.ref_name }}".TrimStart('v').Split('-')[0])
           -o publish
 
+      - name: Build installer (app + Equalizer APO)
+        shell: pwsh
+        run: ./installer/build-installer.ps1 -Version ("${{ github.ref_name }}".TrimStart('v').Split('-')[0])
+
       - name: Create release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $pre = if ("${{ github.ref_name }}" -match '-|^v0\.') { '--prerelease' } else { '' }
-          gh release create "${{ github.ref_name }}" publish/AutoEqualizer.exe `
+          gh release create "${{ github.ref_name }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
             --title "AutoEqualizer ${{ github.ref_name }}" --generate-notes $pre

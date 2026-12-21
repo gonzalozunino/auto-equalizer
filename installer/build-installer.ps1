@@ -1,0 +1,31 @@
+# Builds dist\AutoEqualizer-Setup.exe. Expects publish\AutoEqualizer.exe to exist already.
+param([string]$Version = "0.1.0")
+$ErrorActionPreference = "Stop"
+$root = Split-Path $PSScriptRoot -Parent
+$redist = Join-Path $PSScriptRoot "redist"
+New-Item -ItemType Directory -Force $redist | Out-Null
+
+$apo = Join-Path $redist "EqualizerAPO-x64.exe"
+if (-not (Test-Path $apo)) {
+    # SourceForge sends a direct download (not its HTML page) to wget-like clients.
+    Invoke-WebRequest -UserAgent "Wget/1.21" -MaximumRedirection 10 -OutFile $apo `
+        "https://sourceforge.net/projects/equalizerapo/files/1.4.2/EqualizerAPO-x64-1.4.2.exe/download"
+}
+$head = [System.IO.File]::ReadAllBytes($apo)[0..1]
+if ([char]$head[0] -ne 'M' -or [char]$head[1] -ne 'Z') { throw "Equalizer APO download is not an .exe" }
+Write-Host "Equalizer APO installer SHA256: $((Get-FileHash $apo).Hash)"
+
+$gpl = Join-Path $redist "gpl-2.0.txt"
+if (-not (Test-Path $gpl)) {
+    Invoke-WebRequest -OutFile $gpl "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt"
+}
+
+$iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+if (-not $iscc) {
+    $candidate = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    if (-not (Test-Path $candidate)) { choco install innosetup -y --no-progress | Out-Host }
+    $iscc = $candidate
+} else { $iscc = $iscc.Source }
+
+& $iscc "/DAppVersion=$Version" (Join-Path $PSScriptRoot "AutoEqualizer.iss")
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }

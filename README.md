@@ -12,8 +12,11 @@ Rolling Stones gets the Rock preset, Metallica gets Metal, and so on.
 
 ## Download
 
-Get `AutoEqualizer.exe` from the [latest release](../../releases/latest). No install needed: it's a single
-self-contained file for Windows 10 (2004 or newer) and Windows 11, 64-bit.
+Get **`AutoEqualizer-Setup.exe`** from the [latest release](../../releases/latest). It installs the app and,
+if you don't have it yet, Equalizer APO too: tick your speakers or headphones when asked, and restart once.
+For Windows 10 (2004 or newer) and Windows 11, 64-bit.
+
+Already have Equalizer APO? `AutoEqualizer.exe` on the same page is a portable single file, no install needed.
 Windows SmartScreen may warn that the app is unrecognised because it isn't code-signed; choose
 **More info → Run anyway**.
 
@@ -21,8 +24,8 @@ Builds of every commit are also available under **Actions → Build** (artifact 
 
 ## First-time setup
 
-1. **Equalizer APO.** Install it, tick the speakers or headphones you listen on, and restart Windows.
-   AutoEqualizer then takes over its config (your old `config.txt` is backed up as
+1. **Equalizer APO.** The setup installs it for you (portable exe: install it yourself), tick the speakers or
+   headphones you listen on, and restart Windows. AutoEqualizer then takes over its config (your old `config.txt` is backed up as
    `config.before-autoequalizer.txt`). If Windows blocks the write, the app shows an "Allow access" button.
 2. **Spotify (for genres).** In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app,
    tick **Web API**, and add the redirect URI `http://127.0.0.1:43821/callback`. Paste the app's Client ID into

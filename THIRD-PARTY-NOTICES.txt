@@ -1,0 +1,17 @@
+AutoEqualizer third-party notices
+=================================
+
+Equalizer APO
+  The AutoEqualizer installer includes the unmodified Equalizer APO installer
+  (https://sourceforge.net/projects/equalizerapo/), copyright Jonas Thedering,
+  licensed under the GNU General Public License version 2 (see
+  licenses/EqualizerAPO-GPL-2.0.txt). Its complete source code is available at
+  https://sourceforge.net/p/equalizerapo/code/ . Equalizer APO is a separate
+  program; AutoEqualizer only writes its configuration files.
+
+WPF-UI (https://github.com/lepoco/wpfui) - MIT License
+Hardcodet NotifyIcon for WPF (https://github.com/hardcodet/wpf-notifyicon) - MIT License
+.NET runtime (https://github.com/dotnet/runtime) - MIT License
+
+Genre data comes from the Spotify Web API and MusicBrainz. AutoEqualizer is not
+affiliated with or endorsed by Spotify.

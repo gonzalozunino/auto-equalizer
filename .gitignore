@@ -5,3 +5,5 @@ publish/
 .vs/
 *.user
 TestResults/
+dist/
+installer/redist/
