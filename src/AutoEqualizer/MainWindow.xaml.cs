@@ -41,6 +41,8 @@ public partial class MainWindow : FluentWindow
         RefreshGenreButtons();
         RefreshOverlayButton();
         RefreshApoBanner();
+        RefreshSpotifyBanner();
+        ClientIdBox.Text = controller.SpotifyClientId ?? "";
     }
 
     private void PickGenre(Genre genre)
@@ -58,6 +60,7 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.Genre): RefreshGenreButtons(); break;
             case nameof(AppState.OverlayVisible): RefreshOverlayButton(); break;
             case nameof(AppState.ApoState): RefreshApoBanner(); break;
+            case nameof(AppState.SpotifyConnected): RefreshSpotifyBanner(); break;
         }
     }
 
@@ -95,6 +98,25 @@ public partial class MainWindow : FluentWindow
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ApoService.DownloadUrl) { UseShellExecute = true });
         else
             _controller.FixApoPermissions();
+    }
+
+    private void RefreshSpotifyBanner() =>
+        SpotifyBanner.Visibility = _state.SpotifyConnected ? Visibility.Collapsed : Visibility.Visible;
+
+    private void OnOpenDashboard(object sender, RoutedEventArgs e) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://developer.spotify.com/dashboard") { UseShellExecute = true });
+
+    private async void OnConnectSpotify(object sender, RoutedEventArgs e)
+    {
+        ConnectSpotifyButton.IsEnabled = false;
+        try
+        {
+            await _controller.ConnectSpotifyAsync(ClientIdBox.Text);
+        }
+        finally
+        {
+            ConnectSpotifyButton.IsEnabled = true;
+        }
     }
 
     private void OnApoRecheck(object sender, RoutedEventArgs e) => _controller.CheckApo();

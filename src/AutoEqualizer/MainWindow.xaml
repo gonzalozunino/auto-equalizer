@@ -64,8 +64,33 @@
                 </Grid>
             </ui:Card>
 
+            <StackPanel Grid.Row="1">
+            <!-- Spotify connection banner -->
+            <Border x:Name="SpotifyBanner" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
+                    Background="#261DB954" BorderBrush="#661DB954" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock FontWeight="SemiBold" Text="Connect Spotify for accurate genres" />
+                    <TextBlock TextWrapping="Wrap" Margin="0,2,0,8" FontSize="12.5"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                        Create a free app in the Spotify developer dashboard, add the redirect URI
+                        <Run FontWeight="SemiBold" Text="http://127.0.0.1:43821/callback" />, then paste its Client ID here.
+                    </TextBlock>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:TextBox x:Name="ClientIdBox" PlaceholderText="Spotify Client ID" />
+                        <ui:Button Grid.Column="1" Margin="8,0,0,0" Content="Open dashboard" Click="OnOpenDashboard" />
+                        <ui:Button Grid.Column="2" Margin="8,0,0,0" Appearance="Primary" Content="Connect"
+                                   x:Name="ConnectSpotifyButton" Click="OnConnectSpotify" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Equalizer APO setup banner -->
-            <Border x:Name="ApoBanner" Grid.Row="1" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
+            <Border x:Name="ApoBanner" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
                     Background="#33FFB900" BorderBrush="#66FFB900" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -83,6 +108,7 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            </StackPanel>
 
             <!-- Equalizer -->
             <ui:Card Grid.Row="2" Margin="0,12,0,0" Padding="16,14" VerticalContentAlignment="Stretch">

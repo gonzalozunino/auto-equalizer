@@ -11,43 +11,6 @@ public interface IGenreSource
     Task<IReadOnlyList<GenreTag>> GetTagsAsync(TrackInfo track, CancellationToken ct);
 }
 
-/// <summary>Deezer's free public API: finds the song, then reads its album's genres. No key needed.</summary>
-public sealed class DeezerGenreSource(HttpClient http) : IGenreSource
-{
-    public string Name => "Deezer";
-
-    public async Task<IReadOnlyList<GenreTag>> GetTagsAsync(TrackInfo track, CancellationToken ct)
-    {
-        var q = $"artist:\"{Escape(track.PrimaryArtist)}\" track:\"{Escape(track.Title)}\"";
-        var search = await http.GetFromJsonAsync<DeezerSearch>(
-            $"https://api.deezer.com/search?limit=1&q={Uri.EscapeDataString(q)}", ct);
-        var albumId = search?.Data?.FirstOrDefault()?.Album?.Id;
-
-        if (albumId is null)
-        {
-            // Song titles from Spotify often carry extras like "- Remastered 2009"; retry with the artist only.
-            var byArtist = await http.GetFromJsonAsync<DeezerSearch>(
-                $"https://api.deezer.com/search?limit=1&q={Uri.EscapeDataString($"artist:\"{Escape(track.PrimaryArtist)}\"")}", ct);
-            albumId = byArtist?.Data?.FirstOrDefault()?.Album?.Id;
-        }
-        if (albumId is null) return [];
-
-        var album = await http.GetFromJsonAsync<DeezerAlbum>($"https://api.deezer.com/album/{albumId}", ct);
-        return album?.Genres?.Data?.Where(g => !string.IsNullOrWhiteSpace(g.Name))
-                   .Select(g => new GenreTag(g.Name!, 1)).ToList()
-               ?? [];
-    }
-
-    private static string Escape(string s) => s.Replace("\"", "");
-
-    private sealed record DeezerSearch([property: JsonPropertyName("data")] List<DeezerTrack>? Data);
-    private sealed record DeezerTrack([property: JsonPropertyName("album")] DeezerRef? Album);
-    private sealed record DeezerRef([property: JsonPropertyName("id")] long Id);
-    private sealed record DeezerAlbum([property: JsonPropertyName("genres")] DeezerGenreList? Genres);
-    private sealed record DeezerGenreList([property: JsonPropertyName("data")] List<DeezerGenre>? Data);
-    private sealed record DeezerGenre([property: JsonPropertyName("name")] string? Name);
-}
-
 /// <summary>MusicBrainz's free API: community genre tags for the artist. No key needed, max one request a second.</summary>
 public sealed class MusicBrainzGenreSource(HttpClient http) : IGenreSource
 {
@@ -94,8 +57,19 @@ public sealed class MusicBrainzGenreSource(HttpClient http) : IGenreSource
         {
             var wait = _lastCall.AddSeconds(1.1) - DateTime.UtcNow;
             if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
-            _lastCall = DateTime.UtcNow;
-            return await http.GetFromJsonAsync<T>(url, ct);
+            // MusicBrainz answers 503 when busy or when we're too fast; back off and retry a couple of times.
+            for (var attempt = 0; ; attempt++)
+            {
+                _lastCall = DateTime.UtcNow;
+                using var response = await http.GetAsync(url, ct);
+                if (response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable && attempt < 2)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1.5 * (attempt + 1)), ct);
+                    continue;
+                }
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadFromJsonAsync<T>(ct);
+            }
         }
         finally
         {

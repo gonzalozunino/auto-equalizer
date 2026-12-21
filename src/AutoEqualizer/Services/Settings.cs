@@ -13,6 +13,7 @@ public sealed class Settings
     public bool OverlayClickThrough { get; set; }
     public bool AutoMode { get; set; } = true;
     public bool StartMinimized { get; set; }
+    public string? SpotifyClientId { get; set; }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer", "settings.json");

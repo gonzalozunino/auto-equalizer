@@ -18,6 +18,7 @@ public sealed class AppState : INotifyPropertyChanged
     private double _overlayOpacity = 0.9;
     private Genre? _detectedGenre;
     private ApoState _apoState = ApoState.NotInstalled;
+    private bool _spotifyConnected;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -60,6 +61,8 @@ public sealed class AppState : INotifyPropertyChanged
             if (Set(ref _apoState, value)) OnPropertyChanged(nameof(ApoNeedsAttention));
         }
     }
+
+    public bool SpotifyConnected { get => _spotifyConnected; set => Set(ref _spotifyConnected, value); }
 
     public bool ApoNeedsAttention => _apoState != ApoState.Ready;
 

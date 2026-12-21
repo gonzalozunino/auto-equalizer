@@ -15,6 +15,18 @@ Rolling Stones gets the Rock preset, Metallica gets Metal, and so on.
 Every push builds `AutoEqualizer.exe` in GitHub Actions. Open the latest run under **Actions → Build**
 and download the `AutoEqualizer-win-x64` artifact. No install needed; it's a single self-contained file.
 
+## First-time setup
+
+1. **Equalizer APO.** Install it, tick the speakers or headphones you listen on, and restart Windows.
+   AutoEqualizer then takes over its config (your old `config.txt` is backed up as
+   `config.before-autoequalizer.txt`). If Windows blocks the write, the app shows an "Allow access" button.
+2. **Spotify (for genres).** In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app,
+   tick **Web API**, and add the redirect URI `http://127.0.0.1:43821/callback`. Paste the app's Client ID into
+   AutoEqualizer and press **Connect**. Spotify's development mode requires the app owner to have Premium.
+   Without Spotify, genres come from MusicBrainz only.
+
+The current song is read from Windows' media controls, so detection itself needs no login.
+
 ## Build locally
 
 Requires the .NET 10 SDK.

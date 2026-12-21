@@ -81,7 +81,58 @@ public class TrackInfoTests
 
 public class SourceTests
 {
-    private sealed class FakeHandler(Func<Uri, string> respond) : HttpMessageHandler
+    [Fact]
+    public async Task SpotifyUsesTheSongPlayingOnTheAccount()
+    {
+        var handler = new FakeHandler(uri => uri.AbsolutePath switch
+        {
+            "/v1/me/player/currently-playing" =>
+                """{"is_playing":true,"item":{"name":"Enter Sandman - Remastered 2021","artists":[{"id":"met"}]}}""",
+            "/v1/artists/met" => """{"id":"met","genres":["thrash metal","hard rock","metal"]}""",
+            _ => throw new InvalidOperationException(uri.ToString()),
+        });
+        var source = new SpotifyGenreSource(new HttpClient(handler), _ => Task.FromResult<string?>("token"));
+
+        var tags = await source.GetTagsAsync(new TrackInfo("Enter Sandman - Remastered 2021", "Metallica"), default);
+
+        Assert.Equal(["thrash metal", "hard rock", "metal"], tags.Select(t => t.Name));
+        Assert.Equal(Genre.Metal, GenreClassifier.Classify(tags));
+    }
+
+    [Fact]
+    public async Task SpotifySearchesWhenAccountPlaysSomethingElse()
+    {
+        var handler = new FakeHandler(uri => uri.AbsolutePath switch
+        {
+            "/v1/me/player/currently-playing" => """{"item":{"name":"Other Song","artists":[{"id":"x"}]}}""",
+            "/v1/search" => """{"tracks":{"items":[{"name":"Persiana Americana","artists":[{"id":"soda"},{"id":"guest"}]}]}}""",
+            "/v1/artists/soda" => """{"genres":["rock en espanol","rock argentino","latin rock"]}""",
+            "/v1/artists/guest" => """{"genres":["latin pop"]}""",
+            _ => throw new InvalidOperationException(uri.ToString()),
+        });
+        var source = new SpotifyGenreSource(new HttpClient(handler), _ => Task.FromResult<string?>("token"));
+
+        var tags = await source.GetTagsAsync(new TrackInfo("Persiana Americana", "Soda Stereo"), default);
+
+        Assert.Equal(Genre.Rock, GenreClassifier.Classify(tags));
+        Assert.Equal(0.4, tags.Single(t => t.Name == "latin pop").Weight);
+    }
+
+    [Fact]
+    public async Task SpotifyDoesNothingWhenNotConnected()
+    {
+        var handler = new FakeHandler(_ => throw new InvalidOperationException("should not call"));
+        var source = new SpotifyGenreSource(new HttpClient(handler), _ => Task.FromResult<string?>(null));
+        Assert.Empty(await source.GetTagsAsync(new TrackInfo("a", "b"), default));
+    }
+
+    [Theory]
+    [InlineData("Enter Sandman - Remastered 2021", "Enter Sandman", true)]
+    [InlineData("HUMBLE.", "humble", true)]
+    [InlineData("One", "Two", false)]
+    public void TitleMatching(string a, string b, bool same) => Assert.Equal(same, SpotifyGenreSource.SameTitle(a, b));
+
+    internal sealed class FakeHandler(Func<Uri, string> respond) : HttpMessageHandler
     {
         public List<Uri> Calls { get; } = [];
 
@@ -93,39 +144,6 @@ public class SourceTests
                 Content = new StringContent(respond(request.RequestUri!), Encoding.UTF8, "application/json"),
             });
         }
-    }
-
-    [Fact]
-    public async Task DeezerReadsAlbumGenres()
-    {
-        var handler = new FakeHandler(uri => uri.AbsolutePath switch
-        {
-            "/search" => """{"data":[{"id":3135556,"title":"Enter Sandman","album":{"id":302127,"title":"Metallica"}}],"total":1}""",
-            "/album/302127" => """{"id":302127,"genre_id":152,"genres":{"data":[{"id":152,"name":"Rock","type":"genre"},{"id":464,"name":"Metal","type":"genre"}]}}""",
-            _ => "{}",
-        });
-        var source = new DeezerGenreSource(new HttpClient(handler));
-
-        var tags = await source.GetTagsAsync(new TrackInfo("Enter Sandman", "Metallica"), default);
-
-        Assert.Equal(["Rock", "Metal"], tags.Select(t => t.Name));
-    }
-
-    [Fact]
-    public async Task DeezerFallsBackToArtistSearch()
-    {
-        var handler = new FakeHandler(uri =>
-            uri.AbsolutePath == "/search" && uri.Query.Contains("track")
-                ? """{"data":[],"total":0}"""
-                : uri.AbsolutePath == "/search"
-                    ? """{"data":[{"album":{"id":7}}]}"""
-                    : """{"genres":{"data":[{"name":"Jazz"}]}}""");
-        var source = new DeezerGenreSource(new HttpClient(handler));
-
-        var tags = await source.GetTagsAsync(new TrackInfo("So What - Remastered 2009", "Miles Davis"), default);
-
-        Assert.Equal("Jazz", Assert.Single(tags).Name);
-        Assert.Equal(3, handler.Calls.Count);
     }
 
     [Fact]

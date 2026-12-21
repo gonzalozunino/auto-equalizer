@@ -40,7 +40,7 @@ public partial class App : Application
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
 
-        _controller = new AutoEqController(_state, Dispatcher);
+        _controller = new AutoEqController(_state, Dispatcher, _settings);
         _main = new MainWindow(_state, _controller);
         _overlay = new OverlayWindow(_state);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);

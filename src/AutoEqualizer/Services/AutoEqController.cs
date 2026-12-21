@@ -15,19 +15,29 @@ public sealed class AutoEqController : IDisposable
     private readonly ApoService _apo = new();
     private readonly GenreResolver _resolver;
     private readonly HttpClient _http;
+    private readonly Settings _settings;
+    private readonly ProtectedTokenStore _tokens = new();
+    private SpotifyAuth? _spotify;
     private CancellationTokenSource? _lookup;
     private string? _currentKey;
 
-    public AutoEqController(AppState state, Dispatcher ui)
+    public AutoEqController(AppState state, Dispatcher ui, Settings settings)
     {
         _state = state;
         _ui = ui;
+        _settings = settings;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoEqualizer/0.1 (Windows desktop app)");
 
         var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "AutoEqualizer", "genre-cache.json");
-        _resolver = new GenreResolver([new DeezerGenreSource(_http), new MusicBrainzGenreSource(_http)], cache);
+        if (!string.IsNullOrWhiteSpace(settings.SpotifyClientId))
+            _spotify = new SpotifyAuth(_http, settings.SpotifyClientId, _tokens);
+        _state.SpotifyConnected = _spotify?.IsConnected == true;
+
+        // Spotify's own genres first; MusicBrainz (free, no account) fills in when Spotify has none.
+        var spotifySource = new SpotifyGenreSource(_http, ct => _spotify is { } s ? s.GetAccessTokenAsync(ct) : Task.FromResult<string?>(null));
+        _resolver = new GenreResolver([spotifySource, new MusicBrainzGenreSource(_http)], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
         _state.PropertyChanged += OnStateChanged;
@@ -60,6 +70,44 @@ public sealed class AutoEqController : IDisposable
     {
         if (_apo.RequestWriteAccess()) CheckApo();
         else _state.Status = "Equalizer APO access wasn't granted.";
+    }
+
+    public string? SpotifyClientId => _settings.SpotifyClientId;
+
+    /// <summary>Saves the Client ID and opens the Spotify login page in the browser.</summary>
+    public async Task ConnectSpotifyAsync(string clientId)
+    {
+        clientId = clientId.Trim();
+        if (clientId.Length < 16)
+        {
+            _state.Status = "That doesn't look like a Spotify Client ID.";
+            return;
+        }
+        _settings.SpotifyClientId = clientId;
+        _settings.Save();
+        _spotify = new SpotifyAuth(_http, clientId, _tokens);
+        _state.Status = "Waiting for you to approve in the browser…";
+        try
+        {
+            await _spotify.ConnectAsync(url =>
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }),
+                CancellationToken.None);
+            _state.SpotifyConnected = true;
+            _state.Status = "Spotify connected";
+            _currentKey = null; // Look the current song up again with Spotify's genres.
+        }
+        catch (Exception ex)
+        {
+            _state.SpotifyConnected = false;
+            _state.Status = $"Spotify connection failed: {ex.Message}";
+        }
+    }
+
+    public void DisconnectSpotify()
+    {
+        _spotify?.Disconnect();
+        _state.SpotifyConnected = false;
+        _state.Status = "Spotify disconnected";
     }
 
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
