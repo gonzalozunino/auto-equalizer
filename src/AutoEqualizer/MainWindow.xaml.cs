@@ -64,6 +64,68 @@ public partial class MainWindow : FluentWindow
         RebuildCustomTiles();
         RefreshSelection();
         RefreshApoBanner();
+
+        // Text follows Windows' "Text size" setting; wide windows switch to two columns.
+        try
+        {
+            _uiSettings = new Windows.UI.ViewManagement.UISettings();
+            _uiSettings.TextScaleFactorChanged += (_, _) => Dispatcher.BeginInvoke(UpdateLayoutMode);
+        }
+        catch (Exception)
+        {
+            _uiSettings = null; // Older Windows: no text scaling setting.
+        }
+        SizeChanged += (_, _) => UpdateLayoutMode();
+        UpdateLayoutMode();
+    }
+
+    // ---------- Responsive layout ----------
+
+    /// <summary>Window width (in unscaled units) from which presets move to a column beside the EQ.</summary>
+    private const double WideWidth = 1280;
+    private const double WideTextBoost = 1.1;
+
+    private Windows.UI.ViewManagement.UISettings? _uiSettings;
+    private bool? _isWide;
+    private double _scale = 1;
+
+    private double TextScale()
+    {
+        try
+        {
+            return Math.Clamp(_uiSettings?.TextScaleFactor ?? 1, 1, 2);
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    private void UpdateLayoutMode()
+    {
+        var text = TextScale();
+        var wide = ActualWidth / text >= WideWidth;
+        var scale = text * (wide ? WideTextBoost : 1);
+        if (Math.Abs(scale - _scale) > 0.001)
+        {
+            _scale = scale;
+            Body.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
+        }
+        if (wide == _isWide) return;
+        _isWide = wide;
+
+        // Wide: song and EQ on the left, presets (or the editor / settings) in a column on the right.
+        SideColumn.Width = wide ? new GridLength(560) : new GridLength(0);
+        foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, SettingsPanel })
+        {
+            Grid.SetColumn(panel, wide ? 1 : 0);
+            Grid.SetRow(panel, wide ? 0 : 3);
+            Grid.SetRowSpan(panel, wide ? 4 : 1);
+            panel.Margin = wide ? new Thickness(20, 0, 0, 0) : new Thickness(0, 14, 0, 0);
+        }
+        PresetGrid.Columns = wide ? 2 : 5;
+        CustomGrid.Columns = wide ? 2 : 5;
+        Resources["TileHeight"] = wide ? 108.0 : 86.0;
     }
 
     // ---------- Preset cards ----------
@@ -71,8 +133,8 @@ public partial class MainWindow : FluentWindow
     private static (Button, MiniCurve, TextBlock) MakeTile(string name, IReadOnlyList<double> gains)
     {
         var curve = new MiniCurve { Gains = gains, Height = 30, Stroke = NormalCurve };
-        var title = new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var badge = new TextBlock { FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = name, FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        var badge = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center };
         var bottom = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom };
         DockPanel.SetDock(badge, Dock.Right);
         bottom.Children.Add(badge);
@@ -129,7 +191,7 @@ public partial class MainWindow : FluentWindow
         System.Windows.Automation.AutomationProperties.SetName(add, "New preset");
         var plus = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         plus.Children.Add(new Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.Gainsboro, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Center });
-        plus.Children.Add(new TextBlock { Text = "New preset", FontSize = 12.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), Foreground = Brushes.Gainsboro });
+        plus.Children.Add(new TextBlock { Text = "New preset", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), Foreground = Brushes.Gainsboro });
         add.Content = plus;
         add.Click += (_, _) => OpenEditor(null);
         CustomGrid.Children.Add(add);
@@ -194,7 +256,7 @@ public partial class MainWindow : FluentWindow
         for (var i = 0; i < EqBands.Count; i++)
         {
             var index = i;
-            var value = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+            var value = new TextBlock { FontSize = 13.5, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
             var slider = new Slider
             {
                 Orientation = Orientation.Vertical, Minimum = EqPreset.MinGain, Maximum = EqPreset.MaxGain, Height = 130,
@@ -208,7 +270,7 @@ public partial class MainWindow : FluentWindow
                 value.Text = FormatDb(e.NewValue);
                 if (_isEditorOpen) _state.PreviewGains = _draft.ToArray();
             };
-            var label = new TextBlock { Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 11, Foreground = Frozen(Color.FromRgb(0xA9, 0xA9, 0xB6)), HorizontalAlignment = HorizontalAlignment.Center };
+            var label = new TextBlock { Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 13, Foreground = Frozen(Color.FromRgb(0xB4, 0xB4, 0xC0)), HorizontalAlignment = HorizontalAlignment.Center };
             var column = new StackPanel();
             column.Children.Add(value);
             column.Children.Add(slider);

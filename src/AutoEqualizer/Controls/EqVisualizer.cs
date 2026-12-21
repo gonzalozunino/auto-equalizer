@@ -24,10 +24,13 @@ public sealed class EqVisualizer : FrameworkElement
 
     private static readonly Pen CurvePen = Freeze(new Pen(CurveBrush, 2.5) { LineJoin = PenLineJoin.Round });
     private static readonly Pen GlowPen = Freeze(new Pen(CurveBrush, 9) { LineJoin = PenLineJoin.Round });
+    // A big EQ (maximized window) gets a bolder curve so it doesn't look thin next to the bars.
+    private static readonly Pen BigCurvePen = Freeze(new Pen(CurveBrush, 3.5) { LineJoin = PenLineJoin.Round });
+    private static readonly Pen BigGlowPen = Freeze(new Pen(CurveBrush, 12) { LineJoin = PenLineJoin.Round });
     private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1)
         { DashStyle = new DashStyle([4, 4], 0) });
     private static readonly Pen GridPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), 1));
-    private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)));
+    private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromArgb(175, 255, 255, 255)));
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
 
     private readonly double[] _display = new double[EqBands.Count];
@@ -132,8 +135,10 @@ public sealed class EqVisualizer : FrameworkElement
 
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var labels = ShowLabels;
-        var left = labels ? 34.0 : 4;
-        var bottom = labels ? 22.0 : 4;
+        var big = h >= 400;
+        var labelSize = big ? 14 : 13;
+        var left = labels ? (big ? 52.0 : 46.0) : 4;
+        var bottom = labels ? 28.0 : 4;
         var plot = new Rect(left, 6, Math.Max(1, w - left - 6), Math.Max(1, h - bottom - 12));
         var zeroY = plot.Top + plot.Height / 2;
         double Y(double gain) => zeroY - gain / EqPreset.MaxGain * (plot.Height / 2);
@@ -142,15 +147,16 @@ public sealed class EqVisualizer : FrameworkElement
         foreach (var g in new[] { -12.0, -6, 6, 12 })
         {
             dc.DrawLine(GridPen, new Point(plot.Left, Y(g)), new Point(plot.Right, Y(g)));
-            if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - 8), dpi, TextAlignment.Left);
+            if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
         }
         dc.DrawLine(ZeroPen, new Point(plot.Left, zeroY), new Point(plot.Right, zeroY));
-        if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - 8), dpi, TextAlignment.Left);
+        if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
 
         // Bars
         var n = EqBands.Count;
         var slot = plot.Width / n;
-        var barW = Math.Max(3, slot * 0.46);
+        // Bars stop growing past 64 px, so a maximized window shows an EQ, not ten blocks.
+        var barW = Math.Clamp(slot * 0.44, 3, 64);
         var points = new Point[n];
         for (var i = 0; i < n; i++)
         {
@@ -163,7 +169,7 @@ public sealed class EqVisualizer : FrameworkElement
             var height = Math.Max(2, Math.Abs(y - zeroY));
             dc.DrawRoundedRectangle(_barBrushes[i], null, new Rect(cx - barW / 2, top, barW, height), barW / 3, barW / 3);
             if (labels)
-                DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 6), dpi, TextAlignment.Center);
+                DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
         }
 
         // Smooth curve through bar tops (Catmull-Rom converted to Bezier segments)
@@ -185,17 +191,18 @@ public sealed class EqVisualizer : FrameworkElement
         curve.Freeze();
 
         dc.PushOpacity(0.18);
-        dc.DrawGeometry(null, GlowPen, curve);
+        dc.DrawGeometry(null, big ? BigGlowPen : GlowPen, curve);
         dc.Pop();
-        dc.DrawGeometry(null, CurvePen, curve);
+        dc.DrawGeometry(null, big ? BigCurvePen : CurvePen, curve);
 
+        var dot = big ? 4.5 : 3;
         foreach (var p in points)
-            dc.DrawEllipse(Brushes.White, null, p, 2.6, 2.6);
+            dc.DrawEllipse(Brushes.White, null, p, dot, dot);
     }
 
-    private static void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align)
+    private static void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size)
     {
-        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10.5, LabelBrush, dpi)
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, LabelBrush, dpi)
         {
             TextAlignment = align,
         };

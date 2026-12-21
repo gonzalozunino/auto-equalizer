@@ -3,6 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:controls="clr-namespace:AutoEqualizer.Controls"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  Title="AutoEqualizer"
                  Width="800" Height="800" MinWidth="680" MinHeight="640"
                  WindowStartupLocation="CenterScreen"
@@ -13,7 +14,9 @@
     <ui:FluentWindow.Resources>
         <SolidColorBrush x:Key="CardBg" Color="#26262F" />
         <SolidColorBrush x:Key="CardBorder" Color="#34343F" />
-        <SolidColorBrush x:Key="Muted" Color="#A9A9B6" />
+        <SolidColorBrush x:Key="Muted" Color="#B4B4C0" />
+        <!-- Preset card height: taller in the wide, two-column layout. -->
+        <sys:Double x:Key="TileHeight">86</sys:Double>
         <SolidColorBrush x:Key="Amber" Color="#FFCF7A" />
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
@@ -24,7 +27,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#F3F3F5" />
             <Setter Property="Padding" Value="10,8" />
-            <Setter Property="Height" Value="78" />
+            <Setter Property="Height" Value="{DynamicResource TileHeight}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -94,7 +97,11 @@
             </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
 
-        <Grid Grid.Row="1" Margin="20,4,20,16">
+        <Grid x:Name="Body" Grid.Row="1" Margin="20,4,20,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="SideColumn" Width="0" />
+            </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -111,20 +118,20 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="48" Height="48" CornerRadius="8" Background="#33334A" Margin="0,0,14,0">
+                    <Border Width="56" Height="56" CornerRadius="10" Background="#33334A" Margin="0,0,14,0">
                         <Path Data="M9,18 V5 L20,3 V16 M6,21 A3,3 0 1 1 6.01,21 M17,19 A3,3 0 1 1 17.01,19" Stroke="#B4B4FF"
                               StrokeThickness="1.6" Width="24" Height="24" Stretch="Uniform" Margin="12" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding TrackTitle}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Artist}" FontSize="13" Margin="0,2,0,0" Foreground="{StaticResource Muted}"
+                        <TextBlock Text="{Binding TrackTitle}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Artist}" FontSize="15.5" Margin="0,2,0,0" Foreground="{StaticResource Muted}"
                                    TextTrimming="CharacterEllipsis" />
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
                                     Visibility="{Binding ShowNotFound, Converter={StaticResource BoolToVisibility}}">
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{StaticResource Amber}"
                                   StrokeThickness="1.5" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            <TextBlock Text="{Binding NotFoundText}" FontSize="12.5"
+                            <TextBlock Text="{Binding NotFoundText}" FontSize="14"
                                        Foreground="{StaticResource Amber}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </StackPanel>
@@ -140,7 +147,7 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <TextBlock Text="{Binding GenreName}" FontWeight="SemiBold" FontSize="13">
+                            <TextBlock Text="{Binding GenreName}" FontWeight="SemiBold" FontSize="15">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="White" />
@@ -153,7 +160,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Border>
-                        <ui:ToggleSwitch Content="Auto by genre" Margin="0,8,0,0" HorizontalAlignment="Right"
+                        <ui:ToggleSwitch Content="Auto by genre" FontSize="14.5" Margin="0,8,0,0" HorizontalAlignment="Right"
                                          IsChecked="{Binding AutoMode}" />
                     </StackPanel>
                 </Grid>
@@ -168,8 +175,8 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="ApoTitle" FontWeight="SemiBold" />
-                        <TextBlock x:Name="ApoMessage" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="12.5"
+                        <TextBlock x:Name="ApoTitle" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock x:Name="ApoMessage" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="14"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -187,12 +194,12 @@
             <!-- Preset cards -->
             <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,14,0,0">
                 <DockPanel Margin="0,0,0,8">
-                    <TextBlock DockPanel.Dock="Right" Text="Click one to pick it by hand" FontSize="12" Foreground="{StaticResource Muted}"
+                    <TextBlock DockPanel.Dock="Right" Text="Click one to pick it by hand" FontSize="13.5" Foreground="{StaticResource Muted}"
                                VerticalAlignment="Bottom" />
-                    <TextBlock Text="Presets" FontSize="14" FontWeight="SemiBold" />
+                    <TextBlock Text="Presets" FontSize="17" FontWeight="SemiBold" />
                 </DockPanel>
                 <UniformGrid x:Name="PresetGrid" Columns="5" />
-                <TextBlock Text="Your presets" FontSize="14" FontWeight="SemiBold" Margin="0,8,0,8" />
+                <TextBlock Text="Your presets" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,8" />
                 <UniformGrid x:Name="CustomGrid" Columns="5" />
             </StackPanel>
 
@@ -203,7 +210,7 @@
                     <DockPanel>
                         <ui:Button x:Name="EditorDeleteButton" DockPanel.Dock="Right" Content="Delete preset" Appearance="Transparent"
                                    Foreground="#FF9B8F" Click="OnEditorDelete" />
-                        <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
                     <Grid Margin="0,10,0,0">
                         <Grid.ColumnDefinitions>
@@ -218,7 +225,7 @@
                     </Grid>
                     <UniformGrid x:Name="SliderGrid" Columns="10" Margin="0,14,0,0" />
                     <TextBlock x:Name="EditorHint" Text="Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off."
-                               FontSize="12" Foreground="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                               FontSize="13.5" Foreground="{StaticResource Muted}" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -228,7 +235,7 @@
                 <StackPanel>
                     <DockPanel>
                         <ui:Button DockPanel.Dock="Right" Content="Done" Click="OnSettingsDone" />
-                        <TextBlock Text="Settings" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Text="Settings" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </DockPanel>
                     <Grid Margin="0,14,0,0">
                         <Grid.ColumnDefinitions>
@@ -236,10 +243,10 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Look up genres online" FontSize="13.5" FontWeight="SemiBold" />
-                            <TextBlock FontSize="12.5" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                            <TextBlock Text="Look up genres online" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
                                        Text="Sends the playing song's title and artist to Apple's iTunes Search API to find its genre. Nothing else is sent. When off, nothing leaves your PC and Auto uses your Default preset for every song." />
-                            <TextBlock Margin="0,6,0,0" FontSize="12.5">
+                            <TextBlock Margin="0,6,0,0" FontSize="14">
                                 <Hyperlink NavigateUri="https://github.com/gonzalozunino/auto-equalizer/blob/main/PRIVACY.md"
                                            RequestNavigate="OnOpenLink" Foreground="#8C8CFF">Privacy policy</Hyperlink>
                             </TextBlock>
@@ -254,8 +261,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Clear genre cache" FontSize="13.5" FontWeight="SemiBold" />
-                            <TextBlock Text="Forgets the genres already found. They are only stored on this PC." FontSize="12.5"
+                            <TextBlock Text="Clear genre cache" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Forgets the genres already found. They are only stored on this PC." FontSize="14"
                                        Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
                         </StackPanel>
                         <ui:Button Grid.Column="1" Content="Clear" Margin="16,0,0,0" VerticalAlignment="Center" Click="OnClearCache" />
@@ -263,7 +270,7 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Grid.Row="4" Margin="2,12,0,0" Text="{Binding Status}" FontSize="12"
+            <TextBlock Grid.Row="4" Margin="2,12,0,0" Text="{Binding Status}" FontSize="13.5"
                        Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
         </Grid>
     </Grid>
