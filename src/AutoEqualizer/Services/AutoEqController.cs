@@ -250,12 +250,20 @@ public sealed class AutoEqController : IDisposable
         }
     }
 
+    private const string ApoErrorPrefix = "Couldn't update Equalizer APO: ";
+
     private void ApplyToApo()
     {
         if (_state.ApoState != ApoState.Ready) return;
         var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
         if (!_apo.Apply(preset, _state.GenreName))
-            _state.Status = $"Couldn't update Equalizer APO: {_apo.LastError}";
+        {
+            _state.Status = $"{ApoErrorPrefix}{_apo.LastError}";
+        }
+        else if (_state.Status?.StartsWith(ApoErrorPrefix, StringComparison.Ordinal) == true)
+        {
+            _state.Status = "Equalizer APO updated."; // A later write worked: don't leave a stale error on screen.
+        }
     }
 
     public void Dispose()
