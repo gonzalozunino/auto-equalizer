@@ -12,8 +12,12 @@ Rolling Stones gets the Rock preset, Metallica gets Metal, and so on.
 
 ## Download
 
-Every push builds `AutoEqualizer.exe` in GitHub Actions. Open the latest run under **Actions → Build**
-and download the `AutoEqualizer-win-x64` artifact. No install needed; it's a single self-contained file.
+Get `AutoEqualizer.exe` from the [latest release](../../releases/latest). No install needed: it's a single
+self-contained file for Windows 10 (2004 or newer) and Windows 11, 64-bit.
+Windows SmartScreen may warn that the app is unrecognised because it isn't code-signed; choose
+**More info → Run anyway**.
+
+Builds of every commit are also available under **Actions → Build** (artifact `AutoEqualizer-win-x64`).
 
 ## First-time setup
 
@@ -22,8 +26,8 @@ and download the `AutoEqualizer-win-x64` artifact. No install needed; it's a sin
    `config.before-autoequalizer.txt`). If Windows blocks the write, the app shows an "Allow access" button.
 2. **Spotify (for genres).** In the [Spotify developer dashboard](https://developer.spotify.com/dashboard), create an app,
    tick **Web API**, and add the redirect URI `http://127.0.0.1:43821/callback`. Paste the app's Client ID into
-   AutoEqualizer and press **Connect**. Spotify's development mode requires the app owner to have Premium.
-   Without Spotify, genres come from MusicBrainz only.
+   AutoEqualizer and press **Connect**. Each person uses their own Client ID (Spotify limits a development-mode
+   app to five users and requires its owner to have Premium). Without Spotify, genres come from MusicBrainz only.
 
 The current song is read from Windows' media controls, so detection itself needs no login.
 
@@ -41,3 +45,18 @@ dotnet run --project src/AutoEqualizer
 - `src/AutoEqualizer.Core`: platform-independent logic (genres, presets, genre mapping, Equalizer APO config).
 - `src/AutoEqualizer`: the WPF app (windows, overlay, tray, Windows integrations).
 - `tests/AutoEqualizer.Core.Tests`: unit tests for the core library.
+
+## Releasing
+
+Push a tag such as `v0.2.0`; the Release workflow builds the exe and publishes a GitHub Release.
+Tags starting with `v0.` or containing `-` are marked as pre-releases.
+
+## License
+
+[MIT](LICENSE). Free to use, modify and share.
+
+Built with [WPF-UI](https://github.com/lepoco/wpfui) (MIT) and
+[Hardcodet NotifyIcon](https://github.com/hardcodet/wpf-notifyicon) (MIT). Genre data from the
+[Spotify Web API](https://developer.spotify.com/documentation/web-api) and [MusicBrainz](https://musicbrainz.org)
+(CC0 / CC BY-NC-SA). Works with [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) (GPL-2.0),
+which is installed separately and not bundled. AutoEqualizer is not affiliated with Spotify.
