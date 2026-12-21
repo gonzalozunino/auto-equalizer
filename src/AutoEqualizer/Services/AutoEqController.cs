@@ -35,9 +35,11 @@ public sealed class AutoEqController : IDisposable
             _spotify = new SpotifyAuth(_http, settings.SpotifyClientId, _tokens);
         _state.SpotifyConnected = _spotify?.IsConnected == true;
 
-        // Spotify's own genres first; MusicBrainz (free, no account) fills in when Spotify has none.
+        // First the exact song's tags on Last.fm. If they don't name a genre, fall back to the artist level:
+        // Spotify's artist genres combined with MusicBrainz (free, no account).
+        var lastFm = new LastFmGenreSource(_http, () => string.IsNullOrWhiteSpace(_settings.LastFmApiKey) ? BuiltInLastFmKey : _settings.LastFmApiKey);
         var spotifySource = new SpotifyGenreSource(_http, ct => _spotify is { } s ? s.GetAccessTokenAsync(ct) : Task.FromResult<string?>(null));
-        _resolver = new GenreResolver([spotifySource, new MusicBrainzGenreSource(_http)], cache);
+        _resolver = new GenreResolver([[lastFm], [spotifySource, new MusicBrainzGenreSource(_http)]], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
         _state.PropertyChanged += OnStateChanged;
@@ -45,6 +47,11 @@ public sealed class AutoEqController : IDisposable
     }
 
     public ApoService Apo => _apo;
+
+    private static readonly string? BuiltInLastFmKey = typeof(AutoEqController).Assembly
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+        .OfType<System.Reflection.AssemblyMetadataAttribute>()
+        .FirstOrDefault(a => a.Key == "LastFmApiKey")?.Value is { Length: > 0 } k ? k : null;
 
     public async Task StartAsync()
     {

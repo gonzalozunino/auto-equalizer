@@ -10,7 +10,12 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>AutoEqualizer</AssemblyName>
     <Version>0.1.0</Version>
+    <!-- Free Last.fm API key baked into release builds from the LASTFM_API_KEY CI secret. -->
+    <LastFmApiKey Condition="'$(LastFmApiKey)' == ''">$(LASTFM_API_KEY)</LastFmApiKey>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="LastFmApiKey" Value="$(LastFmApiKey)" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />

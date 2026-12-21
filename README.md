@@ -32,6 +32,11 @@ Builds of every commit are also available under **Actions → Build** (artifact 
    AutoEqualizer and press **Connect**. Each person uses their own Client ID (Spotify limits a development-mode
    app to five users and requires its owner to have Premium). Without Spotify, genres come from MusicBrainz only.
 
+Genres for each song come from **Last.fm** song tags (built into release builds), Spotify's artist genres and
+MusicBrainz, combined so that the song's own tags count most. Building from source? Put a free
+[Last.fm API key](https://www.last.fm/api/account/create) in the `LASTFM_API_KEY` environment variable
+(or `LastFmApiKey` in `%AppData%\AutoEqualizer\settings.json`).
+
 The current song is read from Windows' media controls, so detection itself needs no login.
 
 ## Build locally

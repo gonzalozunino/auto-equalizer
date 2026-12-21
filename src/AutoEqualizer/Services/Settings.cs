@@ -15,6 +15,9 @@ public sealed class Settings
     public bool StartMinimized { get; set; }
     public string? SpotifyClientId { get; set; }
 
+    /// <summary>Optional: your own Last.fm API key, used instead of the one built into the app.</summary>
+    public string? LastFmApiKey { get; set; }
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer", "settings.json");
 

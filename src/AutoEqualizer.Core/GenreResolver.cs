@@ -11,17 +11,25 @@ public sealed record GenreResult(Genre? Genre, IReadOnlyList<GenreTag> Tags, boo
         : string.Join(", ", Tags.OrderByDescending(t => t.Weight).Select(t => t.Name).Distinct().Take(4));
 }
 
-/// <summary>Asks every source in parallel, combines their labels, and remembers answers on disk.</summary>
+/// <summary>
+/// Looks sources up in tiers: the first tier whose labels give a recognised genre wins; within a tier, sources
+/// run in parallel and their labels are combined. Answers are remembered on disk.
+/// </summary>
 public sealed class GenreResolver
 {
-    private readonly IReadOnlyList<IGenreSource> _sources;
+    private readonly IReadOnlyList<IReadOnlyList<IGenreSource>> _tiers;
     private readonly string? _cachePath;
     private readonly ConcurrentDictionary<string, CacheEntry> _cache = new();
     private readonly TimeSpan _timeout;
 
     public GenreResolver(IReadOnlyList<IGenreSource> sources, string? cachePath = null, TimeSpan? timeout = null)
+        : this([sources], cachePath, timeout)
     {
-        _sources = sources;
+    }
+
+    public GenreResolver(IReadOnlyList<IReadOnlyList<IGenreSource>> tiers, string? cachePath = null, TimeSpan? timeout = null)
+    {
+        _tiers = tiers;
         _cachePath = cachePath;
         _timeout = timeout ?? TimeSpan.FromSeconds(8);
         LoadCache();
@@ -37,10 +45,32 @@ public sealed class GenreResolver
         if (_cache.TryGetValue(track.CacheKey, out var hit))
             return new GenreResult(hit.Genre, hit.Tags.Select(t => new GenreTag(t)).ToList(), FromCache: true);
 
+        var allTags = new List<GenreTag>();
+        Genre? genre = null;
+        IReadOnlyList<GenreTag> tags = [];
+        foreach (var tier in _tiers)
+        {
+            tags = await LookUpTierAsync(tier, track, ct);
+            allTags.AddRange(tags);
+            genre = GenreClassifier.Classify(tags);
+            if (genre is not null) break;
+        }
+        if (genre is null) tags = allTags;
+
+        // Only remember real answers, so a network hiccup doesn't stick a song on Flat forever.
+        if (genre is not null)
+        {
+            _cache[track.CacheKey] = new CacheEntry(genre.Value, tags.Select(t => t.Name).Distinct().ToList());
+            SaveCache();
+        }
+        return new GenreResult(genre, tags);
+    }
+
+    private async Task<IReadOnlyList<GenreTag>> LookUpTierAsync(IReadOnlyList<IGenreSource> tier, TrackInfo track, CancellationToken ct)
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_timeout);
-
-        var results = await Task.WhenAll(_sources.Select(async source =>
+        var results = await Task.WhenAll(tier.Select(async source =>
         {
             try
             {
@@ -53,17 +83,7 @@ public sealed class GenreResolver
             }
         }));
         ct.ThrowIfCancellationRequested();
-
-        var tags = results.SelectMany(r => r).ToList();
-        var genre = GenreClassifier.Classify(tags);
-
-        // Only remember real answers, so a network hiccup doesn't stick a song on Flat forever.
-        if (genre is not null)
-        {
-            _cache[track.CacheKey] = new CacheEntry(genre.Value, tags.Select(t => t.Name).Distinct().ToList());
-            SaveCache();
-        }
-        return new GenreResult(genre, tags);
+        return results.SelectMany(r => r).ToList();
     }
 
     private void LoadCache()

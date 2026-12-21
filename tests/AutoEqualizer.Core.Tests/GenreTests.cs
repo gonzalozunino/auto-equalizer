@@ -227,6 +227,27 @@ public class ResolverTests
     }
 
     [Fact]
+    public async Task SongTagsWinWhenTheyNameAGenre()
+    {
+        var song = new StubSource("Last.fm", _ => [new GenreTag("acoustic"), new GenreTag("ballad")]);
+        var artist = new StubSource("Spotify", _ => [new GenreTag("heavy metal"), new GenreTag("thrash metal")]);
+        var resolver = new GenreResolver([[song], [artist]]);
+
+        Assert.Equal(Genre.Acoustic, (await resolver.ResolveAsync(new TrackInfo("Ballad", "Metal Band"))).Genre);
+        Assert.Equal(0, artist.Calls); // The artist level isn't even asked.
+    }
+
+    [Fact]
+    public async Task FallsBackToArtistLevelWhenSongTagsHaveNoGenre()
+    {
+        var song = new StubSource("Last.fm", _ => [new GenreTag("seen live"), new GenreTag("favorites")]);
+        var artist = new StubSource("Spotify", _ => [new GenreTag("thrash metal")]);
+        var resolver = new GenreResolver([[song], [artist]]);
+
+        Assert.Equal(Genre.Metal, (await resolver.ResolveAsync(new TrackInfo("Song", "Metallica"))).Genre);
+    }
+
+    [Fact]
     public async Task DoesNotCacheUnknowns()
     {
         var source = new StubSource("A", _ => []);
