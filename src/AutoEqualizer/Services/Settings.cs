@@ -9,7 +9,7 @@ public sealed class Settings
     public bool OverlayVisible { get; set; }
     public double? OverlayLeft { get; set; }
     public double? OverlayTop { get; set; }
-    public double OverlayOpacity { get; set; } = 0.9;
+    public double OverlayOpacity { get; set; } = 0.5;
     public bool OverlayClickThrough { get; set; }
     public bool AutoMode { get; set; } = true;
     public bool StartMinimized { get; set; }

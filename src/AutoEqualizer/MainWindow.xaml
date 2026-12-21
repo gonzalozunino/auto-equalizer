@@ -319,6 +319,24 @@
                                          AutomationProperties.Name="Look up genres online" IsChecked="{Binding OnlineLookup}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,14" />
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" FontSize="15.5" FontWeight="Bold" Foreground="#B4B4FF"
+                                   Text="{Binding OverlayOpacity, StringFormat={}{0:P0}}" />
+                        <TextBlock Text="Overlay opacity" FontSize="15.5" FontWeight="SemiBold" />
+                    </DockPanel>
+                    <TextBlock Text="How solid the overlay looks over other windows. You can also change it from the overlay's right-click menu."
+                               FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock DockPanel.Dock="Left" Text="30%" FontSize="13" Foreground="{StaticResource Muted}" Width="36"
+                                   VerticalAlignment="Center" />
+                        <TextBlock DockPanel.Dock="Right" Text="100%" FontSize="13" Foreground="{StaticResource Muted}" Width="40"
+                                   TextAlignment="Right" VerticalAlignment="Center" />
+                        <Slider Minimum="0.3" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05"
+                                LargeChange="0.1" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                                AutomationProperties.Name="Overlay opacity"
+                                Value="{Binding OverlayOpacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </DockPanel>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,14" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

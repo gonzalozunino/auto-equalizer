@@ -23,7 +23,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - **Your own presets.** Press **+ New preset** under **Your presets**, shape the 10 bands while you listen,
   and name it. Each card has a pencil to edit it and a bin to delete it.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
-  always-on-top panel with the live EQ and the current genre. Drag it anywhere; right-click for opacity,
+  always-on-top panel with the live EQ and the current genre. Drag it anywhere; set its opacity in Settings (50% by default) or right-click for opacity,
   click-through (so it can sit over a game or a video) and back to the full window.
 - **Designed for Windows 11.** Fluent look with a dark theme and Mica background, built with WPF and
   [WPF-UI](https://github.com/lepoco/wpfui). Lives quietly in the system tray.
