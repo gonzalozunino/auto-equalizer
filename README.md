@@ -45,7 +45,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 ## Download
 
 Get **`AutoEqualizer-Setup.exe`** from the
-[latest release](https://github.com/gonzalozunino/auto-equalizer/releases/latest).
+[Releases page](https://github.com/gonzalozunino/auto-equalizer/releases).
 It installs the app and, if you don't have it yet, Equalizer APO too: tick your speakers or headphones
 when asked and restart once. For Windows 10 (2004 or newer) and Windows 11, 64-bit.
 
@@ -85,8 +85,8 @@ dotnet run --project src/AutoEqualizer
 
 Open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml), press
 **Run workflow** and type the version (for example `0.2.0`), or push a tag such as `v0.2.0`. The workflow runs
-the tests, builds the installer and the portable exe, and publishes a GitHub Release. Versions starting with
-`0.` or containing `-` are marked as pre-releases.
+the tests, builds the installer and the portable exe, and publishes a GitHub Release. Versions containing `-`
+(such as `0.2.0-beta`) are marked as pre-releases.
 
 ## Code signing policy
 
