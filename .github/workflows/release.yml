@@ -45,6 +45,15 @@ jobs:
         shell: pwsh
         run: ./installer/build-installer.ps1 -Version ("${{ env.TAG }}".TrimStart('v').Split('-')[0])
 
+      - name: Build Microsoft Store package (MSIX)
+        shell: pwsh
+        run: ./store/build-msix.ps1 -Version ("${{ env.TAG }}".TrimStart('v').Split('-')[0])
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-Store-${{ env.TAG }}
+          path: dist/AutoEqualizer.msix
+
       - name: Create release
         shell: pwsh
         env:
@@ -53,4 +62,4 @@ jobs:
           $pre = if ("${{ env.TAG }}" -match '-') { '--prerelease' } else { '' }
           gh release create "${{ env.TAG }}" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe `
             --target "${{ github.sha }}" --title "AutoEqualizer ${{ env.TAG }}" --generate-notes $pre `
-            --notes "Code signing policy: https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md · Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md"
+            --notes "Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md"

@@ -31,6 +31,23 @@ jobs:
         shell: pwsh
         run: ./installer/build-installer.ps1
 
+      - name: Build Microsoft Store package (MSIX)
+        shell: pwsh
+        run: ./store/build-msix.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-Store
+          path: dist/AutoEqualizer.msix
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-StoreTest
+          path: |
+            dist/AutoEqualizer-test.msix
+            dist/AutoEqualizer-test.cer
+            dist/install-test.ps1
+
       - uses: actions/upload-artifact@v4
         with:
           name: AutoEqualizer-win-x64

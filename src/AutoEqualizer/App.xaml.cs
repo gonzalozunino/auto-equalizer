@@ -58,7 +58,8 @@ public partial class App : Application
 
         // Start in whichever mode the user left the app in.
         _state.OverlayVisible = _settings.OverlayVisible;
-        if (!_state.OverlayVisible && !_settings.StartMinimized) _main.Show();
+        // At sign-in (Store startup task) it starts quietly in the tray.
+        if (!_state.OverlayVisible && !_settings.StartMinimized && !StorePackage.LaunchedAtStartup()) _main.Show();
 
         _ = _controller.StartAsync();
     }

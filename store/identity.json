@@ -1,0 +1,6 @@
+{
+  "_comment": "Copy these three values from Partner Center > AutoEqualizer > Product management > Product identity. Placeholders until the app name is reserved.",
+  "IdentityName": "AutoEqualizer.Dev",
+  "Publisher": "CN=AutoEqualizer Dev",
+  "PublisherDisplayName": "AutoEqualizer contributors"
+}

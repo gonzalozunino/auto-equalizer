@@ -50,8 +50,8 @@ It installs the app and, if you don't have it yet, Equalizer APO too: tick your 
 when asked and restart once. For Windows 10 (2004 or newer) and Windows 11, 64-bit.
 
 Already have Equalizer APO? `AutoEqualizer.exe` on the same page is a portable single file, no install
-needed. Until releases are signed, Windows SmartScreen may warn that the app is unrecognised; choose
-**More info → Run anyway**. See the [code signing policy](CODE_SIGNING.md).
+needed. The GitHub downloads aren't code-signed, so Windows SmartScreen may warn that the app is
+unrecognised; choose **More info → Run anyway**.
 
 Builds of every commit are also available under
 [Actions → Build](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/build.yml).
@@ -87,12 +87,6 @@ Open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actio
 **Run workflow** and type the version (for example `0.2.0`), or push a tag such as `v0.2.0`. The workflow runs
 the tests, builds the installer and the portable exe, and publishes a GitHub Release. Versions containing `-`
 (such as `0.2.0-beta`) are marked as pre-releases.
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). Who builds, reviews and approves signed releases is listed in the
-[Code signing policy](CODE_SIGNING.md); what the app sends over the network is in the [Privacy policy](PRIVACY.md).
 
 ## License
 
