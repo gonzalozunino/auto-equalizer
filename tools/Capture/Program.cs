@@ -19,17 +19,31 @@ public static class P {
     SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));var bad=0; void Check(string n,bool ok,AppState s){Console.WriteLine($"{(ok?"ok  ":"FAIL")} {n} | auto={s.AutoMode} genre={s.GenreName} undo={s.CanUndo} status={s.Status}");if(!ok)bad++;}
     var st=new AppState{OnlineLookup=true};var set=new Settings();var c=new AutoEqController(st,Dispatcher.CurrentDispatcher,set);var w=new AutoEqualizer.MainWindow(st,c);
     w.Show();Pump(600);
-    var sv=typeof(AutoEqController).Assembly.GetType("AutoEqualizer.Services.SystemVolume")!.GetMethod("Read",F|BindingFlags.Static)!;Console.WriteLine("volume "+(sv.Invoke(null,null)??"null"));
-    double Boost()=>Get<double>(c,"_boost");
-    Check("off by default",!st.LowVolumeBoost&&!Get<DispatcherTimer>(c,"_volumeTimer").IsEnabled,st);
-    st.LowVolumeBoost=true;Pump(2500);Console.WriteLine("boost "+Boost());Check("timer on",Get<DispatcherTimer>(c,"_volumeTimer").IsEnabled,st);
-    var root=(FrameworkElement)w.Content;var scroll=(ScrollViewer)w.FindName("SettingsScroll");
-    void Shot(string n){Pump(700);Console.WriteLine($"{n} window {w.ActualWidth}x{w.ActualHeight} scrollable {scroll.ScrollableHeight} max {scroll.MaxHeight}");Save(root,n);}
-    Call(w,"OnSettings",w,new RoutedEventArgs());Shot("s1-banner");
-    ((FrameworkElement)w.FindName("ApoBanner")).Visibility=Visibility.Collapsed;Pump(200);w.Height=801;Shot("s2-default");
-    w.Width=680;w.Height=640;Shot("s3-min");
-    w.WindowState=WindowState.Maximized;Shot("s4-wide");
-    st.LowVolumeBoost=false;Pump(200);Check("timer off",!Get<DispatcherTimer>(c,"_volumeTimer").IsEnabled&&Boost()==0,st);
+    ((FrameworkElement)w.FindName("ApoBanner")).Visibility=Visibility.Collapsed;
+    var stones=new TrackInfo("Angie","The Rolling Stones");var miles=new TrackInfo("So What","Miles Davis");var demo=new TrackInfo("Garage demo 3 zzqx","Home recording zzqx");
+    void Play(TrackInfo t){Call(c,"OnMediaChanged",t,true,"Spotify");Pump(3500);}
+    Check("idle",!((Button)w.FindName("GenrePill")).IsEnabled,st);
+    Play(stones);st.Cover=CoverImage.Decode(Cover());Pump(500);Check("stones auto rock",st.AutoMode&&st.Genre==Genre.Rock,st);
+    var root=(FrameworkElement)w.Content;Save(root,"1-default");
+    Call(w,"OnGenrePill",w,new RoutedEventArgs());Pump(500);var pop=(Popup)w.FindName("GenreMenu");Save((FrameworkElement)pop.Child,"2-menu",((FrameworkElement)pop.Child).ActualWidth+40,((FrameworkElement)pop.Child).ActualHeight+40);
+    try{var pill=(FrameworkElement)w.FindName("GenrePill");var a=pill.PointToScreen(new Point(pill.ActualWidth,pill.ActualHeight));var ch=(FrameworkElement)((Border)pop.Child);var b=ch.PointToScreen(new Point(ch.ActualWidth,0));Console.WriteLine($"pill right-bottom {a}, menu right-top {b}");}catch(Exception e){Console.WriteLine(e.Message);}
+    pop.IsOpen=false;
+    c.ChooseGenre(Genre.Metal,ChoiceScope.Artist);Pump(500);Check("pick metal -> auto off",!st.AutoMode&&st.Genre==Genre.Metal&&st.CanUndo,st);Save(root,"3-picked");
+    c.Undo();Pump(1500);Check("undo -> auto rock",st.AutoMode&&st.Genre==Genre.Rock&&!st.CanUndo&&c.CurrentChoice is null,st);
+    c.ChooseGenre(Genre.Metal,ChoiceScope.Artist);Play(miles);Check("next song stays metal, auto off",!st.AutoMode&&st.Genre==Genre.Metal&&!st.CanUndo,st);
+    st.AutoMode=true;Pump(1500);Check("auto on by hand -> jazz",st.Genre==Genre.Jazz,st);
+    Play(stones);Check("auto uses saved metal",st.AutoMode&&st.Genre==Genre.Metal,st);
+    Call(w,"OnGenrePill",w,new RoutedEventArgs());Pump(300);Save((FrameworkElement)pop.Child,"4-menu-forget",((FrameworkElement)pop.Child).ActualWidth+40,((FrameworkElement)pop.Child).ActualHeight+40);pop.IsOpen=false;
+    c.ForgetChoice();Pump(1500);Check("forget -> rock, auto on",st.AutoMode&&st.Genre==Genre.Rock&&st.CanUndo,st);
+    Call(w,"OpenGenreEditor",Genre.Rock);Pump(300);Get<List<(Slider Slider,TextBlock Value)>>(w,"_sliders")[0].Slider.Value=11;Pump(600);Save(root,"5-editor");
+    Call(w,"OnEditorSave",w,new RoutedEventArgs());Pump(300);Check("rock edited, auto stays",st.AutoMode&&st.Gains[0]==11&&new GenrePresets(Path.Combine(dir,"genre-presets.json")).IsEdited(Genre.Rock),st);
+    Play(demo);for(int i=0;i<20&&st.Status.StartsWith("Finding");i++)Pump(1000);st.Cover=null;Pump(300);Check("not found -> default",st.ShowNotFound&&st.ActiveCustom?.IsDefault==true,st);Save(root,"6-notfound");
+    c.ChooseGenre(Genre.Acoustic,ChoiceScope.Song);Pump(300);Check("not found then picked",!st.AutoMode&&st.ActiveCustom is null&&st.Genre==Genre.Acoustic,st);
+    set.ManualGenre="Latin";var st2=new AppState{AutoMode=false};_=new AutoEqController(st2,Dispatcher.CurrentDispatcher,set);Check("manual pick restored",st2.Genre==Genre.Latin,st2);
+    Play(stones);st.Cover=CoverImage.Decode(Cover());c.PickGenre(Genre.Electronic);Pump(600);Save(root,"7-electronic");
+    w.WindowState=WindowState.Maximized;Pump(800);Console.WriteLine($"window {w.ActualWidth}x{w.ActualHeight}");Save(root,"8-wide");
+    Call(w,"OnGenrePill",w,new RoutedEventArgs());Pump(400);{var pill=(FrameworkElement)w.FindName("GenrePill");var ch=(FrameworkElement)pop.Child;Console.WriteLine($"wide pill right-bottom {pill.PointToScreen(new Point(pill.ActualWidth,pill.ActualHeight))}, menu right-top {ch.PointToScreen(new Point(ch.ActualWidth,0))}");}pop.IsOpen=false;
+    Call(w,"OpenGenreEditor",Genre.Rock);Pump(500);Save(root,"9-wide-editor");
     foreach(var f in Directory.GetFiles("shots")){var b=Convert.ToBase64String(File.ReadAllBytes(f));for(int i=0;i<b.Length;i+=4000)Console.WriteLine("@@"+Path.GetFileName(f)+"@@"+b.Substring(i,Math.Min(4000,b.Length-i)));}
     Console.WriteLine("failures "+bad);return bad;
   }
