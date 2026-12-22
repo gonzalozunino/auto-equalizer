@@ -12,7 +12,14 @@ public sealed class Settings
     public double OverlayOpacity { get; set; } = 0.5;
     public bool OverlayClickThrough { get; set; }
     public bool AutoMode { get; set; } = true;
+    /// <summary>What was picked by hand, so it's still in use after a restart while Auto is off.</summary>
+    public string? ManualGenre { get; set; }
+    public string? ManualPreset { get; set; }
+
     public bool StartMinimized { get; set; }
+
+    /// <summary>Raise bass and treble a little when Windows volume is low. Off until the user turns it on.</summary>
+    public bool LowVolumeBoost { get; set; }
 
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }

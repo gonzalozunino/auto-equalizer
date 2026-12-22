@@ -40,6 +40,7 @@ public partial class App : Application
             AutoMode = _settings.AutoMode,
             OnlineLookup = _settings.EffectiveOnlineLookup,
             OverlayOpacity = _settings.OverlayOpacity,
+            LowVolumeBoost = _settings.LowVolumeBoost,
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
 
@@ -154,17 +155,29 @@ public partial class App : Application
                 break;
             case nameof(AppState.AutoMode):
                 _settings.AutoMode = _state.AutoMode;
+                RememberManualPick();
+                break;
+            case nameof(AppState.LowVolumeBoost):
+                _settings.LowVolumeBoost = _state.LowVolumeBoost;
                 break;
             case nameof(AppState.OnlineLookup):
                 _settings.OnlineLookup = _state.OnlineLookup;
                 break;
             case nameof(AppState.GenreName):
+                RememberManualPick();
                 if (_tray is not null) _tray.ToolTipText = $"AutoEqualizer: {_state.GenreName}";
                 break;
             default:
                 return;
         }
         _settings.Save();
+    }
+
+    private void RememberManualPick()
+    {
+        if (_state.AutoMode) return;
+        _settings.ManualGenre = _state.Genre.ToString();
+        _settings.ManualPreset = _state.ActiveCustom?.Name;
     }
 
     private void OpenFullWindow()
@@ -195,6 +208,13 @@ public partial class App : Application
         _tray?.Dispose();
         _controller?.Dispose();
         Shutdown();
+    }
+
+    /// <summary>Signing out or shutting down doesn't go through Exit in the menu.</summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        _controller?.RemoveBoost();
+        base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)

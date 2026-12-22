@@ -1,14 +1,12 @@
 using System.Windows;
 using System.Windows.Media;
+using AutoEqualizer.Core;
 
 namespace AutoEqualizer.Controls;
 
-/// <summary>A small smooth EQ curve for preset cards.</summary>
+/// <summary>The EQ curve that fills a preset card, softly shaded below. The card's name goes over its bottom edge.</summary>
 public sealed class MiniCurve : FrameworkElement
 {
-    private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 1)
-        { DashStyle = new DashStyle([2, 3], 0) });
-
     public static readonly DependencyProperty GainsProperty = DependencyProperty.Register(
         nameof(Gains), typeof(IReadOnlyList<double>), typeof(MiniCurve),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -29,18 +27,51 @@ public sealed class MiniCurve : FrameworkElement
         set => SetValue(StrokeProperty, value);
     }
 
+    public static readonly DependencyProperty HeightPerDbProperty = DependencyProperty.Register(
+        nameof(HeightPerDb), typeof(double), typeof(MiniCurve),
+        new FrameworkPropertyMetadata(CardScale.Normal, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>How far 1 dB moves the curve, as a share of the card's height. Give every card the same, from <see cref="CardScale"/>.</summary>
+    public double HeightPerDb
+    {
+        get => (double)GetValue(HeightPerDbProperty);
+        set => SetValue(HeightPerDbProperty, value);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
         if (w < 10 || h < 6) return;
-        var mid = h / 2;
-        dc.DrawLine(ZeroPen, new Point(0, mid), new Point(w, mid));
-
         var gains = Gains;
         if (gains is null || gains.Count < 2) return;
-        var pts = gains.Select((g, i) => new Point(4 + i * (w - 8) / (gains.Count - 1), mid - g / 12.0 * (mid - 2) * 1.6))
-            .Select(p => new Point(p.X, Math.Clamp(p.Y, 1, h - 1))).ToArray();
-        dc.DrawGeometry(null, new Pen(Stroke, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Smooth(pts));
+
+        double zero = h * CardScale.Zero, perDb = h * HeightPerDb;
+        var pts = gains.Select((g, i) => new Point(i * w / (gains.Count - 1), zero - g * perDb)).ToArray();
+        var line = Smooth(pts);
+        var area = new PathGeometry();
+        area.AddGeometry(line);
+        var figure = area.Figures[0];
+        figure.Segments.Add(new LineSegment(new Point(w, h), false));
+        figure.Segments.Add(new LineSegment(new Point(0, h), false));
+        figure.IsClosed = figure.IsFilled = true;
+
+        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), CornerRadius, CornerRadius));
+        dc.PushOpacity(0.13);
+        dc.DrawGeometry(Stroke, null, area);
+        dc.Pop();
+        dc.DrawLine(ZeroPen, new Point(0, zero), new Point(w, zero));
+        dc.DrawGeometry(null, new Pen(Stroke, 2), line);
+        dc.Pop();
+    }
+
+    private const double CornerRadius = 9;
+    private static readonly Pen ZeroPen = MakeZeroPen();
+
+    private static Pen MakeZeroPen()
+    {
+        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x6D, 0x6D, 0x7C)), 1) { DashStyle = new DashStyle([3, 4], 0) };
+        pen.Freeze();
+        return pen;
     }
 
     /// <summary>Catmull-Rom spline through the points, as Bezier segments.</summary>
@@ -59,11 +90,5 @@ public sealed class MiniCurve : FrameworkElement
         }
         g.Freeze();
         return g;
-    }
-
-    private static T Freeze<T>(T f) where T : Freezable
-    {
-        f.Freeze();
-        return f;
     }
 }
