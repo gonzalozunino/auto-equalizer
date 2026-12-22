@@ -1,16 +1,59 @@
 name: Build
-on: [push]
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 jobs:
-  capture:
+  build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
-      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-        continue-on-error: true
-      - run: dotnet run --project tools/Capture
-        timeout-minutes: 6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test tests/AutoEqualizer.Core.Tests -c Release
+
+      - name: Publish single-file exe
+        run: >
+          dotnet publish src/AutoEqualizer -c Release -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -o publish
+
+      - name: Build installer (app + Equalizer APO)
+        shell: pwsh
+        run: ./installer/build-installer.ps1
+
+      - name: Build Microsoft Store package (MSIX)
+        shell: pwsh
+        run: ./store/build-msix.ps1
+
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots, path: shots }
+        with:
+          name: AutoEqualizer-Store
+          path: dist/AutoEqualizer.msix
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-StoreTest
+          path: |
+            dist/AutoEqualizer-test.msix
+            dist/AutoEqualizer-test.cer
+            dist/install-test.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-win-x64
+          path: publish/AutoEqualizer.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-Setup
+          path: dist/AutoEqualizer-Setup.exe
