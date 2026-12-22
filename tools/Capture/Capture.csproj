@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><UseWPF>true</UseWPF><EnableWindowsTargeting>true</EnableWindowsTargeting><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\..\src\AutoEqualizer\AutoEqualizer.csproj" /><PackageReference Include="WPF-UI" Version="4.3.0" /></ItemGroup>
+  <ItemGroup><Resource Include="..\..\src\AutoEqualizer\Assets\**\*" Link="Assets\%(RecursiveDir)%(Filename)%(Extension)" /></ItemGroup>
+</Project>
