@@ -19,6 +19,7 @@ public sealed class AutoEqController : IDisposable
     private readonly CustomPresetStore _presetStore;
     private readonly DispatcherTimer _applyTimer;
     private readonly DispatcherTimer _volumeTimer;
+    private readonly VolumeMemory _volume = new();
     private double _boost; // How much of the low-volume boost is in use, 0 to 1.
     private CancellationTokenSource? _lookup;
     private readonly GenreChoices _choices;
@@ -396,7 +397,7 @@ public sealed class AutoEqController : IDisposable
     /// <summary>Works out the low-volume boost again. True if it changed.</summary>
     private bool UpdateBoost()
     {
-        var boost = _state.LowVolumeBoost ? LowVolumeBoost.AmountFor(SystemVolume.Read() ?? 1) : 0;
+        var boost = _state.LowVolumeBoost ? LowVolumeBoost.AmountFor(_volume.Update(SystemVolume.Read())) : 0;
         if (boost == _boost) return false;
         _boost = boost;
         return true;
@@ -429,9 +430,24 @@ public sealed class AutoEqController : IDisposable
         _state.Status = $"{ApoErrorPrefix}{_apo.LastError}";
     }
 
+    /// <summary>
+    /// Leaves the plain preset in Equalizer APO, which keeps playing it after the app closes: with nobody following the
+    /// volume, a boost meant for quiet listening would stay on when it goes up. The app adds it again if it keeps running.
+    /// </summary>
+    public void RemoveBoost()
+    {
+        if (_boost == 0 || _state.ApoState != ApoState.Ready) return;
+        _boost = 0;
+        var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
+        // The file can be in use for a moment. This is the last chance to write it, so wait up to half a second.
+        for (var attempt = 0; attempt < 10 && !_apo.Apply(preset, _state.GenreName); attempt++) Thread.Sleep(50);
+    }
+
     public void Dispose()
     {
         _volumeTimer.Stop();
+        _applyTimer.Stop();
+        RemoveBoost();
         _lookup?.Cancel();
         _media.Dispose();
         _http.Dispose();

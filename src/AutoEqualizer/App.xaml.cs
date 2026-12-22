@@ -210,6 +210,13 @@ public partial class App : Application
         Shutdown();
     }
 
+    /// <summary>Signing out or shutting down doesn't go through Exit in the menu.</summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        _controller?.RemoveBoost();
+        base.OnSessionEnding(e);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         _tray?.Dispose();

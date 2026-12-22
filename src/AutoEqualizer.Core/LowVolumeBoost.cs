@@ -12,10 +12,7 @@ public static class LowVolumeBoost
     /// <summary>Windows volume (0 to 1) at which the whole boost is applied.</summary>
     public const double QuietVolume = 0.1;
 
-    /// <summary>
-    /// The whole boost in dB, one per band. Kept moderate: every dB of bass also needs a lower pre-amp to not clip,
-    /// which makes voices quieter.
-    /// </summary>
+    /// <summary>The whole boost in dB, one per band.</summary>
     private static readonly double[] FullBoost = [4, 4, 3, 1.5, 0.5, 0, 0, 0, 1, 1];
 
     /// <summary>
@@ -29,7 +26,44 @@ public static class LowVolumeBoost
         return Math.Round(Math.Clamp(amount, 0, 1), 1);
     }
 
-    /// <summary>The preset's gains with that much of the boost added.</summary>
-    public static double[] Apply(IReadOnlyList<double> gains, double amount) =>
-        gains.Select((gain, i) => Math.Clamp(gain + FullBoost[i] * amount, EqPreset.MinGain, EqPreset.MaxGain)).ToArray();
+    /// <summary>
+    /// The preset's gains with that much of the boost added. A band stops rising where it would need a lower pre-amp
+    /// than the common loudness allows, so every preset stays as loud as without the boost, and with the same margin
+    /// against clipping. Presets that already have a lot of bass get less of it.
+    /// </summary>
+    public static double[] Apply(IReadOnlyList<double> gains, double amount)
+    {
+        if (amount <= 0) return gains.ToArray();
+        var boosted = gains.Select((gain, i) => Math.Clamp(gain + FullBoost[i] * amount, EqPreset.MinGain, EqPreset.MaxGain)).ToArray();
+        // Lowering a band lowers the loudness, which lowers the ceiling a little: a few rounds settle it.
+        for (var round = 0; round < 30; round++)
+        {
+            var ceiling = EqPreset.Create(Genre.Flat, boosted).LoudnessChange - EqPreset.TargetLoudness - EqPreset.SafetyMargin;
+            for (var i = 0; i < boosted.Length; i++)
+                boosted[i] = Math.Min(boosted[i], Math.Max(gains[i], ceiling));
+        }
+        return boosted;
+    }
+}
+
+/// <summary>Remembers the last volume Windows gave, so a read that fails now and then doesn't change the sound.</summary>
+public sealed class VolumeMemory
+{
+    /// <summary>Failed reads in a row after which the volume counts as unknown and nothing is boosted.</summary>
+    public const int MaxFailures = 10;
+
+    private double _last = 1; // Unknown counts as full volume: no boost.
+    private int _failures;
+
+    /// <summary>Takes a new reading (null if it failed) and returns the volume to use, 0 to 1.</summary>
+    public double Update(double? reading)
+    {
+        if (reading is { } volume)
+        {
+            _failures = 0;
+            return _last = volume;
+        }
+        if (++_failures >= MaxFailures) _last = 1;
+        return _last;
+    }
 }
