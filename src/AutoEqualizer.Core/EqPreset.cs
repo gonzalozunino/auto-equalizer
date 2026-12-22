@@ -17,7 +17,10 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     public double Headroom => Math.Max(0, Gains.Max());
 
     /// <summary>How loud every preset aims to be, in dB relative to no EQ. Low enough to leave room for normal boosts.</summary>
-    public const double TargetLoudness = -4;
+    public const double TargetLoudness = -5;
+
+    /// <summary>Extra room in dB above the biggest boost: filters can push a very loud song's peaks a little past it.</summary>
+    public const double SafetyMargin = 1;
 
     /// <summary>
     /// Share of a song's perceived loudness in each band. Average of 28 songs across the app's genres,
@@ -32,9 +35,10 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
 
     /// <summary>
     /// Pre-amp in dB. Brings every preset to the same loudness so the volume doesn't jump between them,
-    /// but never leaves less room than <see cref="Headroom"/> needs.
+    /// but always leaves room for the biggest boost plus <see cref="SafetyMargin"/>. Only a preset with a boost far
+    /// above the rest of its bands needs that, and then it plays quieter.
     /// </summary>
-    public double Preamp => Math.Min(-Headroom, TargetLoudness - LoudnessChange);
+    public double Preamp => Math.Min(Headroom > 0 ? -Headroom - SafetyMargin : 0, TargetLoudness - LoudnessChange);
 }
 
 public static class EqBands

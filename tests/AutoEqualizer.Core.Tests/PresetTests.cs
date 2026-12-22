@@ -43,7 +43,7 @@ public class PresetTests
             var gains = new double[EqBands.Count];
             gains[band] = gain;
             var preset = EqPreset.Create(Genre.Flat, gains);
-            Assert.True(preset.Preamp + preset.Headroom <= 0);
+            Assert.True(preset.Preamp + preset.Headroom <= (preset.Headroom > 0 ? -EqPreset.SafetyMargin : 0));
         }
         // Everything cut: may give back the lost volume, but never boosts past the original.
         Assert.True(EqPreset.Create(Genre.Flat, Enumerable.Repeat(gain, EqBands.Count).ToArray()).Preamp <= 0);
@@ -70,13 +70,13 @@ public class ApoConfigTests
     public void RendersPreampAndGraphicEq()
     {
         var text = ApoConfig.RenderPreset(DefaultPresets.For(Genre.Rock));
-        Assert.Contains("Preamp: -5.8 dB", text);
+        Assert.Contains("Preamp: -6.8 dB", text);
         Assert.Contains("GraphicEQ: 31 3.0; 62 4.0; 125 3.0; 250 1.0; 500 -1.0; 1000 0.0; 2000 2.0; 4000 3.0; 8000 3.0; 16000 2.0", text);
     }
 
     [Fact]
     public void FlatIsLoweredToMatchTheOtherPresets() =>
-        Assert.Contains("Preamp: -4.0 dB", ApoConfig.RenderPreset(DefaultPresets.For(Genre.Flat)));
+        Assert.Contains("Preamp: -5.0 dB", ApoConfig.RenderPreset(DefaultPresets.For(Genre.Flat)));
 
     [Fact]
     public void UsesDotDecimalsWhateverTheCulture()
