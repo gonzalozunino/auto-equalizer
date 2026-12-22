@@ -37,12 +37,13 @@ public static class P {
     c.ForgetChoice();Pump(1500);Check("forget -> rock, auto on",st.AutoMode&&st.Genre==Genre.Rock&&st.CanUndo,st);
     Call(w,"OpenGenreEditor",Genre.Rock);Pump(300);Get<List<(Slider Slider,TextBlock Value)>>(w,"_sliders")[0].Slider.Value=11;Pump(600);Save(root,"5-editor");
     Call(w,"OnEditorSave",w,new RoutedEventArgs());Pump(300);Check("rock edited, auto stays",st.AutoMode&&st.Gains[0]==11&&new GenrePresets(Path.Combine(dir,"genre-presets.json")).IsEdited(Genre.Rock),st);
-    Play(demo);st.Cover=null;Pump(300);Check("not found -> default",st.ShowNotFound&&st.ActiveCustom?.IsDefault==true,st);Save(root,"6-notfound");
+    Play(demo);for(int i=0;i<20&&st.Status.StartsWith("Finding");i++)Pump(1000);st.Cover=null;Pump(300);Check("not found -> default",st.ShowNotFound&&st.ActiveCustom?.IsDefault==true,st);Save(root,"6-notfound");
     c.ChooseGenre(Genre.Acoustic,ChoiceScope.Song);Pump(300);Check("not found then picked",!st.AutoMode&&st.ActiveCustom is null&&st.Genre==Genre.Acoustic,st);
     set.ManualGenre="Latin";var st2=new AppState{AutoMode=false};_=new AutoEqController(st2,Dispatcher.CurrentDispatcher,set);Check("manual pick restored",st2.Genre==Genre.Latin,st2);
     Play(stones);st.Cover=CoverImage.Decode(Cover());c.PickGenre(Genre.Electronic);Pump(600);Save(root,"7-electronic");
     root.Width=1920;root.Height=1040;w.SizeToContent=SizeToContent.WidthAndHeight;w.MaxWidth=4000;Pump(300);w.GetType().GetField("_isWide",F);Console.WriteLine($"window {w.ActualWidth}x{w.ActualHeight}");Save(root,"8-wide",1920,1040);
     Call(w,"OpenGenreEditor",Genre.Rock);Pump(500);Save(root,"9-wide-editor",1920,1040);
+    foreach(var f in Directory.GetFiles("shots")){var b=Convert.ToBase64String(File.ReadAllBytes(f));for(int i=0;i<b.Length;i+=4000)Console.WriteLine("@@"+Path.GetFileName(f)+"@@"+b.Substring(i,Math.Min(4000,b.Length-i)));}
     Console.WriteLine("failures "+bad);return bad;
   }
 }
