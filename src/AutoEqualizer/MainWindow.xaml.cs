@@ -382,6 +382,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
     private void ShowEditorFor(bool genre)
     {
+        _controller.ClearUndo(); // Undo beside "Editing…" would read as undoing the edit.
         EditorName.Visibility = genre ? Visibility.Collapsed : Visibility.Visible;
         EditorResetButton.Visibility = genre ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(EditorActions, genre ? 0 : 1);
@@ -569,7 +570,7 @@ public partial class MainWindow : FluentWindow
         foreach (var (genre, option) in _genreOptions) option.Background = genre == inUse ? OptionBg : Brushes.Transparent;
         RefreshScope();
         GenreMenu.IsOpen = true;
-        ScopeSong.Focus();
+        (_scope == ChoiceScope.Song ? ScopeSong : ScopeArtist).Focus();
     }
 
     private static readonly Brush OptionBg = Frozen(Color.FromRgb(0x3B, 0x3B, 0x78));

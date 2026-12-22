@@ -246,7 +246,7 @@ public sealed class AutoEqController : IDisposable
         _state.CanUndo = true;
     }
 
-    private void ClearUndo()
+    public void ClearUndo()
     {
         _undo = null;
         _state.CanUndo = false;
