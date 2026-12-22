@@ -34,7 +34,7 @@ public static class P {
     st.AutoMode=true;Pump(1500);Check("auto on by hand -> jazz",st.Genre==Genre.Jazz,st);
     Play(stones);Check("auto uses saved metal",st.AutoMode&&st.Genre==Genre.Metal,st);
     Call(w,"OnGenrePill",w,new RoutedEventArgs());Pump(300);Save((FrameworkElement)pop.Child,"4-menu-forget",((FrameworkElement)pop.Child).ActualWidth+40,((FrameworkElement)pop.Child).ActualHeight+40);pop.IsOpen=false;
-    c.ForgetChoice();Pump(1500);Check("forget -> rock, auto on",st.AutoMode&&st.Genre==Genre.Rock&&st.CanUndo,st);
+    c.ForgetChoice(ChoiceScope.Artist);Pump(1500);Check("forget -> rock, auto on",st.AutoMode&&st.Genre==Genre.Rock&&st.CanUndo,st);
     Call(w,"OpenGenreEditor",Genre.Rock);Pump(300);Get<List<(Slider Slider,TextBlock Value)>>(w,"_sliders")[0].Slider.Value=11;Pump(600);Save(root,"5-editor");
     Call(w,"OnEditorSave",w,new RoutedEventArgs());Pump(300);Check("rock edited, auto stays",st.AutoMode&&st.Gains[0]==11&&new GenrePresets(Path.Combine(dir,"genre-presets.json")).IsEdited(Genre.Rock),st);
     Play(demo);for(int i=0;i<20&&st.Status.StartsWith("Finding");i++)Pump(1000);st.Cover=null;Pump(300);Check("not found -> default",st.ShowNotFound&&st.ActiveCustom?.IsDefault==true,st);Save(root,"6-notfound");
