@@ -195,7 +195,10 @@ public sealed class AutoEqController : IDisposable
 
     private const string AutoOffStatus = "Auto is off. Turn it on to follow the music again.";
 
-    /// <summary>The genre remembered for the playing song or its artist, if the user set one.</summary>
+    /// <summary>The genre remembered for exactly the playing song, or for exactly its artist.</summary>
+    public GenreChoice? ChoiceFor(ChoiceScope scope) => _currentTrack is { } track ? _choices.For(track, scope) : null;
+
+    /// <summary>The remembered genre in effect: the song's own, else its artist's.</summary>
     public GenreChoice? CurrentChoice => _currentTrack is { } track ? _choices.For(track) : null;
 
     /// <summary>
@@ -217,14 +220,14 @@ public sealed class AutoEqController : IDisposable
         OfferUndo(undo);
     }
 
-    /// <summary>Forgets the genre set for the playing song and its artist. Doesn't turn Auto on or off.</summary>
-    public void ForgetChoice()
+    /// <summary>Forgets the genre set for the playing song or for its artist, not both. Doesn't turn Auto on or off.</summary>
+    public void ForgetChoice(ChoiceScope scope)
     {
         if (_currentTrack is not { } track) return;
         var undo = CaptureUndo(track);
-        if (!TrySave(() => _choices.Forget(track))) return;
+        if (!TrySave(() => _choices.Forget(track, scope))) return;
         StartLookup(track);
-        if (!_state.AutoMode) _state.Status = "Your choice was forgotten. Auto is still off.";
+        if (!_state.AutoMode) _state.Status = $"Your choice for {(scope == ChoiceScope.Song ? "this song" : track.PrimaryArtist)} was forgotten. Auto is still off.";
         OfferUndo(undo);
     }
 
@@ -320,9 +323,9 @@ public sealed class AutoEqController : IDisposable
         if (original is { IsDefault: true })
         {
             var updated = original with { Gains = gains.ToArray() };
+            if (!PersistCustoms(_state.Customs.Select(p => ReferenceEquals(p, original) ? updated : p))) return SaveFailed;
             _state.Customs[_state.Customs.IndexOf(original)] = updated;
             if (ReferenceEquals(_state.ActiveCustom, original)) _state.ActiveCustom = updated;
-            if (!PersistCustoms()) return "Couldn't save your presets to disk.";
             _state.Status = "Saved Default. It plays whenever a song has no genre.";
             return null;
         }
@@ -334,8 +337,10 @@ public sealed class AutoEqController : IDisposable
 
         var preset = new CustomPreset(name, gains.ToArray());
         var index = original is null ? -1 : _state.Customs.IndexOf(original);
+        var next = _state.Customs.ToList();
+        if (index >= 0) next[index] = preset; else next.Add(preset);
+        if (!PersistCustoms(next)) return SaveFailed;
         if (index >= 0) _state.Customs[index] = preset; else _state.Customs.Add(preset);
-        if (!PersistCustoms()) return "Couldn't save your presets to disk.";
         PickCustom(preset);
         return null;
     }
@@ -344,8 +349,8 @@ public sealed class AutoEqController : IDisposable
     {
         if (preset.IsDefault) return; // Auto needs it when no genre is found.
         var wasActive = ReferenceEquals(_state.ActiveCustom, preset);
+        if (!PersistCustoms(_state.Customs.Where(p => !ReferenceEquals(p, preset)))) return;
         _state.Customs.Remove(preset);
-        PersistCustoms();
         if (wasActive)
         {
             _state.ActiveCustom = null;
@@ -354,11 +359,14 @@ public sealed class AutoEqController : IDisposable
         _state.Status = $"Deleted \"{preset.Name}\"";
     }
 
-    private bool PersistCustoms()
+    private const string SaveFailed = "Couldn't save your presets to disk.";
+
+    /// <summary>Writes the list to disk. Call it before changing the list in use, so a failure changes nothing.</summary>
+    private bool PersistCustoms(IEnumerable<CustomPreset> presets)
     {
         try
         {
-            _presetStore.Save(_state.Customs);
+            _presetStore.Save(presets);
             return true;
         }
         catch (Exception ex)

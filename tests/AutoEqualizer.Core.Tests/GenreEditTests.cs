@@ -54,10 +54,42 @@ public sealed class GenreEditTests : IDisposable
         var c = new GenreChoices(_path);
         c.Set(Angie, Genre.Metal, ChoiceScope.Artist);
         var undo = c.Snapshot();
-        c.Forget(Angie);
+        c.Forget(Angie, ChoiceScope.Artist);
         Assert.Null(new GenreChoices(_path).For(Angie));
         undo();
         Assert.Equal(Genre.Metal, new GenreChoices(_path).For(Angie)?.Genre);
+    }
+
+    [Fact]
+    public void ForgettingTheSongKeepsTheArtistAndTheOtherWayAround()
+    {
+        var c = new GenreChoices(_path);
+        c.Set(Angie, Genre.Metal, ChoiceScope.Artist);
+        c.Set(Angie, Genre.Pop, ChoiceScope.Song);
+        c.Forget(Angie, ChoiceScope.Song);
+        Assert.Equal(new GenreChoice(Genre.Metal, ChoiceScope.Artist), new GenreChoices(_path).For(Angie));
+
+        c.Set(Angie, Genre.Pop, ChoiceScope.Song);
+        c.Forget(Angie, ChoiceScope.Artist);
+        Assert.Equal(new GenreChoice(Genre.Pop, ChoiceScope.Song), new GenreChoices(_path).For(Angie));
+        Assert.Null(c.For(PaintIt));
+    }
+
+    [Fact]
+    public void WhenSavingFailsNothingChanges()
+    {
+        // The folder is really a file, so writing inside it always fails.
+        File.WriteAllText(_path, "");
+        var blocked = Path.Combine(_path, "x.json");
+
+        var presets = new GenrePresets(blocked);
+        Assert.ThrowsAny<IOException>(() => presets.Set(Genre.Rock, new double[EqBands.Count]));
+        Assert.False(presets.IsEdited(Genre.Rock));
+        Assert.Equal(DefaultPresets.For(Genre.Rock).Gains, presets.GainsFor(Genre.Rock));
+
+        var choices = new GenreChoices(blocked);
+        Assert.ThrowsAny<IOException>(() => choices.Set(Angie, Genre.Pop, ChoiceScope.Song));
+        Assert.Null(choices.For(Angie));
     }
 
     [Theory]

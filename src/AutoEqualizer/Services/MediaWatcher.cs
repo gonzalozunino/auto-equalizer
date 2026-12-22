@@ -22,6 +22,7 @@ public sealed class MediaWatcher : IDisposable
 
     private const int MaxCoverBytes = 8 * 1024 * 1024;
     private byte[]? _lastCover;
+    private readonly LatestJob _coverJob = new();
 
     public async Task StartAsync()
     {
@@ -75,7 +76,7 @@ public sealed class MediaWatcher : IDisposable
             if (session is null)
             {
                 Changed?.Invoke(null, false, "");
-                PublishCover(null);
+                LoadCover(null);
                 return;
             }
 
@@ -85,7 +86,7 @@ public sealed class MediaWatcher : IDisposable
             var app = IsSpotify(session) ? "Spotify" : FriendlyAppName(session.SourceAppUserModelId);
             var track = props is null ? null : new TrackInfo(props.Title ?? "", props.Artist ?? "", props.AlbumTitle ?? "");
             Changed?.Invoke(track is { IsEmpty: false } ? track : null, playing, app);
-            PublishCover(track is { IsEmpty: false } ? await ReadCoverAsync(props?.Thumbnail) : null);
+            LoadCover(track is { IsEmpty: false } ? props?.Thumbnail : null);
         }
         catch (Exception)
         {
@@ -97,7 +98,16 @@ public sealed class MediaWatcher : IDisposable
         }
     }
 
-    /// <summary>Players often send the picture a moment after the title, so this also runs without a song change.</summary>
+    /// <summary>
+    /// Loads the picture on its own, so a slow one never delays the song or its genre. A newer request replaces it.
+    /// Players often send the picture a moment after the title, so this also runs without a song change.
+    /// </summary>
+    private void LoadCover(Windows.Storage.Streams.IRandomAccessStreamReference? thumbnail) => _coverJob.Start(async ct =>
+    {
+        var cover = await ReadCoverAsync(thumbnail, ct);
+        if (!ct.IsCancellationRequested) PublishCover(cover);
+    });
+
     private void PublishCover(byte[]? cover)
     {
         if (cover is null ? _lastCover is null : _lastCover is not null && cover.AsSpan().SequenceEqual(_lastCover)) return;
@@ -105,12 +115,13 @@ public sealed class MediaWatcher : IDisposable
         CoverChanged?.Invoke(cover);
     }
 
-    private static async Task<byte[]?> ReadCoverAsync(Windows.Storage.Streams.IRandomAccessStreamReference? thumbnail)
+    private static async Task<byte[]?> ReadCoverAsync(Windows.Storage.Streams.IRandomAccessStreamReference? thumbnail, CancellationToken ct)
     {
         if (thumbnail is null) return null;
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
             using var source = await thumbnail.OpenReadAsync().AsTask(timeout.Token);
             if (source.Size is 0 or > MaxCoverBytes) return null;
             using var memory = new MemoryStream();
@@ -138,6 +149,7 @@ public sealed class MediaWatcher : IDisposable
             _session.MediaPropertiesChanged -= OnSessionChanged;
             _session.PlaybackInfoChanged -= OnSessionChanged;
         }
+        _coverJob.Cancel();
         _refreshLock.Dispose();
     }
 }

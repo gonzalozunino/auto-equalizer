@@ -11,7 +11,7 @@ public sealed record GenreChoice(Genre Genre, ChoiceScope Scope);
 
 /// <summary>
 /// Remembers the genres the user corrected. Auto uses them instead of looking the song up.
-/// A choice for the song wins over one for its artist.
+/// A choice for the song wins over one for its artist. If a change can't be saved, it throws and nothing changes.
 /// </summary>
 public sealed class GenreChoices
 {
@@ -27,50 +27,55 @@ public sealed class GenreChoices
         _artists = Parse(data.Artists);
     }
 
-    public GenreChoice? For(TrackInfo track)
+    /// <summary>The choice in effect: the song's own, else its artist's.</summary>
+    public GenreChoice? For(TrackInfo track) => For(track, ChoiceScope.Song) ?? For(track, ChoiceScope.Artist);
+
+    /// <summary>The choice made for exactly this song, or for exactly its artist.</summary>
+    public GenreChoice? For(TrackInfo track, ChoiceScope scope)
     {
-        if (_songs.TryGetValue(track.CacheKey, out var song)) return new GenreChoice(song, ChoiceScope.Song);
-        if (ArtistKey(track) is { Length: > 0 } key && _artists.TryGetValue(key, out var artist))
-            return new GenreChoice(artist, ChoiceScope.Artist);
-        return null;
+        var found = scope == ChoiceScope.Song
+            ? _songs.TryGetValue(track.CacheKey, out var genre)
+            : _artists.TryGetValue(ArtistKey(track), out genre);
+        return found ? new GenreChoice(genre, scope) : null;
     }
 
     /// <summary>Remembers the genre. Choosing for the artist replaces this song's own choice, so it takes effect here too.</summary>
     public void Set(TrackInfo track, Genre genre, ChoiceScope scope)
     {
-        if (scope == ChoiceScope.Song || ArtistKey(track).Length == 0) _songs[track.CacheKey] = genre;
+        var (songs, artists) = Copy();
+        if (scope == ChoiceScope.Song || ArtistKey(track).Length == 0) songs[track.CacheKey] = genre;
         else
         {
-            _artists[ArtistKey(track)] = genre;
-            _songs.Remove(track.CacheKey);
+            artists[ArtistKey(track)] = genre;
+            songs.Remove(track.CacheKey);
         }
-        Save();
+        Save(songs, artists);
     }
 
-    /// <summary>Forgets what was set for this song and for its artist.</summary>
-    public void Forget(TrackInfo track)
+    /// <summary>Forgets the song's choice or the artist's, and leaves the other one alone.</summary>
+    public void Forget(TrackInfo track, ChoiceScope scope)
     {
-        _songs.Remove(track.CacheKey);
-        _artists.Remove(ArtistKey(track));
-        Save();
+        var (songs, artists) = Copy();
+        if (scope == ChoiceScope.Song) songs.Remove(track.CacheKey);
+        else artists.Remove(ArtistKey(track));
+        Save(songs, artists);
     }
 
     /// <summary>Returns an action that puts everything back as it is now.</summary>
     public Action Snapshot()
     {
-        var (songs, artists) = (new Dictionary<string, Genre>(_songs), new Dictionary<string, Genre>(_artists));
-        return () =>
-        {
-            (_songs, _artists) = (new Dictionary<string, Genre>(songs), new Dictionary<string, Genre>(artists));
-            Save();
-        };
+        var (songs, artists) = (_songs, _artists); // Changes replace these, they never edit them.
+        return () => Save(songs, artists);
     }
+
+    private (Dictionary<string, Genre> Songs, Dictionary<string, Genre> Artists) Copy() => (new(_songs), new(_artists));
 
     private static string ArtistKey(TrackInfo track) => track.PrimaryArtist.ToLowerInvariant();
 
-    private void Save()
+    private void Save(Dictionary<string, Genre> songs, Dictionary<string, Genre> artists)
     {
-        if (_path is not null) JsonFile.Save(_path, new Data(ToNames(_songs), ToNames(_artists)));
+        if (_path is not null) JsonFile.Save(_path, new Data(ToNames(songs), ToNames(artists)));
+        (_songs, _artists) = (songs, artists);
     }
 
     private static Dictionary<string, string> ToNames(Dictionary<string, Genre> d) => d.ToDictionary(e => e.Key, e => e.Value.ToString());

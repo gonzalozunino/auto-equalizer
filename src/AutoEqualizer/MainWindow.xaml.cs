@@ -580,7 +580,6 @@ public partial class MainWindow : FluentWindow
         if (DateTime.UtcNow - _genreMenuClosedAt < TimeSpan.FromMilliseconds(250)) return;
         var choice = _controller.CurrentChoice;
         _scope = choice?.Scope ?? ChoiceScope.Song;
-        ForgetButton.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
         var inUse = _state.ActiveCustom is null ? _state.Genre : (Genre?)null;
         foreach (var (genre, option) in _genreOptions) option.Background = genre == inUse ? OptionBg : Brushes.Transparent;
         RefreshScope();
@@ -594,6 +593,7 @@ public partial class MainWindow : FluentWindow
     {
         ScopeSong.Background = _scope == ChoiceScope.Song ? OptionBg : Brushes.Transparent;
         ScopeArtist.Background = _scope == ChoiceScope.Artist ? OptionBg : Brushes.Transparent;
+        ForgetButton.Visibility = _controller.ChoiceFor(_scope) is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnScopeSong(object sender, RoutedEventArgs e) => SetScope(ChoiceScope.Song);
@@ -609,7 +609,7 @@ public partial class MainWindow : FluentWindow
     private void OnForgetChoice(object sender, RoutedEventArgs e)
     {
         GenreMenu.IsOpen = false;
-        _controller.ForgetChoice();
+        _controller.ForgetChoice(_scope);
     }
 
     private void OnGenreMenuClosed(object? sender, EventArgs e) => _genreMenuClosedAt = DateTime.UtcNow;
