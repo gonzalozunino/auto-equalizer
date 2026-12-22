@@ -40,6 +40,7 @@ public partial class App : Application
             AutoMode = _settings.AutoMode,
             OnlineLookup = _settings.EffectiveOnlineLookup,
             OverlayOpacity = _settings.OverlayOpacity,
+            LowVolumeBoost = _settings.LowVolumeBoost,
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
 
@@ -155,6 +156,9 @@ public partial class App : Application
             case nameof(AppState.AutoMode):
                 _settings.AutoMode = _state.AutoMode;
                 RememberManualPick();
+                break;
+            case nameof(AppState.LowVolumeBoost):
+                _settings.LowVolumeBoost = _state.LowVolumeBoost;
                 break;
             case nameof(AppState.OnlineLookup):
                 _settings.OnlineLookup = _state.OnlineLookup;

@@ -18,6 +18,7 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _overlayVisible;
     private bool _overlayClickThrough;
     private double _overlayOpacity = 0.5;
+    private bool _lowVolumeBoost;
     private Genre? _detectedGenre;
     private bool _genreNotFound;
     private bool _onlineLookup = true;
@@ -157,6 +158,9 @@ public sealed class AppState : INotifyPropertyChanged
 
     /// <summary>When on, the overlay ignores the mouse so it can sit over games or videos.</summary>
     public bool OverlayClickThrough { get => _overlayClickThrough; set => Set(ref _overlayClickThrough, value); }
+
+    /// <summary>Raise bass and treble a little when Windows volume is low.</summary>
+    public bool LowVolumeBoost { get => _lowVolumeBoost; set => Set(ref _lowVolumeBoost, value); }
 
     public double OverlayOpacity
     {

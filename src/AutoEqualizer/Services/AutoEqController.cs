@@ -18,6 +18,8 @@ public sealed class AutoEqController : IDisposable
     private readonly Settings _settings;
     private readonly CustomPresetStore _presetStore;
     private readonly DispatcherTimer _applyTimer;
+    private readonly DispatcherTimer _volumeTimer;
+    private double _boost; // How much of the low-volume boost is in use, 0 to 1.
     private CancellationTokenSource? _lookup;
     private readonly GenreChoices _choices;
     private Action? _undo;
@@ -50,6 +52,13 @@ public sealed class AutoEqController : IDisposable
             _applyTimer!.Stop();
             ApplyToApo();
         }, ui) { IsEnabled = false };
+
+        // One quick read a second, and only while the low-volume boost is on.
+        _volumeTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        {
+            if (UpdateBoost()) ApplyToApo();
+        }, ui) { IsEnabled = _state.LowVolumeBoost };
+        UpdateBoost();
 
         _state.PropertyChanged += OnStateChanged;
         _media.Changed += (track, playing, app) => _ui.BeginInvoke(() => OnMediaChanged(track, playing, app));
@@ -374,10 +383,23 @@ public sealed class AutoEqController : IDisposable
                 else if (_currentTrack is { } playing) StartLookup(playing); // Remembered, so usually instant.
                 else FollowDetected();
                 break;
+            case nameof(AppState.LowVolumeBoost):
+                _volumeTimer.IsEnabled = _state.LowVolumeBoost;
+                if (UpdateBoost()) ApplyToApo();
+                break;
             case nameof(AppState.OnlineLookup):
                 if (_currentTrack is { } track) StartLookup(track);
                 break;
         }
+    }
+
+    /// <summary>Works out the low-volume boost again. True if it changed.</summary>
+    private bool UpdateBoost()
+    {
+        var boost = _state.LowVolumeBoost ? LowVolumeBoost.AmountFor(SystemVolume.Read() ?? 1) : 0;
+        if (boost == _boost) return false;
+        _boost = boost;
+        return true;
     }
 
     private const string ApoErrorPrefix = "Couldn't update Equalizer APO: ";
@@ -387,7 +409,7 @@ public sealed class AutoEqController : IDisposable
     private void ApplyToApo()
     {
         if (_state.ApoState != ApoState.Ready) return;
-        var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
+        var preset = EqPreset.Create(_state.Genre, LowVolumeBoost.Apply(_state.Gains, _boost));
         if (_apo.Apply(preset, _state.GenreName))
         {
             _applyFailures = 0;
@@ -409,6 +431,7 @@ public sealed class AutoEqController : IDisposable
 
     public void Dispose()
     {
+        _volumeTimer.Stop();
         _lookup?.Cancel();
         _media.Dispose();
         _http.Dispose();

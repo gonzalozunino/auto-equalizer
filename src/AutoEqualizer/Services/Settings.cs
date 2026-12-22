@@ -18,6 +18,9 @@ public sealed class Settings
 
     public bool StartMinimized { get; set; }
 
+    /// <summary>Raise bass and treble a little when Windows volume is low. Off until the user turns it on.</summary>
+    public bool LowVolumeBoost { get; set; }
+
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }
 

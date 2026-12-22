@@ -21,6 +21,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 <<<<<<< HEAD
   [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom so boosted bands
   never clip. Spotify's own equalizer can't be controlled by other apps; this one can.
+- **Fuller sound at low volume.** Optional: turn it on in **Settings** and bass and treble rise a little when
+  Windows volume is low, when music usually sounds thin.
 - **Your say on genres.** If a genre is wrong or missing, click the genre label next to the song and set the right
   one for that song or that artist. AutoEqualizer remembers it.
 =======

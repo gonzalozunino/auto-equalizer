@@ -130,7 +130,11 @@ public partial class MainWindow : FluentWindow
             _scale = scale;
             Body.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
         }
-        if (wide == _isWide) return;
+        if (wide == _isWide)
+        {
+            UpdateSettingsHeight();
+            return;
+        }
         _isWide = wide;
 
         // Wide: song and EQ on the left, presets (or the editor / settings) in a column on the right.
@@ -147,6 +151,17 @@ public partial class MainWindow : FluentWindow
         Resources["TileHeight"] = wide ? 120.0 : 86.0;
         RefreshSelection();
         UpdateTrackHeight();
+        UpdateSettingsHeight();
+    }
+
+    /// <summary>Keeps Settings inside the window: it gets what the song, the EQ and the status line leave free.</summary>
+    private void UpdateSettingsHeight()
+    {
+        if (Body.Parent is not Grid root) return;
+        var free = root.RowDefinitions[1].ActualHeight / _scale - Body.Margin.Top - Body.Margin.Bottom - Body.RowDefinitions[4].ActualHeight;
+        var padding = SettingsPanel.Margin.Top + SettingsPanel.Padding.Top + SettingsPanel.Padding.Bottom;
+        if (_isWide != true) free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
+        SettingsScroll.MaxHeight = Math.Max(120, free - padding);
     }
 
     // ---------- Preset cards ----------
@@ -620,6 +635,7 @@ public partial class MainWindow : FluentWindow
         }
         if (_isEditorOpen) CloseEditor();
         BrowsePanel.Visibility = Visibility.Collapsed;
+        UpdateSettingsHeight();
         SettingsPanel.Visibility = Visibility.Visible;
     }
 
