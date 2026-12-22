@@ -273,8 +273,10 @@ public partial class MainWindow : FluentWindow
     private void RefreshSelection()
     {
         var custom = _state.ActiveCustom;
+        var scale = CardScale.HeightPerDb(_genreTiles.Keys.Select(_state.GenrePresets.GainsFor).Concat(_state.Customs.Select(p => p.Gains)));
         foreach (var (genre, (button, curve, badge)) in _genreTiles)
         {
+            curve.HeightPerDb = scale;
             var selected = !_isEditorOpen && custom is null && genre == _state.Genre;
             StyleTile(button, curve, badge, selected);
             // Narrow cards don't have room for the longer text beside "Electronic".
@@ -286,6 +288,7 @@ public partial class MainWindow : FluentWindow
         {
             var button = cell.Children.OfType<Button>().First();
             var (preset, curve, badge) = ((CustomPreset, MiniCurve, TextBlock))button.Tag;
+            curve.HeightPerDb = scale;
             var selected = !_isEditorOpen && ReferenceEquals(preset, custom);
             StyleTile(button, curve, badge, selected);
             // Your presets are manual, except Default when Auto falls back to it because no genre was found.

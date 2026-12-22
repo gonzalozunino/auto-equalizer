@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using AutoEqualizer.Core;
 
 namespace AutoEqualizer.Controls;
 
@@ -26,6 +27,17 @@ public sealed class MiniCurve : FrameworkElement
         set => SetValue(StrokeProperty, value);
     }
 
+    public static readonly DependencyProperty HeightPerDbProperty = DependencyProperty.Register(
+        nameof(HeightPerDb), typeof(double), typeof(MiniCurve),
+        new FrameworkPropertyMetadata(CardScale.Normal, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>How far 1 dB moves the curve, as a share of the card's height. Give every card the same, from <see cref="CardScale"/>.</summary>
+    public double HeightPerDb
+    {
+        get => (double)GetValue(HeightPerDbProperty);
+        set => SetValue(HeightPerDbProperty, value);
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
@@ -33,12 +45,7 @@ public sealed class MiniCurve : FrameworkElement
         var gains = Gains;
         if (gains is null || gains.Count < 2) return;
 
-        // Same scale on every card so they can be compared; only presets that wouldn't fit are drawn flatter.
-        double zero = h * 0.42, top = h * 0.06, bottom = h * 0.70, perDb = h * 0.052;
-        var (max, min) = (gains.Max(), gains.Min());
-        if (max > 0) perDb = Math.Min(perDb, (zero - top) / max);
-        if (min < 0) perDb = Math.Min(perDb, (bottom - zero) / -min);
-
+        double zero = h * CardScale.Zero, perDb = h * HeightPerDb;
         var pts = gains.Select((g, i) => new Point(i * w / (gains.Count - 1), zero - g * perDb)).ToArray();
         var line = Smooth(pts);
         var area = new PathGeometry();
@@ -52,11 +59,20 @@ public sealed class MiniCurve : FrameworkElement
         dc.PushOpacity(0.13);
         dc.DrawGeometry(Stroke, null, area);
         dc.Pop();
+        dc.DrawLine(ZeroPen, new Point(0, zero), new Point(w, zero));
         dc.DrawGeometry(null, new Pen(Stroke, 2), line);
         dc.Pop();
     }
 
     private const double CornerRadius = 9;
+    private static readonly Pen ZeroPen = MakeZeroPen();
+
+    private static Pen MakeZeroPen()
+    {
+        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x6D, 0x6D, 0x7C)), 1) { DashStyle = new DashStyle([3, 4], 0) };
+        pen.Freeze();
+        return pen;
+    }
 
     /// <summary>Catmull-Rom spline through the points, as Bezier segments.</summary>
     internal static StreamGeometry Smooth(Point[] p)
