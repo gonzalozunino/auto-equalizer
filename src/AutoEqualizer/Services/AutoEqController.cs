@@ -19,6 +19,8 @@ public sealed class AutoEqController : IDisposable
     private readonly CustomPresetStore _presetStore;
     private readonly DispatcherTimer _applyTimer;
     private CancellationTokenSource? _lookup;
+    private readonly GenreChoices _choices;
+    private Action? _undo;
     private string? _currentKey;
     private TrackInfo? _currentTrack;
 
@@ -30,15 +32,17 @@ public sealed class AutoEqController : IDisposable
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoEqualizer/0.1 (Windows desktop app)");
 
-        var cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "AutoEqualizer", "genre-cache.json");
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer");
+        var cache = Path.Combine(folder, "genre-cache.json");
+        _choices = new GenreChoices(Path.Combine(folder, "genre-choices.json"));
+        _state.GenrePresets = new GenrePresets(Path.Combine(folder, "genre-presets.json"));
         // Genre of the exact song from the free iTunes Search API. Not found means the user's Default preset.
         _resolver = new GenreResolver([new ITunesGenreSource(_http)], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
-        _presetStore = new CustomPresetStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "AutoEqualizer", "presets.json"));
+        _presetStore = new CustomPresetStore(Path.Combine(folder, "presets.json"));
         foreach (var p in _presetStore.Load()) _state.Customs.Add(p);
+        if (!_state.AutoMode) RestoreManualPick();
 
         // Dragging a slider changes the sound many times a second; write to Equalizer APO at most ~12 times a second.
         _applyTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) =>
@@ -49,6 +53,11 @@ public sealed class AutoEqController : IDisposable
 
         _state.PropertyChanged += OnStateChanged;
         _media.Changed += (track, playing, app) => _ui.BeginInvoke(() => OnMediaChanged(track, playing, app));
+        _media.CoverChanged += bytes =>
+        {
+            var cover = CoverImage.Decode(bytes);
+            _ui.BeginInvoke(() => _state.Cover = cover);
+        };
     }
 
     public ApoService Apo => _apo;
@@ -82,10 +91,12 @@ public sealed class AutoEqController : IDisposable
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
         _state.IsPlaying = playing;
+        _state.HasTrack = track is not null;
         if (track is null)
         {
             _currentKey = null;
             _currentTrack = null;
+            ClearUndo();
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
             return;
@@ -94,6 +105,7 @@ public sealed class AutoEqController : IDisposable
         if (track.CacheKey == _currentKey) return;
         _currentKey = track.CacheKey;
         _currentTrack = track;
+        ClearUndo();
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
 
@@ -103,6 +115,19 @@ public sealed class AutoEqController : IDisposable
     private void StartLookup(TrackInfo track)
     {
         _lookup?.Cancel();
+        if (_choices.For(track) is { } choice)
+        {
+            // The user already said what this is: nothing to look up.
+            _state.DetectedGenre = choice.Genre;
+            _state.GenreNotFound = false;
+            if (_state.AutoMode)
+            {
+                _state.Status = $"Using {choice.Genre.DisplayName()}, the genre you chose for this {(choice.Scope == ChoiceScope.Song ? "song" : "artist")}.";
+                FollowDetected();
+            }
+            else _state.Status = AutoOffStatus;
+            return;
+        }
         if (!_state.OnlineLookup)
         {
             // Nothing leaves the PC: Auto uses Default for every song.
@@ -139,7 +164,7 @@ public sealed class AutoEqController : IDisposable
 
         _state.DetectedGenre = result.Genre;
         _state.GenreNotFound = result.Genre is null;
-        _state.Status = result.Genre is null
+        _state.Status = !_state.AutoMode ? AutoOffStatus : result.Genre is null
             ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()})";
         if (_state.AutoMode) FollowDetected();
@@ -159,9 +184,109 @@ public sealed class AutoEqController : IDisposable
 
     private CustomPreset DefaultPreset => _state.Customs.First(p => p.IsDefault);
 
+    private const string AutoOffStatus = "Auto is off. Turn it on to follow the music again.";
+
+    /// <summary>The genre remembered for the playing song or its artist, if the user set one.</summary>
+    public GenreChoice? CurrentChoice => _currentTrack is { } track ? _choices.For(track) : null;
+
+    /// <summary>
+    /// Changes the genre of the playing song or its artist and uses it now. Auto turns off until the user turns it
+    /// back on; from then on, Auto uses the remembered genre whenever that song or artist plays.
+    /// </summary>
+    public void ChooseGenre(Genre genre, ChoiceScope scope)
+    {
+        if (_currentTrack is not { } track) return;
+        var undo = CaptureUndo(track);
+        if (!TrySave(() => _choices.Set(track, genre, scope))) return;
+
+        _state.AutoMode = false;
+        _state.ActiveCustom = null;
+        _state.Genre = genre;
+        StartLookup(track);
+        var saved = _choices.For(track)!.Scope == ChoiceScope.Artist ? track.PrimaryArtist : "this song";
+        _state.Status = $"{genre.DisplayName()} saved for {saved}. Auto is off until you turn it on.";
+        OfferUndo(undo);
+    }
+
+    /// <summary>Forgets the genre set for the playing song and its artist. Doesn't turn Auto on or off.</summary>
+    public void ForgetChoice()
+    {
+        if (_currentTrack is not { } track) return;
+        var undo = CaptureUndo(track);
+        if (!TrySave(() => _choices.Forget(track))) return;
+        StartLookup(track);
+        if (!_state.AutoMode) _state.Status = "Your choice was forgotten. Auto is still off.";
+        OfferUndo(undo);
+    }
+
+    public void Undo()
+    {
+        var undo = _undo;
+        ClearUndo();
+        undo?.Invoke();
+    }
+
+    private Action CaptureUndo(TrackInfo track)
+    {
+        var restoreChoices = _choices.Snapshot();
+        var (auto, custom, genre) = (_state.AutoMode, _state.ActiveCustom, _state.Genre);
+        return () =>
+        {
+            if (!TrySave(restoreChoices)) return;
+            _state.Genre = genre;
+            _state.ActiveCustom = custom;
+            if (_state.AutoMode == auto) StartLookup(track);
+            else _state.AutoMode = auto; // Looks the song up again too.
+        };
+    }
+
+    private void OfferUndo(Action undo)
+    {
+        _undo = undo;
+        _state.CanUndo = true;
+    }
+
+    private void ClearUndo()
+    {
+        _undo = null;
+        _state.CanUndo = false;
+    }
+
+    private bool TrySave(Action save)
+    {
+        try
+        {
+            save();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _state.Status = $"Couldn't save your change: {ex.Message}";
+            return false;
+        }
+    }
+
+    /// <summary>Saves the user's sound for a genre. Auto stays as it is. False if it couldn't be saved.</summary>
+    public bool SaveGenrePreset(Genre genre, IReadOnlyList<double> gains)
+    {
+        if (!TrySave(() => _state.GenrePresets.Set(genre, gains))) return false;
+        _state.OnGenrePresetsChanged();
+        _state.Status = $"Saved {genre.DisplayName()}.";
+        return true;
+    }
+
+    /// <summary>Auto was off when the app closed: go back to the preset that was in use.</summary>
+    private void RestoreManualPick()
+    {
+        if (Enum.TryParse<Genre>(_settings.ManualGenre, out var genre) && Enum.IsDefined(genre)) _state.Genre = genre;
+        if (_settings.ManualPreset is { } name)
+            _state.ActiveCustom = _state.Customs.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Use a genre preset by hand. Auto turns off so the choice sticks.</summary>
     public void PickGenre(Genre genre)
     {
+        ClearUndo();
         _state.AutoMode = false;
         _state.ActiveCustom = null;
         _state.Genre = genre;
@@ -171,6 +296,7 @@ public sealed class AutoEqController : IDisposable
     /// <summary>Use one of the user's presets. Auto turns off.</summary>
     public void PickCustom(CustomPreset preset)
     {
+        ClearUndo();
         _state.AutoMode = false;
         _state.ActiveCustom = preset;
         _state.Status = $"Using your preset \"{preset.Name}\". Turn Auto on to follow the music again.";
@@ -242,8 +368,11 @@ public sealed class AutoEqController : IDisposable
                 _applyTimer.Interval = TimeSpan.FromMilliseconds(80);
                 _applyTimer.Start();
                 break;
-            case nameof(AppState.AutoMode) when _state.AutoMode:
-                FollowDetected();
+            case nameof(AppState.AutoMode):
+                ClearUndo();
+                if (!_state.AutoMode) _state.Status = AutoOffStatus;
+                else if (_currentTrack is { } playing) StartLookup(playing); // Remembered, so usually instant.
+                else FollowDetected();
                 break;
             case nameof(AppState.OnlineLookup):
                 if (_currentTrack is { } track) StartLookup(track);

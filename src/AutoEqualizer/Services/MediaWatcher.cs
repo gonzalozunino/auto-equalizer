@@ -1,3 +1,4 @@
+using System.IO;
 using AutoEqualizer.Core;
 using Windows.Media.Control;
 
@@ -15,6 +16,12 @@ public sealed class MediaWatcher : IDisposable
 
     /// <summary>Raised on a background thread with the current track (null if nothing) and whether it is playing.</summary>
     public event Action<TrackInfo?, bool, string>? Changed;
+
+    /// <summary>Raised on a background thread when the picture for the current song changes. Null means it has none.</summary>
+    public event Action<byte[]?>? CoverChanged;
+
+    private const int MaxCoverBytes = 8 * 1024 * 1024;
+    private byte[]? _lastCover;
 
     public async Task StartAsync()
     {
@@ -68,6 +75,7 @@ public sealed class MediaWatcher : IDisposable
             if (session is null)
             {
                 Changed?.Invoke(null, false, "");
+                PublishCover(null);
                 return;
             }
 
@@ -77,6 +85,7 @@ public sealed class MediaWatcher : IDisposable
             var app = IsSpotify(session) ? "Spotify" : FriendlyAppName(session.SourceAppUserModelId);
             var track = props is null ? null : new TrackInfo(props.Title ?? "", props.Artist ?? "", props.AlbumTitle ?? "");
             Changed?.Invoke(track is { IsEmpty: false } ? track : null, playing, app);
+            PublishCover(track is { IsEmpty: false } ? await ReadCoverAsync(props?.Thumbnail) : null);
         }
         catch (Exception)
         {
@@ -85,6 +94,32 @@ public sealed class MediaWatcher : IDisposable
         finally
         {
             _refreshLock.Release();
+        }
+    }
+
+    /// <summary>Players often send the picture a moment after the title, so this also runs without a song change.</summary>
+    private void PublishCover(byte[]? cover)
+    {
+        if (cover is null ? _lastCover is null : _lastCover is not null && cover.AsSpan().SequenceEqual(_lastCover)) return;
+        _lastCover = cover;
+        CoverChanged?.Invoke(cover);
+    }
+
+    private static async Task<byte[]?> ReadCoverAsync(Windows.Storage.Streams.IRandomAccessStreamReference? thumbnail)
+    {
+        if (thumbnail is null) return null;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            using var source = await thumbnail.OpenReadAsync().AsTask(timeout.Token);
+            if (source.Size is 0 or > MaxCoverBytes) return null;
+            using var memory = new MemoryStream();
+            await source.AsStreamForRead().CopyToAsync(memory, timeout.Token);
+            return memory.ToArray();
+        }
+        catch (Exception)
+        {
+            return null; // The note icon is shown instead.
         }
     }
 

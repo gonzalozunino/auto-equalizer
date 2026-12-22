@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows.Media;
 using AutoEqualizer.Core;
 
 namespace AutoEqualizer.Services;
@@ -23,6 +24,9 @@ public sealed class AppState : INotifyPropertyChanged
     private ApoState _apoState = ApoState.NotInstalled;
     private CustomPreset? _activeCustom;
     private IReadOnlyList<double>? _previewGains;
+    private ImageSource? _cover;
+    private bool _hasTrack;
+    private bool _canUndo;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -60,7 +64,17 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>Name shown in the genre pill and overlay: the custom preset's name, or the genre.</summary>
     public string GenreName => _activeCustom?.Name ?? _genre.DisplayName();
 
-    public IReadOnlyList<double> Gains => _previewGains ?? (IReadOnlyList<double>?)_activeCustom?.Gains ?? DefaultPresets.For(_genre).Gains;
+    public IReadOnlyList<double> Gains => _previewGains ?? (IReadOnlyList<double>?)_activeCustom?.Gains ?? GenrePresets.GainsFor(_genre);
+
+    /// <summary>The sound of each genre, with the user's edits. Set once at startup.</summary>
+    public GenrePresets GenrePresets { get; set; } = new();
+
+    /// <summary>A genre's sound was edited: windows redraw its card, and the new sound is applied if it's in use.</summary>
+    public void OnGenrePresetsChanged()
+    {
+        OnPropertyChanged(nameof(GenrePresets));
+        OnSoundChanged();
+    }
 
     public ObservableCollection<CustomPreset> Customs { get; } = [];
 
@@ -73,6 +87,15 @@ public sealed class AppState : INotifyPropertyChanged
     public string TrackTitle { get => _trackTitle; set => Set(ref _trackTitle, value); }
 
     public string Artist { get => _artist; set => Set(ref _artist, value); }
+
+    /// <summary>The song's cover as sent by the player, or null to show the note icon.</summary>
+    public ImageSource? Cover { get => _cover; set => Set(ref _cover, value); }
+
+    /// <summary>A song is loaded in a player, so its genre can be changed.</summary>
+    public bool HasTrack { get => _hasTrack; set => Set(ref _hasTrack, value); }
+
+    /// <summary>The last genre change can still be undone; shows Undo beside the status.</summary>
+    public bool CanUndo { get => _canUndo; set => Set(ref _canUndo, value); }
 
     public bool IsPlaying { get => _isPlaying; set => Set(ref _isPlaying, value); }
 
@@ -112,7 +135,7 @@ public sealed class AppState : INotifyPropertyChanged
     }
 
     public string NotFoundText => _onlineLookup
-        ? "Genre not found for this song. Using your Default preset."
+        ? "Genre not found. Click Default to choose one."
         : "Online lookup is off. Using your Default preset.";
 
     /// <summary>Auto is using Default because no genre was found: drives the message and the amber highlight.</summary>

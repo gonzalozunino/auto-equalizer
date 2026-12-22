@@ -79,7 +79,7 @@
             <Setter Property="BorderBrush" Value="#34343F" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#F3F3F5" />
-            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Padding" Value="0" />
             <Setter Property="Height" Value="{DynamicResource TileHeight}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -101,6 +101,69 @@
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1" /></Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.5" /></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Opacity" Value="1" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- The genre label beside the song: opens the menu to change it. -->
+        <Style x:Key="PillButton" TargetType="Button">
+            <Setter Property="Background" Value="#3B3B78" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="14" Background="{TemplateBinding Background}" BorderThickness="2"
+                                    BorderBrush="Transparent" Padding="11,3">
+                                <StackPanel Orientation="Horizontal">
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                    <Path x:Name="Arrow" Data="M1,1 L5,5 L9,1" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6"
+                                          Margin="7,2,0,0" VerticalAlignment="Center" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="Hover" CornerRadius="14" Background="#1FFFFFFF" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#B4B4FF" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Arrow" Property="Visibility" Value="Collapsed" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ShowNotFound}" Value="True">
+                    <Setter Property="Background" Value="#4A3B1E" />
+                    <Setter Property="Foreground" Value="{StaticResource Amber}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- One choice in the genre menu. The chosen one gets its background from code. -->
+        <Style x:Key="MenuOption" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#F3F3F5" />
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="Transparent">
+                            <Border x:Name="Hover" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Background" Value="#1AFFFFFF" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#B4B4FF" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -171,9 +234,24 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="56" Height="56" CornerRadius="10" Background="#33334A" Margin="0,0,14,0">
+                    <!-- Cover sent by the player, or a note when there is none -->
+                    <Border Width="76" Height="76" CornerRadius="10" Background="#33334A" Margin="0,0,16,0">
                         <Path Data="M9,18 V5 L20,3 V16 M6,21 A3,3 0 1 1 6.01,21 M17,19 A3,3 0 1 1 17.01,19" Stroke="#B4B4FF"
                               StrokeThickness="1.6" Width="24" Height="24" Stretch="Uniform" Margin="12" />
+                    </Border>
+                    <Border Width="76" Height="76" CornerRadius="10" Margin="0,0,16,0" AutomationProperties.Name="Album cover">
+                        <Border.Background>
+                            <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border.Background>
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Cover}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding TrackTitle}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -189,30 +267,32 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                        <Border HorizontalAlignment="Right" CornerRadius="12" Padding="12,4">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Background" Value="#3B3B78" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ShowNotFound}" Value="True">
-                                            <Setter Property="Background" Value="#4A3B1E" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <TextBlock Text="{Binding GenreName}" FontWeight="SemiBold" FontSize="15">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="White" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ShowNotFound}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource Amber}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Border>
+                        <Button x:Name="GenrePill" Style="{StaticResource PillButton}" HorizontalAlignment="Right" Click="OnGenrePill"
+                                IsEnabled="{Binding HasTrack}" AutomationProperties.Name="Change genre" ToolTip="Change genre">
+                            <TextBlock Text="{Binding GenreName}" FontWeight="SemiBold" FontSize="15"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </Button>
+                        <Popup x:Name="GenreMenu" PlacementTarget="{Binding ElementName=GenrePill}" Placement="Custom" StaysOpen="False"
+                               AllowsTransparency="True" PopupAnimation="Fade" Closed="OnGenreMenuClosed" KeyDown="OnGenreMenuKeyDown">
+                            <Border Width="330" Margin="14" Padding="12" CornerRadius="12" Background="#2C2C37" BorderBrush="#4A4A58" BorderThickness="1"
+                                    TextElement.Foreground="#F3F3F5">
+                                <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.5" /></Border.Effect>
+                                <StackPanel>
+                                    <TextBlock Text="Change genre" FontSize="15.5" FontWeight="SemiBold" Margin="2,0,0,0" />
+                                    <Border Background="#1D1D24" CornerRadius="8" Padding="2" Margin="0,10">
+                                        <UniformGrid Columns="2">
+                                            <Button x:Name="ScopeSong" Content="This song" Style="{StaticResource MenuOption}"
+                                                    HorizontalContentAlignment="Center" Click="OnScopeSong" />
+                                            <Button x:Name="ScopeArtist" Content="This artist" Style="{StaticResource MenuOption}"
+                                                    HorizontalContentAlignment="Center" Click="OnScopeArtist" />
+                                        </UniformGrid>
+                                    </Border>
+                                    <UniformGrid x:Name="GenreOptions" Columns="2" />
+                                    <Button x:Name="ForgetButton" Content="Forget my choice" Style="{StaticResource MenuOption}" Foreground="#B4B4FF"
+                                            HorizontalAlignment="Left" Margin="2,8,2,0" Click="OnForgetChoice" />
+                                </StackPanel>
+                            </Border>
+                        </Popup>
                         <ui:ToggleSwitch Content="Auto by genre" FontSize="14.5" Margin="0,8,0,0" HorizontalAlignment="Right"
                                          IsChecked="{Binding AutoMode}" />
                     </StackPanel>
@@ -247,7 +327,7 @@
             <!-- Preset cards -->
             <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,14,0,0">
                 <DockPanel Margin="0,0,0,8">
-                    <TextBlock DockPanel.Dock="Right" Text="Click one to pick it by hand" FontSize="14.5" Foreground="{StaticResource Hint}"
+                    <TextBlock DockPanel.Dock="Right" Text="Click to pick, hover to edit" FontSize="14.5" Foreground="{StaticResource Hint}"
                                VerticalAlignment="Bottom" />
                     <TextBlock Text="Presets" FontSize="17" FontWeight="SemiBold" />
                 </DockPanel>
@@ -260,21 +340,25 @@
             <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
                     Background="{StaticResource CardBg}" CornerRadius="10" Padding="16,14">
                 <DockPanel>
-                    <DockPanel DockPanel.Dock="Top">
-                        <ui:Button x:Name="EditorDeleteButton" DockPanel.Dock="Right" Content="Delete preset" Appearance="Transparent"
-                                   Foreground="#FF9B8F" Click="OnEditorDelete" />
-                        <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <Grid DockPanel.Dock="Top" Margin="0,10,0,0">
+                    <!-- Two rows for the user's presets; genres have no name to edit, so their buttons sit beside the title. -->
+                    <Grid DockPanel.Dock="Top">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ui:TextBox x:Name="EditorName" PlaceholderText="Preset name" MaxLength="40" />
-                        <ui:Button Grid.Column="1" Content="Cancel" Margin="10,0,0,0" Click="OnEditorCancel" />
-                        <ui:Button x:Name="EditorSaveButton" Grid.Column="2" Content="Save" Appearance="Primary" Margin="8,0,0,0"
-                                   Click="OnEditorSave" />
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <ui:Button x:Name="EditorDeleteButton" Grid.Column="1" HorizontalAlignment="Right" Content="Delete preset"
+                                   Appearance="Transparent" Foreground="#FF9B8F" Click="OnEditorDelete" />
+                        <ui:TextBox x:Name="EditorName" Grid.Row="1" Margin="0,10,10,0" PlaceholderText="Preset name" MaxLength="40" />
+                        <StackPanel x:Name="EditorActions" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" Orientation="Horizontal">
+                            <ui:Button x:Name="EditorResetButton" Content="Reset to original" Margin="0,0,8,0" Click="OnEditorReset" />
+                            <ui:Button Content="Cancel" Click="OnEditorCancel" />
+                            <ui:Button x:Name="EditorSaveButton" Content="Save" Appearance="Primary" Margin="8,0,0,0" Click="OnEditorSave" />
+                        </StackPanel>
                     </Grid>
                     <TextBlock x:Name="EditorHint" DockPanel.Dock="Bottom" Text="Move each band and watch the curve. You hear it live. Using one of your presets turns Auto off."
                                FontSize="14.5" Foreground="{StaticResource Hint}" Margin="0,12,0,0" TextWrapping="Wrap" />
@@ -352,8 +436,17 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Grid.Row="4" Margin="2,12,0,0" Text="{Binding Status}" FontSize="14.5"
-                       Foreground="{StaticResource Hint}" TextTrimming="CharacterEllipsis" />
+            <Grid Grid.Row="4" Margin="2,12,0,0" HorizontalAlignment="Left">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Status}" FontSize="14.5" Foreground="{StaticResource Hint}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Margin="12,0,0,0" FontSize="14.5" FontWeight="SemiBold"
+                           Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}">
+                    <Hyperlink Click="OnUndo" Foreground="#B4B4FF" TextDecorations="{x:Null}">Undo</Hyperlink>
+                </TextBlock>
+            </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

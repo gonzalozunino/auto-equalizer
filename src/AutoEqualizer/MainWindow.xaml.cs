@@ -35,6 +35,10 @@ public partial class MainWindow : FluentWindow
     private readonly double[] _draft = new double[EqBands.Count];
     private readonly List<(Slider Slider, TextBlock Value)> _sliders = [];
     private CustomPreset? _editing;
+    private Genre? _editingGenre;
+    private readonly Dictionary<Genre, Button> _genreOptions = new();
+    private ChoiceScope _scope = ChoiceScope.Song;
+    private DateTime _genreMenuClosedAt;
     private bool _isEditorOpen;
 
     /// <summary>Set by the app when it is really exiting, so closing doesn't just hide to the tray.</summary>
@@ -52,11 +56,26 @@ public partial class MainWindow : FluentWindow
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
-            var (button, curve, badge) = MakeTile(genre.DisplayName(), DefaultPresets.For(genre).Gains);
+            var (button, curve, badge) = MakeTile(genre.DisplayName(), state.GenrePresets.GainsFor(genre));
             button.Click += (_, _) => _controller.PickGenre(genre);
             _genreTiles[genre] = (button, curve, badge);
-            PresetGrid.Children.Add(button);
+            PresetGrid.Children.Add(WithHoverPencil(button, genre));
+
+            var option = new Button { Content = genre.DisplayName() };
+            option.SetResourceReference(StyleProperty, "MenuOption");
+            option.Click += (_, _) =>
+            {
+                GenreMenu.IsOpen = false;
+                if (_isEditorOpen) CloseEditor();
+                _controller.ChooseGenre(genre, _scope);
+            };
+            _genreOptions[genre] = option;
+            GenreOptions.Children.Add(option);
         }
+
+        // Right edges aligned, just under the label (the menu has a 14 px margin for its shadow).
+        GenreMenu.CustomPopupPlacementCallback = (popup, target, _) =>
+            [new CustomPopupPlacement(new Point(target.Width - popup.Width + 14 * _scale, target.Height - 8 * _scale), PopupPrimaryAxis.Horizontal)];
 
         BuildSliders();
         state.PropertyChanged += OnStateChanged;
@@ -126,6 +145,7 @@ public partial class MainWindow : FluentWindow
         PresetGrid.Columns = wide ? 2 : 5;
         CustomGrid.Columns = wide ? 2 : 5;
         Resources["TileHeight"] = wide ? 120.0 : 86.0;
+        RefreshSelection();
         UpdateTrackHeight();
     }
 
@@ -133,17 +153,16 @@ public partial class MainWindow : FluentWindow
 
     private static (Button, MiniCurve, TextBlock) MakeTile(string name, IReadOnlyList<double> gains)
     {
-        var curve = new MiniCurve { Gains = gains, Height = 30, Stroke = NormalCurve };
+        var curve = new MiniCurve { Gains = gains, Stroke = NormalCurve };
         var title = new TextBlock { Text = name, FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         var badge = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center };
-        var bottom = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom };
+        var bottom = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 10, 7) };
         DockPanel.SetDock(badge, Dock.Right);
         bottom.Children.Add(badge);
         bottom.Children.Add(title);
 
         var content = new Grid();
         content.Children.Add(curve);
-        curve.VerticalAlignment = VerticalAlignment.Top;
         content.Children.Add(bottom);
 
         var button = new Button { Content = content, Margin = new Thickness(0, 0, 10, 10) };
@@ -152,14 +171,32 @@ public partial class MainWindow : FluentWindow
         return (button, curve, badge);
     }
 
+    /// <summary>A genre card with a pencil that shows on hover or keyboard focus, so ten pencils don't clutter the window.</summary>
+    private Grid WithHoverPencil(Button tile, Genre genre)
+    {
+        var edit = IconButton(EditIcon(), $"Edit {genre.DisplayName()}", Accent);
+        edit.HorizontalAlignment = HorizontalAlignment.Right;
+        edit.VerticalAlignment = VerticalAlignment.Top;
+        edit.Margin = new Thickness(0, 6, 16, 0);
+        edit.Opacity = 0;
+        edit.Click += (_, _) => OpenGenreEditor(genre);
+
+        var cell = new Grid();
+        cell.Children.Add(tile);
+        cell.Children.Add(edit);
+        void Refresh() => edit.Opacity = cell.IsMouseOver || edit.IsKeyboardFocused ? 1 : 0;
+        cell.MouseEnter += (_, _) => Refresh();
+        cell.MouseLeave += (_, _) => Refresh();
+        edit.IsKeyboardFocusedChanged += (_, _) => Refresh();
+        return cell;
+    }
+
     private void RebuildCustomTiles()
     {
         CustomGrid.Children.Clear();
         foreach (var preset in _state.Customs)
         {
             var (button, curve, badge) = MakeTile(preset.Name, preset.Gains);
-            // Keep the curve clear of the edit and delete buttons in the corner.
-            curve.Margin = new Thickness(0, 0, 58, 0);
             button.Click += (_, _) => _controller.PickCustom(preset);
             button.Tag = (preset, curve, badge);
 
@@ -222,7 +259,13 @@ public partial class MainWindow : FluentWindow
     {
         var custom = _state.ActiveCustom;
         foreach (var (genre, (button, curve, badge)) in _genreTiles)
-            StyleTile(button, curve, badge, !_isEditorOpen && custom is null && genre == _state.Genre);
+        {
+            var selected = !_isEditorOpen && custom is null && genre == _state.Genre;
+            StyleTile(button, curve, badge, selected);
+            // Narrow cards don't have room for the longer text beside "Electronic".
+            if (selected && !_state.AutoMode) badge.Text = _isWide == true ? "YOUR PICK" : "YOURS";
+            else if (!selected && _state.GenrePresets.IsEdited(genre)) badge.Text = "Edited";
+        }
 
         foreach (var cell in CustomGrid.Children.OfType<Grid>())
         {
@@ -281,7 +324,9 @@ public partial class MainWindow : FluentWindow
             {
                 _draft[index] = e.NewValue;
                 ShowValue(value, rail, e.NewValue);
-                if (_isEditorOpen) _state.PreviewGains = _draft.ToArray();
+                if (!_isEditorOpen) return;
+                _state.PreviewGains = _draft.ToArray();
+                RefreshReset();
             };
             var label = new TextBlock
             {
@@ -325,15 +370,59 @@ public partial class MainWindow : FluentWindow
 
     private static string FormatDb(double v) => v > 0 ? $"+{v:0}" : $"{v:0}";
 
-    private void OpenEditor(CustomPreset? preset)
+    private void LoadSliders(IReadOnlyList<double> start)
     {
-        _editing = preset;
-        var start = preset?.Gains ?? _state.Gains;
         _isEditorOpen = false; // Don't preview while loading values.
         for (var i = 0; i < EqBands.Count; i++) _sliders[i].Slider.Value = start[i];
         for (var i = 0; i < EqBands.Count; i++) ShowValue(_sliders[i].Value, _rails[i], _sliders[i].Slider.Value);
         _isEditorOpen = true;
         _state.PreviewGains = _draft.ToArray();
+    }
+
+    /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
+    private void ShowEditorFor(bool genre)
+    {
+        EditorName.Visibility = genre ? Visibility.Collapsed : Visibility.Visible;
+        EditorResetButton.Visibility = genre ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(EditorActions, genre ? 0 : 1);
+        EditorActions.Margin = new Thickness(0, genre ? 0 : 10, 0, 0);
+        BrowsePanel.Visibility = Visibility.Collapsed;
+        SettingsPanel.Visibility = Visibility.Collapsed;
+        EditorPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OpenGenreEditor(Genre genre)
+    {
+        _editing = null;
+        _editingGenre = genre;
+        LoadSliders(_state.GenrePresets.GainsFor(genre));
+        EditorTitle.Text = $"Edit {genre.DisplayName()}";
+        EditorSaveButton.Content = "Save changes";
+        EditorDeleteButton.Visibility = Visibility.Collapsed;
+        EditorHint.Text = $"You hear it live. Every {genre.DisplayName()} song uses this sound, and Auto stays as it is.";
+        ShowEditorFor(genre: true);
+        RefreshReset();
+        _state.Status = $"Editing {genre.DisplayName()}";
+        RefreshSelection();
+    }
+
+    private void RefreshReset()
+    {
+        if (_editingGenre is { } genre) EditorResetButton.IsEnabled = !_draft.SequenceEqual(DefaultPresets.For(genre).Gains);
+    }
+
+    private void OnEditorReset(object sender, RoutedEventArgs e)
+    {
+        if (_editingGenre is not { } genre) return;
+        LoadSliders(DefaultPresets.For(genre).Gains);
+        RefreshReset();
+    }
+
+    private void OpenEditor(CustomPreset? preset)
+    {
+        _editing = preset;
+        _editingGenre = null;
+        LoadSliders(preset?.Gains ?? _state.Gains);
 
         var isDefault = preset is { IsDefault: true };
         EditorTitle.Text = preset is null ? "New preset" : isDefault ? "Edit Default" : "Edit preset";
@@ -343,9 +432,7 @@ public partial class MainWindow : FluentWindow
         EditorName.IsReadOnly = isDefault;
         EditorName.ToolTip = isDefault ? "Default can't be renamed" : null;
         EditorHint.Text = isDefault ? DefaultHint : NormalHint;
-        BrowsePanel.Visibility = Visibility.Collapsed;
-        SettingsPanel.Visibility = Visibility.Collapsed;
-        EditorPanel.Visibility = Visibility.Visible;
+        ShowEditorFor(genre: false);
         _state.Status = preset is null ? "Creating a new preset"
             : isDefault ? "Editing Default, the preset used whenever no genre is found"
             : $"Editing \"{preset.Name}\"";
@@ -359,6 +446,7 @@ public partial class MainWindow : FluentWindow
     {
         _isEditorOpen = false;
         _editing = null;
+        _editingGenre = null;
         _state.PreviewGains = null;
         EditorPanel.Visibility = Visibility.Collapsed;
         BrowsePanel.Visibility = Visibility.Visible;
@@ -373,6 +461,11 @@ public partial class MainWindow : FluentWindow
 
     private void OnEditorSave(object sender, RoutedEventArgs e)
     {
+        if (_editingGenre is { } genre)
+        {
+            if (_controller.SaveGenrePreset(genre, _draft.ToArray())) CloseEditor();
+            return;
+        }
         var error = _controller.SaveCustom(_editing, EditorName.Text, _draft.ToArray());
         if (error is not null)
         {
@@ -416,6 +509,14 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.ShowNotFound):
                 RefreshSelection();
                 break;
+            case nameof(AppState.GenrePresets):
+                foreach (var (genre, tile) in _genreTiles) tile.Curve.Gains = _state.GenrePresets.GainsFor(genre);
+                RefreshSelection();
+                break;
+            case nameof(AppState.TrackTitle):
+            case nameof(AppState.HasTrack):
+                GenreMenu.IsOpen = false; // It was about the previous song.
+                break;
             case nameof(AppState.ApoState):
                 RefreshApoBanner();
                 break;
@@ -454,6 +555,58 @@ public partial class MainWindow : FluentWindow
     private void OnApoRecheck(object sender, RoutedEventArgs e) => _controller.CheckApo();
 
     private void OnOverlayMode(object sender, RoutedEventArgs e) => _state.OverlayVisible = true;
+
+    // ---------- Genre menu ----------
+
+    private void OnGenrePill(object sender, RoutedEventArgs e)
+    {
+        // Clicking the label while the menu is open already closed it on mouse down; don't open it again.
+        if (DateTime.UtcNow - _genreMenuClosedAt < TimeSpan.FromMilliseconds(250)) return;
+        var choice = _controller.CurrentChoice;
+        _scope = choice?.Scope ?? ChoiceScope.Song;
+        ForgetButton.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
+        var inUse = _state.ActiveCustom is null ? _state.Genre : (Genre?)null;
+        foreach (var (genre, option) in _genreOptions) option.Background = genre == inUse ? OptionBg : Brushes.Transparent;
+        RefreshScope();
+        GenreMenu.IsOpen = true;
+        ScopeSong.Focus();
+    }
+
+    private static readonly Brush OptionBg = Frozen(Color.FromRgb(0x3B, 0x3B, 0x78));
+
+    private void RefreshScope()
+    {
+        ScopeSong.Background = _scope == ChoiceScope.Song ? OptionBg : Brushes.Transparent;
+        ScopeArtist.Background = _scope == ChoiceScope.Artist ? OptionBg : Brushes.Transparent;
+    }
+
+    private void OnScopeSong(object sender, RoutedEventArgs e) => SetScope(ChoiceScope.Song);
+
+    private void OnScopeArtist(object sender, RoutedEventArgs e) => SetScope(ChoiceScope.Artist);
+
+    private void SetScope(ChoiceScope scope)
+    {
+        _scope = scope;
+        RefreshScope();
+    }
+
+    private void OnForgetChoice(object sender, RoutedEventArgs e)
+    {
+        GenreMenu.IsOpen = false;
+        _controller.ForgetChoice();
+    }
+
+    private void OnGenreMenuClosed(object? sender, EventArgs e) => _genreMenuClosedAt = DateTime.UtcNow;
+
+    private void OnGenreMenuKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Escape) return;
+        GenreMenu.IsOpen = false;
+        GenrePill.Focus();
+        e.Handled = true;
+    }
+
+    private void OnUndo(object sender, RoutedEventArgs e) => _controller.Undo();
 
     // ---------- Settings ----------
 

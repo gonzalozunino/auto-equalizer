@@ -154,17 +154,26 @@ public partial class App : Application
                 break;
             case nameof(AppState.AutoMode):
                 _settings.AutoMode = _state.AutoMode;
+                RememberManualPick();
                 break;
             case nameof(AppState.OnlineLookup):
                 _settings.OnlineLookup = _state.OnlineLookup;
                 break;
             case nameof(AppState.GenreName):
+                RememberManualPick();
                 if (_tray is not null) _tray.ToolTipText = $"AutoEqualizer: {_state.GenreName}";
                 break;
             default:
                 return;
         }
         _settings.Save();
+    }
+
+    private void RememberManualPick()
+    {
+        if (_state.AutoMode) return;
+        _settings.ManualGenre = _state.Genre.ToString();
+        _settings.ManualPreset = _state.ActiveCustom?.Name;
     }
 
     private void OpenFullWindow()

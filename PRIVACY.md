@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: December 21, 2026_
+_Last updated: December 22, 2026_
 
 AutoEqualizer has no accounts, no analytics, no ads and no telemetry. It does not run any server of its own.
 This page explains the one thing it sends over the internet, and how to turn it off.
@@ -17,11 +17,16 @@ Like any web request, it also reaches Apple with your IP address and the app's n
 file from your computer. Apple handles these requests under its own
 [privacy policy](https://www.apple.com/legal/privacy/).
 
+The song's cover comes from the player through Windows. It is only shown on screen: it isn't downloaded, saved or
+sent anywhere.
+
 ## What is kept on your computer
 
 Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC and is never uploaded:
 
 - `genre-cache.json`: songs already looked up and the genre found, so the same song isn't asked twice.
+- `genre-choices.json`: the genres you set by hand for a song or an artist. Those songs aren't looked up online.
+- `genre-presets.json`: your changes to the sound of a genre.
 - `presets.json`: your own presets, including Default.
 - `settings.json`: your preferences.
 
