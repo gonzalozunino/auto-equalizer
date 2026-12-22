@@ -18,8 +18,9 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - **A Default for everything else.** When no genre is found, AutoEqualizer plays your **Default** preset (flat
   until you change it), says so on screen, and keeps Auto on so the next song switches again.
 - **Smooth, system-wide EQ.** A 10-band curve is applied to everything you hear through
-  [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom so boosted bands
-  never clip. Spotify's own equalizer can't be controlled by other apps; this one can.
+  [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom for boosted
+  bands and the same loudness for every preset, so the volume doesn't jump when the genre changes.
+  Spotify's own equalizer can't be controlled by other apps; this one can.
 - **Your own presets.** Press **+ New preset** under **Your presets**, shape the 10 bands while you listen,
   and name it. Each card has a pencil to edit it and a bin to delete it.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
