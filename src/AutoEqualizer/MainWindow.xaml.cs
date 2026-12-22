@@ -73,9 +73,9 @@ public partial class MainWindow : FluentWindow
             GenreOptions.Children.Add(option);
         }
 
-        // Right edges aligned, just under the label (the menu has a 14 px margin for its shadow).
+        // Right edges aligned, just under the label (the menu has a 14 px margin for its shadow, not counted in popup.Width).
         GenreMenu.CustomPopupPlacementCallback = (popup, target, _) =>
-            [new CustomPopupPlacement(new Point(target.Width - popup.Width + 14 * _scale, target.Height - 8 * _scale), PopupPrimaryAxis.Horizontal)];
+            [new CustomPopupPlacement(new Point(target.Width - popup.Width - 14 * _scale, target.Height - 8 * _scale), PopupPrimaryAxis.Horizontal)];
 
         BuildSliders();
         state.PropertyChanged += OnStateChanged;
