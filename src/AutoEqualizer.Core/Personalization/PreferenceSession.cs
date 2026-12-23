@@ -41,28 +41,33 @@ public sealed class PreferenceSession
     private const double UsualTaste = 1.5;
 
     /// <summary>How far each version is from the estimate, in dB. Less would be hard to hear.</summary>
-    private const double MinStep = 1;
-    private const double MaxStep = 1.5;
+    private const double Step = 1.25;
+
+    /// <summary>
+    /// How much likelier "no taste in this tone" is at the start than all the other strengths of it together. This is
+    /// what keeps a stray vote or a faint taste from becoming a correction: it takes several votes that agree.
+    /// </summary>
+    private const double NoTasteOdds = 1.5;
 
     /// <summary>Squared dB, summed over the bands, by which one version must be closer for the vote to become fairly predictable.</summary>
-    private const double Fuzziness = 8;
+    private const double Fuzziness = 3;
 
     /// <summary>Chance that a vote on each side is a slip, however clear the difference.</summary>
     private const double SlipChance = 0.05;
 
     private readonly double[][] _tastes = AllTastes();
-    private readonly double[][] _curves;
+    private readonly double[][] _heard;
     private readonly double[] _likelihood;
 
     private readonly int[] _toneOrder;
     private readonly bool[] _raisedFirst;
-    private Question? _current;
+    private PreferencePair? _current;
 
     /// <param name="seed">Decides the order of the questions and which version is A. The same seed and votes give the same result.</param>
     public PreferenceSession(int seed)
     {
-        _curves = _tastes.Select(Mix).ToArray();
-        _likelihood = _tastes.Select(t => Math.Exp(-SumOfSquares(t) / (2 * UsualTaste * UsualTaste))).ToArray();
+        _heard = _tastes.Select(t => AsHeard(Mix(t))).ToArray();
+        _likelihood = _tastes.Select(t => t.Select(StartingOdds).Aggregate((a, b) => a * b)).ToArray();
 
         var random = new Random(seed);
         // Every tone once per block, in a different order each time.
@@ -83,15 +88,15 @@ public sealed class PreferenceSession
     public PreferencePair NextPair()
     {
         if (IsComplete) throw new InvalidOperationException("The session is complete.");
-        return (_current ??= Ask()).Pair;
+        return _current ??= Ask();
     }
 
     /// <summary>Answers the current pair. Each pair takes one vote.</summary>
     public void Vote(PreferenceVote vote)
     {
         if (!Enum.IsDefined(vote)) throw new ArgumentOutOfRangeException(nameof(vote), vote, "Unknown vote.");
-        if (_current is not { } question) throw new InvalidOperationException("Ask for a pair before voting.");
-        Learn(question, vote);
+        if (_current is not { } pair) throw new InvalidOperationException("Ask for a pair before voting.");
+        Learn(pair, vote);
         _current = null;
         CompletedRounds++;
     }
@@ -103,56 +108,60 @@ public sealed class PreferenceSession
         return new SoundProfile(SoundProfile.CurrentVersion, ToTenths(Mix(Estimate())));
     }
 
-    private Question Ask()
+    private PreferencePair Ask()
     {
         var tone = _toneOrder[CompletedRounds];
         var estimate = Estimate();
-        // The less the votes agree about this tone, the further apart the two versions stay.
-        var doubt = Math.Sqrt(Average(t => Math.Pow(t[tone] - estimate[tone], 2)));
-        var step = Math.Clamp(doubt, MinStep, MaxStep);
-        var center = Math.Clamp(estimate[tone], step - MaxTaste, MaxTaste - step);
+        var center = Math.Clamp(estimate[tone], Step - MaxTaste, MaxTaste - Step);
 
         double[] more = [.. estimate], less = [.. estimate];
-        more[tone] = center + step;
-        less[tone] = center - step;
+        more[tone] = center + Step;
+        less[tone] = center - Step;
         // Up, down, down, up (or the reverse), so always picking the same side cancels out.
         var moreIsA = _raisedFirst[tone] == (CompletedRounds / Tones.Length is 0 or 3);
         var (a, b) = moreIsA ? (more, less) : (less, more);
-        return new Question(new PreferencePair(ToPreset(a), ToPreset(b)), Math.Abs(a[tone]) - Math.Abs(b[tone]));
+        return new PreferencePair(ToPreset(a), ToPreset(b));
     }
 
-    private void Learn(Question question, PreferenceVote vote)
+    private void Learn(PreferencePair pair, PreferenceVote vote)
     {
-        // Equally strong versions: a tie says nothing.
-        if (vote == PreferenceVote.NoDifference && Math.Abs(question.ExtraStrengthOfA) < 1e-9) return;
-
-        var (a, b) = (question.Pair.A.Gains, question.Pair.B.Gains);
-        for (var i = 0; i < _curves.Length; i++)
+        double[] a = AsHeard(pair.A.Gains), b = AsHeard(pair.B.Gains);
+        for (var i = 0; i < _heard.Length; i++)
         {
-            var closerToA = SquaredDistance(_curves[i], b) - SquaredDistance(_curves[i], a);
+            var closerToA = SquaredDistance(_heard[i], b) - SquaredDistance(_heard[i], a);
             var votesA = SlipChance + (1 - 2 * SlipChance) / (1 + Math.Exp(-closerToA / Fuzziness));
             _likelihood[i] *= vote switch
             {
                 PreferenceVote.A => votesA,
                 PreferenceVote.B => 1 - votesA,
-                // No audible difference: half a vote for the weaker of the two, so nothing is corrected without a reason.
-                _ => Math.Sqrt(question.ExtraStrengthOfA < 0 ? votesA : 1 - votesA),
+                // Half a vote for each: listeners with no clear favorite in this pair become more likely.
+                _ => Math.Sqrt(votesA * (1 - votesA)),
             };
         }
     }
 
     /// <summary>The average taste, giving each possible listener the weight the votes gave them.</summary>
-    private double[] Estimate() => Tones.Select((_, tone) => Average(t => t[tone])).ToArray();
-
-    private double Average(Func<double[], double> value) =>
-        _tastes.Select((t, i) => value(t) * _likelihood[i]).Sum() / _likelihood.Sum();
-
-    private static double[][] AllTastes()
+    private double[] Estimate()
     {
-        var steps = (int)(2 * MaxTaste / TasteStep) + 1;
-        var levels = Enumerable.Range(0, steps).Select(i => i * TasteStep - MaxTaste).ToArray();
-        return (from bass in levels from presence in levels from treble in levels select new[] { bass, presence, treble }).ToArray();
+        var estimate = new double[Tones.Length];
+        for (var i = 0; i < _tastes.Length; i++)
+            for (var tone = 0; tone < estimate.Length; tone++)
+                estimate[tone] += _tastes[i][tone] * _likelihood[i];
+        var total = _likelihood.Sum();
+        return estimate.Select(e => e / total).ToArray();
     }
+
+    /// <summary>How likely this strength of one tone is before any vote.</summary>
+    private static double StartingOdds(double taste) =>
+        taste == 0 ? NoTasteOdds * Levels.Where(level => level != 0).Sum(MildFirst) : MildFirst(taste);
+
+    private static double MildFirst(double taste) => Math.Exp(-taste * taste / (2 * UsualTaste * UsualTaste));
+
+    private static readonly double[] Levels =
+        Enumerable.Range(0, (int)(2 * MaxTaste / TasteStep) + 1).Select(i => i * TasteStep - MaxTaste).ToArray();
+
+    private static double[][] AllTastes() =>
+        (from bass in Levels from presence in Levels from treble in Levels select new[] { bass, presence, treble }).ToArray();
 
     private static double[] Mix(double[] taste) =>
         Enumerable.Range(0, EqBands.Count).Select(band => Tones.Select((tone, i) => tone[band] * taste[i]).Sum()).ToArray();
@@ -163,15 +172,20 @@ public sealed class PreferenceSession
 
     private static EqPreset ToPreset(double[] taste) => new(Genre.Flat, Array.AsReadOnly(ToTenths(Mix(taste))));
 
-    private static double SumOfSquares(double[] values) => values.Sum(v => v * v);
+    /// <summary>
+    /// The curve with its estimated loudness taken out. Both versions play equally loud, so what the listener compares
+    /// is the balance between bands, not how much was added overall.
+    /// </summary>
+    private static double[] AsHeard(IReadOnlyList<double> gains)
+    {
+        var loudness = new EqPreset(Genre.Flat, gains).LoudnessChange;
+        return gains.Select(g => g - loudness).ToArray();
+    }
 
-    private static double SquaredDistance(double[] curve, IReadOnlyList<double> gains)
+    private static double SquaredDistance(double[] curve, double[] gains)
     {
         double sum = 0;
         for (var i = 0; i < curve.Length; i++) sum += (curve[i] - gains[i]) * (curve[i] - gains[i]);
         return sum;
     }
-
-    /// <summary>A pair, and how much stronger A's setting of the tone in question is than B's (negative if weaker).</summary>
-    private sealed record Question(PreferencePair Pair, double ExtraStrengthOfA);
 }

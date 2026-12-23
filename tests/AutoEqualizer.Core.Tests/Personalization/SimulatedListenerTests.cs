@@ -88,15 +88,20 @@ public class SimulatedListenerTests(ITestOutputHelper output)
         Assert.True(contradictory < steady / 2, $"{contradictory} vs {steady}");
     }
 
-    [Fact]
-    public void OneStrayVoteAmongTiesBarelyChangesAnything()
+    [Theory]
+    [InlineData(PreferenceVote.A)]
+    [InlineData(PreferenceVote.B)]
+    public void OneStrayVoteAmongTiesBarelyChangesAnything(PreferenceVote strayVote)
     {
+        var worst = new double[PreferenceSession.TotalRounds];
         for (var seed = 0; seed < Seeds; seed++)
-            for (var stray = 0; stray < 3; stray++)
+            for (var stray = 0; stray < worst.Length; stray++)
             {
-                var profile = Simulation.Run(seed, (_, round) => round == stray ? PreferenceVote.A : PreferenceVote.NoDifference).Profile;
-                Assert.True(profile.OffsetsDb.Max(Math.Abs) <= 0.5, string.Join(' ', profile.OffsetsDb));
+                var profile = Simulation.Run(seed, (_, round) => round == stray ? strayVote : PreferenceVote.NoDifference).Profile;
+                worst[stray] = Math.Max(worst[stray], profile.OffsetsDb.Max(Math.Abs));
             }
+        output.WriteLine($"Stray {strayVote}, largest offset by round: {string.Join(" ", worst.Select(w => w.ToString("0.0", CultureInfo.InvariantCulture)))}");
+        Assert.All(worst, offset => Assert.True(offset <= 0.5, $"{offset}"));
     }
 
     [Theory]
