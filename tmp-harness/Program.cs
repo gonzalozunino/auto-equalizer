@@ -60,18 +60,19 @@ static class P
         var win = new MainWindow(state, controller) { Width = w, Height = h, WindowStartupLocation = WindowStartupLocation.Manual, Left = 60, Top = 20, AllowClose = true };
         var m = NewModel(out var file);
         // What the integration would add. The real MainWindow has none of this yet.
-        var card = new LearningCard { Model = m, Margin = new Thickness(0, 12, 0, 0) };
+        var card = new LearningCard { Model = m, Margin = new Thickness(20, 0, 20, 16) };
         var set = new LearningSettings { Model = m, Margin = new Thickness(0, 10, 0, 0) };
         var body = (Grid)win.FindName("Body");
         var status = body.Children.OfType<Grid>().Last(g => Grid.GetRow(g) == 4);
-        Grid.SetRow(card, 4); body.Children.Add(card);
+        var root = (Grid)body.Parent; root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); Grid.SetRow(card, 2); root.Children.Add(card);
         void Sync() => status.Visibility = card.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         m.Changed += (_, _) => Sync();
+        body.SizeChanged += (_, _) => typeof(MainWindow).GetMethod("UpdateSettingsHeight", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(win, null);
         var panel = (StackPanel)((ScrollViewer)win.FindName("SettingsScroll")).Content;
         panel.Children.Insert(1, set);
         panel.Children.Insert(2, new Border { Height = 1, Background = new SolidColorBrush(Color.FromRgb(0x34, 0x34, 0x3F)), Margin = new Thickness(0, 12, 0, 10) });
         win.Show(); win.Activate();
-        state.TrackTitle = "Angie"; state.Artist = "The Rolling Stones"; state.HasTrack = true; state.IsPlaying = true; state.Genre = Genre.Rock; state.DetectedGenre = Genre.Rock; state.Status = "Rock preset saved";
+        state.TrackTitle = "Angie"; state.Artist = "The Rolling Stones"; state.HasTrack = true; state.IsPlaying = true; state.Genre = Genre.Rock; state.DetectedGenre = Genre.Rock; state.Status = "Rock preset saved"; state.ApoState = ApoState.Ready;
         await Idle(700);
         Console.WriteLine($"window {win.ActualWidth}x{win.ActualHeight}");
         return new(win, m, card, set, file);
