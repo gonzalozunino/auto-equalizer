@@ -79,6 +79,8 @@ class FakeStore:
                 self.blocks[parse_qs(urlparse(path).query)["blockid"][0]] = body
             return 201, None
         assert headers["Authorization"] == "Bearer t"
+        if method == "POST" and not headers.get("Content-Type", "").startswith("application/json"):
+            return 400, {"message": "Only JSON content is accepted"}  # What the real one answers.
         if (method, short) == ("GET", ""):
             return 200, {"pendingApplicationSubmission": {"id": self.pending["id"]} if self.pending else None}
         if (method, short) == ("GET", "/submissions/old"):

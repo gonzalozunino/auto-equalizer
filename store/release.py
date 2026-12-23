@@ -112,11 +112,9 @@ class Store:
             self._wait(5 * attempt)
 
     def _call(self, method, path="", body=None):
-        headers = dict(self._auth)
-        data = b"" if method == "POST" else None
-        if body is not None:
-            data = json.dumps(body).encode()
-            headers["Content-Type"] = "application/json; charset=utf-8"
+        # The type goes on every call: the Store refuses a POST without it even when there's nothing to send.
+        headers = {**self._auth, "Content-Type": "application/json; charset=utf-8"}
+        data = json.dumps(body).encode() if body is not None else b"" if method == "POST" else None
         reply = self._send(method, self._app + path, data, headers)
         return json.loads(reply) if reply else None
 
