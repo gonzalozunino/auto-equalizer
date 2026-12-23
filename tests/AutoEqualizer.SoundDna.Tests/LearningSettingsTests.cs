@@ -66,7 +66,10 @@ public class LearningSettingsTests(WpfThread wpf)
         Assert.Equal(4, h.RowTexts.Length);
         Assert.NotEqual("nothing", LearningHost.Focused);
 
+        h.Window.Height = 260; // Undo is in view without scrolling, even when Settings is short.
         await h.Click(h.InSettings<Button>("ForgetAllButton"));
+        var undo = LearningChecks.Area(h.InSettings<Button>("UndoButton"), h.Body);
+        Assert.True(undo.Bottom < h.Body.ActualHeight, $"Undo is at {undo}, out of view.");
         Assert.Empty(h.RowTexts);
         Assert.Equal($"Forgot everything learned on {TestDialog.Speakers}.", h.InSettings<TextBlock>("NoticeText").Text);
         await h.Click(h.InSettings<Button>("UndoButton"));

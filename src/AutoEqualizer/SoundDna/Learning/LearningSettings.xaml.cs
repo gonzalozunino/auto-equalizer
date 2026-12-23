@@ -118,9 +118,12 @@ public partial class LearningSettings
         if (Part<RadioButton>(row, "AllOption") is { } all) all.SetCurrentValue(RadioButton.IsCheckedProperty, row.IsAll);
     }
 
-    private T? Part<T>(LearningRow row, string name) where T : class =>
-        Rows.ItemContainerGenerator.ContainerFromItem(row) is ContentPresenter container
-            ? Rows.ItemTemplate.FindName(name, container) as T : null;
+    private T? Part<T>(LearningRow row, string name) where T : class
+    {
+        if (Rows.ItemContainerGenerator.ContainerFromItem(row) is not ContentPresenter container) return null;
+        container.ApplyTemplate(); // A row that hasn't been laid out yet has no parts.
+        return Rows.ItemTemplate.FindName(name, container) as T;
+    }
 
     private void OnToggle(object sender, RoutedEventArgs e)
     {

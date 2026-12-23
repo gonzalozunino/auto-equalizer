@@ -184,7 +184,7 @@ internal static class LearningChecks
         foreach (var part in texts.Concat<FrameworkElement>(buttons))
         {
             Assert.True(bounds.Contains(Area(part, control)), $"{Describe(part)} at {Area(part, control)} is outside {bounds}.");
-            Assert.True(LayoutInformationIsWhole(part), $"{Describe(part)} is cut.");
+            Assert.True(IsWhole(part), $"{Describe(part)} is cut.");
         }
         foreach (var button in buttons)
         {
@@ -200,8 +200,8 @@ internal static class LearningChecks
     public static SymbolIcon Icon(FrameworkElement control, SymbolRegular symbol) =>
         TestDialog.Descendants(control).OfType<SymbolIcon>().Single(icon => icon.Symbol == symbol);
 
-    private static bool LayoutInformationIsWhole(FrameworkElement element) =>
+    private static bool IsWhole(FrameworkElement element) =>
         System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(element) is null;
 
-    private static string Describe(FrameworkElement element) => element is TextBlock text ? $"\"{text.Text}\"" : element.Name;
+    private static string Describe(FrameworkElement element) => element is TextBlock text ? $"\"{text.Text}\" {text.Name}" : element.Name;
 }

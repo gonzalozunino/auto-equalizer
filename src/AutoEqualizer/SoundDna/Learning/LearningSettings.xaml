@@ -77,6 +77,13 @@
             <ui:Button x:Name="StartOverButton" Content="Start over" Click="OnForgetAll" />
         </WrapPanel>
 
+        <!-- What happened. Above the list, so Undo is in view when Settings is short. -->
+        <DockPanel x:Name="Notice" Margin="0,10,0,0" HorizontalAlignment="Left">
+            <Button x:Name="UndoButton" DockPanel.Dock="Right" Content="Undo" Style="{StaticResource LinkButton}" Click="OnUndo" />
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Hint}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+
         <ItemsControl x:Name="Rows" Focusable="False" Margin="0,12,0,0" ItemTemplate="{StaticResource Row}" />
 
         <Border x:Name="Footer" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
@@ -87,11 +94,5 @@
                            TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
-
-        <DockPanel x:Name="Notice" Margin="0,10,0,0" HorizontalAlignment="Left">
-            <Button x:Name="UndoButton" DockPanel.Dock="Right" Content="Undo" Style="{StaticResource LinkButton}" Click="OnUndo" />
-            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Hint}"
-                       AutomationProperties.LiveSetting="Polite" />
-        </DockPanel>
     </StackPanel>
 </UserControl>
