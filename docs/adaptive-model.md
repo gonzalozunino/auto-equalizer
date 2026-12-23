@@ -4,8 +4,8 @@
 is an offline experiment: nothing in the app uses it.
 
 **Latest result: one rule beats the fixed rules on simulated sound.** Keeping the fixed rules and letting 15 different
-tracks overrule them finds more treble faults (30% against 18%) and slightly more bass faults (43% against 42%), with no
-more false activations, on 40 families that nothing had been tuned on. It met every condition set beforehand on two such sets.
+tracks overrule them finds more treble faults (30% against 18%), with no more false activations and no bass faults lost,
+on 40 families that nothing had been tuned on. Bass doesn't clearly improve. It met every condition set beforehand on two such sets.
 The gain is modest, takes about 15 songs, and hasn't been tried on real music, so the next step is a test with real songs,
 not switching it on. See [The search for a better rule](#the-search-for-a-better-rule).
 
@@ -284,7 +284,8 @@ little: the interval starts at 0.1 points.
 
 - **It is safe because it seldom overrules.** The fixed rules' own mistakes stay: on a healthy device, someone who plays
   70% bass-heavy music still gets the cut in 60% and 72% of the tracks.
-- **Bass hardly improves**, and its interval starts at zero. The clear gain is in highs, mostly for +9 dB (43% against 25%,
+- **Bass doesn't clearly improve.** Its interval starts at zero, and an independent check on 40 more generated families
+  found no gain at all in bass, and +13 points (+8 to +19) in highs. The clear gain is in highs, mostly for +9 dB (43% against 25%,
   and 38% against 27%). In the set written by hand it found no more +6 dB treble faults than the fixed rules.
 - **It needs 15 different songs**, about 53 minutes. It does nothing for one genre, one family or songs on repeat.
 - **It lets go later.** When a +9 dB treble fault goes away, half of the cuts last 2 more tracks or longer in the generated set, and
@@ -315,7 +316,7 @@ dotnet run --no-cache -c Release adaptive-model.cs -- tracks cost              #
 
 dotnet run --no-cache -c Release adaptive-model.cs -- search 8        # One attempt, 1 to 9: up to 6 minutes, and 10 more the first time.
 dotnet run --no-cache -c Release adaptive-model.cs -- search compare  # Attempts 7 to 9 on 24 redraws of the families.
-dotnet run --no-cache -c Release adaptive-model.cs -- search final    # Sealed families. Writes results-search.md.
+dotnet run --no-cache -c Release adaptive-model.cs -- search final    # Sealed families. Writes results-search.md. 1 minute, 10 the first time.
 ```
 
 It needs the .NET 10 SDK and nothing else. Keep `--no-cache`: without it, .NET may reuse a build from before the model

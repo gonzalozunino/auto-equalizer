@@ -30,3 +30,6 @@ families are drawn again 24 times (`search compare`), attempt 8 meets them in 24
 
 - The sealed families were run once, with attempt 8 only, and both sets passed: [results-search.md](results-search.md).
 - Attempt 1 had also met conditions 1 to 4 on its other half, with a gain of 0.3 points at most. It wasn't compared.
+- The tuning code was made faster between attempts 7 and 8, by giving up early on rules that fail. That changed what attempt 7
+  picked, so rules now have to fail by more than 3 points for that. All nine attempts were then run again and gave their
+  first results. The levels of attempt 8 were never changed.
