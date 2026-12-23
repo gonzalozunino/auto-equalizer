@@ -27,6 +27,9 @@ public partial class SoundDnaWindow
     private bool _heardA, _heardB;
     private SoundProfile? _profile;
     private bool _after = true;
+    /// <summary>The intensity After last played at, if nothing failed since. Only that can be saved.</summary>
+    private double? _readyToSave;
+    private string? _playError, _saveError;
     private bool _calling, _closed;
 
     /// <param name="outputName">The speakers or headphones being calibrated, as shown to the user.</param>
@@ -77,7 +80,7 @@ public partial class SoundDnaWindow
         RoundHeading.Text = $"Round {session.CompletedRounds + 1} of {PreferenceSession.TotalRounds}";
         Progress.Value = session.CompletedRounds;
         RoundStatus.Text = "Listen to A and B first, then choose.";
-        ShowError(null);
+        ShowPlayError(null);
         MarkRound(playing: null);
         Scroller.ScrollToTop();
         ListenA.Focus();
@@ -99,12 +102,12 @@ public partial class SoundDnaWindow
         {
             MarkRound(playing: null);
             RoundStatus.Text = _heardA && _heardB ? "Choose when you're ready." : "Listen to A and B first, then choose.";
-            ShowError($"Couldn't play version {name}. You're still in the same round: press Listen {name} to try again.");
+            ShowPlayError($"Couldn't play version {name}. You're still in the same round: press Listen {name} to try again.");
             return;
         }
         if (isA) _heardA = true;
         else _heardB = true;
-        ShowError(null);
+        ShowPlayError(null);
         MarkRound(playing: name);
         RoundStatus.Text = $"Playing version {name}. "
             + (_heardA && _heardB ? "Choose when you're ready." : $"Now listen to {(isA ? "B" : "A")}.");
@@ -146,13 +149,11 @@ public partial class SoundDnaWindow
         RoundStep.Visibility = Visibility.Collapsed;
         ResultStep.Visibility = SaveButton.Visibility = Visibility.Visible;
         CancelButton.Content = "Discard";
-        ShowError(null);
 
         ResultHeading.Text = profile.IsNeutral ? "No clear preference found" : "Your sound profile";
         ResultText.Text = profile.IsNeutral
             ? "Your answers didn't lean toward any tone, so this profile changes nothing. Before and After sound the same at any intensity."
-            : "This is what your answers added or took away in each band. Compare it, and discard it if you don't prefer After. "
-              + "With some presets, After can play a little quieter.";
+            : "This is what your answers added or took away in each band. Compare it, and discard it if you don't prefer After.";
         Curve.Offsets = profile.OffsetsDb;
         ShowIntensity();
 
@@ -197,9 +198,13 @@ public partial class SoundDnaWindow
         var (intensity, after) = (Intensity01, _after);
         if (Call(() => _compare(profile, intensity, after)) is not { } played) return;
 
+        // Any failure takes the permission back, even one of Before: the sound may no longer be under control.
+        if (!played) _readyToSave = null;
+        else if (after) _readyToSave = intensity;
+
         var name = after ? "After" : "Before";
         MarkResult(played ? after : null);
-        ShowError(played ? null : $"Couldn't play {name}. Press {name} to try again.");
+        ShowPlayError(played ? null : $"Couldn't play {name}. Press {name} to try again.");
         if (played) ResultStatus.Text = after ? $"Playing After, with your profile at {intensity * 100:0}%." : "Playing Before, without your profile.";
     }
 
@@ -213,15 +218,29 @@ public partial class SoundDnaWindow
     private void OnSave(object sender, RoutedEventArgs e)
     {
         if (_profile is not { } profile || _calling) return;
-        var latestNotPlayed = _preview.Cancel();
-        if (Call(() => _save(profile, Intensity01)) is not { } saved) return;
+        var intensity = Intensity01;
+        var waiting = _preview.Cancel();
+        if (_readyToSave != intensity)
+        {
+            // Only save what could be played: this also covers a slider value that was still waiting.
+            waiting = false;
+            _after = true;
+            _preview.RunNow();
+            if (_closed) return;
+            if (_readyToSave != intensity)
+            {
+                ShowSaveError("Your profile wasn't saved, because After couldn't be played. Press Save to try again.");
+                return;
+            }
+        }
+        if (Call(() => _save(profile, intensity)) is not { } saved) return;
         if (saved)
         {
             DialogResult = true; // Also closes the window.
             return;
         }
-        if (latestNotPlayed) MarkResult(null);
-        ShowError("Couldn't save your profile. It's still here: press Save to try again.");
+        if (waiting) _preview.Request();
+        ShowSaveError("Couldn't save your profile. It's still here: press Save to try again.");
     }
 
     private void OnCancel(object sender, RoutedEventArgs e) => Close();
@@ -267,11 +286,25 @@ public partial class SoundDnaWindow
         }
     }
 
-    private void ShowError(string? message)
+    private void ShowPlayError(string? message)
     {
-        ErrorText.Text = message ?? "";
-        ErrorPanel.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
-        if (message is not null) Announce(ErrorText);
+        _playError = message;
+        ShowErrors(announce: message is not null);
+    }
+
+    /// <summary>Stays until the next save, whatever plays meanwhile: the profile is still unsaved.</summary>
+    private void ShowSaveError(string message)
+    {
+        _saveError = message;
+        ShowErrors(announce: true);
+    }
+
+    private void ShowErrors(bool announce)
+    {
+        var text = string.Join(Environment.NewLine, new[] { _playError, _saveError }.Where(error => error is not null));
+        ErrorText.Text = text;
+        ErrorPanel.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (announce) Announce(ErrorText);
     }
 
     /// <summary>Tells screen readers that a live text changed; WPF doesn't do it by itself.</summary>
