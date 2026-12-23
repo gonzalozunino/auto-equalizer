@@ -71,6 +71,7 @@ static class Program
             Click(Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Edit Late night"));
             await Settle();
             Unselect(window);
+            state.Status = "Editing \"Late night\""; // There's no Equalizer APO here, so previewing leaves an error.
         }, "2-editor");
 
         state = Playing("Glass Circuit", "Velvet Static", Genre.Electronic, Color.FromRgb(0x4B, 0x6B, 0xFF), Color.FromRgb(0xD8, 0x4F, 0xC8));
@@ -102,6 +103,7 @@ static class Program
         await Settle();
         await arrange(window);
         await Settle();
+        if (state.Status.StartsWith("Couldn't")) throw new InvalidOperationException($"{name} would show an error: {state.Status}");
         Save(name);
         window.Close();
         await Settle();
