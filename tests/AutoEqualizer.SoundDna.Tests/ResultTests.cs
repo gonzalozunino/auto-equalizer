@@ -130,7 +130,7 @@ public class ResultTests(WpfThread wpf)
         {
             d.OnCompare = () => true;
             d.Drag(64);
-            PumpInCallback();
+            PumpPastAWaitingPreview();
             Assert.Equal(2, d.Previews.Count); // Never one preview inside another.
             return true;
         };

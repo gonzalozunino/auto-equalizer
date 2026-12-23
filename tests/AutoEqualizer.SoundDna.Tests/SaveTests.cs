@@ -169,6 +169,7 @@ public class SaveTests(WpfThread wpf)
             await d.GoToResult();
             d.OnSave = () =>
             {
+                d.OnSave = () => true;
                 d.Queue("SaveButton");
                 d.Queue("BeforeButton");
                 PumpInCallback();
@@ -188,7 +189,7 @@ public class SaveTests(WpfThread wpf)
         d.OnSave = () =>
         {
             d.Drag(48);
-            PumpInCallback();
+            PumpPastAWaitingPreview();
             return false;
         };
         await d.Click("SaveButton");

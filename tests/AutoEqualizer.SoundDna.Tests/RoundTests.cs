@@ -158,6 +158,7 @@ public class RoundTests(WpfThread wpf)
 
         d.OnAudition = () =>
         {
+            d.OnAudition = () => true;
             d.Queue("VoteA");
             d.Queue("ListenB");
             PumpInCallback();

@@ -124,6 +124,12 @@ internal sealed class TestDialog
         Dispatcher.PushFrame(frame);
     }
 
+    /// <summary>Pumps past the 100 ms a slider preview waits, so its turn comes while the host is still busy.</summary>
+    public static void PumpPastAWaitingPreview()
+    {
+        for (var busy = Stopwatch.StartNew(); busy.ElapsedMilliseconds < 250; Thread.Sleep(5)) PumpInCallback();
+    }
+
     public static async Task Until(Func<bool> condition, string what)
     {
         for (var waited = Stopwatch.StartNew(); !condition(); await Task.Delay(10))
