@@ -1,7 +1,9 @@
-namespace AutoEqualizer.Core.Personalization.Continuous;
+using AutoEqualizer.Core;
+
+namespace ContinuousLearning;
 
 /// <summary>One saved EQ change: how far each band moved, and the genre being edited, or null if it wasn't a genre's preset.</summary>
-public sealed class SavedEdit
+internal sealed class SavedEdit
 {
     /// <summary>The most one save may count for on a band, in dB. Bigger changes must be capped before they get here.</summary>
     public const double MaxDelta = 2;

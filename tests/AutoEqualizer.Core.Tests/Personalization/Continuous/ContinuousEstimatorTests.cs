@@ -1,6 +1,5 @@
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Personalization;
-using AutoEqualizer.Core.Personalization.Continuous;
 using Xunit;
 
 namespace ContinuousLearning;

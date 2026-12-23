@@ -1,10 +1,13 @@
-namespace AutoEqualizer.Core.Personalization.Continuous;
+using AutoEqualizer.Core;
+using AutoEqualizer.Core.Personalization;
+
+namespace ContinuousLearning;
 
 /// <summary>
-/// Adds what saved edits say about a listener's taste to their calibration. It is an experiment: the app doesn't use
-/// it. How it was tested, and where it fails, is in docs/sound-dna-learning.md.
+/// Adds what saved edits say about a listener's taste to their calibration. This experiment did not meet
+/// its adoption rule, so it lives with the tests. The results are in docs/sound-dna-learning.md.
 /// </summary>
-public static class ContinuousEstimator
+internal static class ContinuousEstimator
 {
     /// <summary>Only the most recent edits count.</summary>
     public const int Window = 12;
