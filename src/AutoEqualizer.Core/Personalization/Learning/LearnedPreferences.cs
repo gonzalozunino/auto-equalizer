@@ -2,7 +2,10 @@ namespace AutoEqualizer.Core.Personalization.Learning;
 
 /// <summary>Something the edits of a genre have in common, and the question about it: only here, or everywhere?</summary>
 /// <param name="Output">The output it was learned on. An answer only counts there.</param>
-/// <param name="Replaces">The genre whose "all genres" answer would be replaced by answering the same here, if any.</param>
+/// <param name="Replaces">
+/// The genre an opposite "all genres" answer came from, if there is one. Answering "all genres" replaces it. If it is this
+/// same genre, the listener changed their mind, and either answer ends it.
+/// </param>
 public sealed record LearningSuggestion(Guid Output, Genre Genre, IReadOnlyList<Tone> Tones, Genre? Replaces)
 {
     /// <summary>For example "You often raise the bass and lower the treble in Rock."</summary>
@@ -98,7 +101,7 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
             .Select(region => new Tone(region, PreferenceDetector.Direction(shift, region)))
             .Where(tone => tone.Direction != 0 && !IsSettled(genre, tone)).ToArray();
         if (tones.Length == 0) return null;
-        var replaced = tones.Select(tone => Everywhere(tone.Region)).FirstOrDefault(d => d is not null && d.Genre != genre);
+        var replaced = tones.Select(tone => Everywhere(tone.Region)).FirstOrDefault(d => d is not null);
         return new LearningSuggestion(output, genre, tones, replaced?.Genre);
     }
 

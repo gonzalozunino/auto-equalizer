@@ -164,6 +164,9 @@ public sealed class LearnedPreferencesTests : IDisposable
         Assert.Equal([new Tone(ToneRegion.Bass, -1)], asked.Tones);
         Assert.True(Bass(Genre.Rock) < 0);
         Assert.Equal(0.5, Bass(Genre.Jazz), 9); // What was confirmed stays until there is a new answer.
+        Assert.Equal(Genre.Rock, asked.Replaces);
+        Assert.True(_learned.Answer(asked, LearningScope.ThisGenre));
+        Assert.Equal(0, Bass(Genre.Jazz));
     }
 
     // Dismissing and undoing
