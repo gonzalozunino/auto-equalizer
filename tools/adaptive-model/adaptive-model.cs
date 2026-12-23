@@ -20,8 +20,22 @@ switch (args)
         if (split == Split.Test)
             File.WriteAllText(Path.Combine(root, "results.md"), report);
         break;
+    case ["tracks", "tune"]:
+        TrackExperiment.Tune(Path.Combine(root, "tracks.txt"));
+        break;
+    case ["tracks", "cost"]:
+        TrackExperiment.Cost();
+        break;
+    case ["tracks", "evaluate", ..]:
+        // "tuning" is for trying things out. "earlier" is the test set of the single-track experiment.
+        var families = args.Length > 2 && args[2] == "tuning" ? Split.Validation : args.Length > 2 && args[2] == "earlier" ? Split.Test : Split.NewTest;
+        var tracksReport = TrackExperiment.Evaluate(Path.Combine(root, "tracks.txt"), families);
+        Console.Write(tracksReport);
+        if (families != Split.Validation)
+            File.WriteAllText(Path.Combine(root, families == Split.Test ? "results-tracks-earlier.md" : "results-tracks.md"), tracksReport);
+        break;
     default:
-        Console.Error.WriteLine("Usage: dotnet run -c Release adaptive-model.cs -- train|evaluate");
+        Console.Error.WriteLine("Usage: dotnet run --no-cache -c Release adaptive-model.cs -- train | evaluate | tracks tune | tracks evaluate | tracks cost");
         return 1;
 }
 Console.Error.WriteLine($"{clock.Elapsed.TotalSeconds:0} s");

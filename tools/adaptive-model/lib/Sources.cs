@@ -1,4 +1,10 @@
-internal enum Split { Train, Validation, Test }
+internal enum Split
+{
+    Train, Validation, Test,
+
+    /// <summary>Written for the multi-track experiment, after the results of <see cref="Test"/> were known.</summary>
+    NewTest,
+}
 
 /// <summary>What the generator set out to make. Decided here, never read from the measured shares.</summary>
 internal enum Intent
@@ -99,15 +105,27 @@ internal static class Sources
         new("bass solo", Split.Test, Intent.LowLed, 9, -14, BassSolo),
         new("cymbals", Split.Test, Intent.BrightLed, -3, -2, Cymbals),
         new("bells", Split.Test, Intent.Sparse, 0, -20, (l, m, h, r) => BareTones(l, m, r, 3)),
+
+        new("brass", Split.NewTest, Intent.Balanced, 0, -15, Brass),
+        new("marimba", Split.NewTest, Intent.Balanced, -3, -16, Marimba),
+        new("strummed guitar", Split.NewTest, Intent.Balanced, -3, -10, Strum),
+        new("voice over a beat", Split.NewTest, Intent.Balanced, 3, -11, VoiceOverBeat),
+        new("snare and synth", Split.NewTest, Intent.Balanced, 2, -9, SnareAndSynth),
+        new("bowed strings", Split.NewTest, Intent.Balanced, -5, -17, BowedStrings),
+        new("long kicks", Split.NewTest, Intent.LowLed, 9, -11, LongKicks),
+        new("offbeat bass", Split.NewTest, Intent.LowLed, 7, -15, OffbeatBass),
+        new("open hats", Split.NewTest, Intent.BrightLed, -1, -3, OpenHats),
+        new("tambourine", Split.NewTest, Intent.BrightLed, -5, -4, Tambourine),
     ];
 
-    private static int FirstSeed(Split split) => split switch { Split.Train => 1_000, Split.Validation => 200_000, _ => 300_000 };
+    private static int FirstSeed(Split split) => split switch { Split.Train => 1_000, Split.Validation => 200_000, Split.Test => 300_000, _ => 400_000 };
 
-    public static Source[] Of(Split split, int perFamily)
+    /// <param name="first">Skips that many seeds of every family, for sources that nothing else has used.</param>
+    public static Source[] Of(Split split, int perFamily, int first = 0)
     {
         var families = Families.Where(f => f.Split == split).ToArray();
         return [.. families.SelectMany((family, f) =>
-            Enumerable.Range(0, perFamily).Select(i => new Source(family, FirstSeed(split) + f * 1_000 + i)))];
+            Enumerable.Range(0, perFamily).Select(i => new Source(family, FirstSeed(split) + f * 1_000 + first + i)))];
     }
 
     private static double Hz(double midi) => 440 * Math.Pow(2, (midi - 69) / 12);
@@ -370,6 +388,141 @@ internal static class Sources
             low.Tone(t, 0.2, 65, i % 2 == 0 ? 1 : 0.4, 0.07);
             mid.Noise(t + beat / 2, 0.15, 400, 2800, r.Range(0.3, 1), 0.06);
             mid.Note(t, beat, 440 * Math.Pow(2, r.Int(-6, 6) / 12.0), 0.4, 5, 1, 0.3);
+        }
+    }
+
+    private static void Brass(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(70, 120), root = r.Int(30, 38);
+        for (double t = 0; t < low.Seconds; t += beat)
+        {
+            var shift = Scale[r.Int(0, 6)];
+            low.Note(t, beat * 0.8, Hz(root + shift), 1, 3, 0.8, 1e9, 0, 0.04);
+            foreach (var voice in (int[])[0, 4, 7])
+                mid.Note(t, beat * 0.8, Hz(root + 24 + shift + voice), 0.6, 11, 0.5, 1.2, r.Range(-0.5, 0.5), 0.05);
+            high.Noise(t, beat * 0.5, 4200, 8000, r.Range(0.5, 1), 0.2, 0, 0.04);
+        }
+    }
+
+    private static void Marimba(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double step = r.Range(0.14, 0.24), root = r.Int(36, 44);
+        for (double t = 0; t < low.Seconds; t += step)
+        {
+            var hz = Hz(root + 12 + Scale[r.Int(0, 8)]);
+            if (r.Chance(0.35))
+                low.Tone(t, 0.8, Hz(root + Scale[r.Int(0, 3)]), 1, 0.35);
+            mid.Tone(t, 0.6, hz * 2, 1, 0.2, 0.3);
+            mid.Tone(t, 0.2, hz * 7.9, 0.4, 0.05, 0.3);
+            high.Noise(t, 0.02, 4500, 10000, 1, 0.006);
+        }
+    }
+
+    private static void Strum(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(90, 130), root = r.Int(38, 45);
+        for (double t = 0; t < low.Seconds; t += beat / 2)
+        {
+            low.Note(t, 0.5, Hz(root), r.Chance(0.5) ? 1 : 0.4, 2, 1, 0.3);
+            for (var s = 0; s < 5; s++)
+                mid.Note(t + s * 0.008, 0.6, Hz(root + 12 + s * 5), r.Range(0.4, 0.8), 14, 0.9, 0.25, s * 0.2 - 0.4);
+            high.Noise(t, 0.09, 4500, 12000, r.Range(0.5, 1), 0.03);
+        }
+    }
+
+    private static void VoiceOverBeat(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(80, 100), voice = r.Range(95, 160), kick = r.Range(48, 60);
+        for (double t = 0; t < low.Seconds; t += beat * 2)
+        {
+            low.Tone(t, 0.4, kick, 3, 0.18);
+            low.Tone(t + beat * 0.75, 0.3, kick, 2, 0.15);
+            mid.Noise(t + beat, 0.2, 400, 3000, 2, 0.06);
+            for (var i = 0; i < 8; i++)
+                high.Noise(t + beat * i / 4, 0.05, 7000, 15000, r.Range(0.4, 1), 0.02);
+        }
+        for (double t = 0; t < low.Seconds; t += r.Range(0, 0.15))
+            Syllable(low, mid, high, r, voice, ref t);
+    }
+
+    private static void SnareAndSynth(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(85, 125), root = r.Int(29, 37);
+        var i = 0;
+        for (double t = 0; t < low.Seconds; t += beat, i++)
+        {
+            for (var n = 0; n < 4; n++)
+                low.Note(t + n * beat / 4, beat / 4, Hz(root), 1, 3, 1, 0.3);
+            mid.Note(t, beat, Hz(root + 24 + Scale[i / 4 % 4]), 0.6, 14, 1, 1e9, r.Range(-0.6, 0.6), 0.03);
+            if (i % 2 == 0)
+                continue;
+            mid.Noise(t, 0.3, 300, 3000, 1.5, 0.09);
+            high.Noise(t, 0.35, 4500, 13000, 1, 0.1);
+        }
+    }
+
+    private static void BowedStrings(Layer low, Layer mid, Layer high, Rng r)
+    {
+        for (var voice = 0; voice < 4; voice++)
+        {
+            double root = 38 + voice * 9 + r.Int(0, 4), pan = voice * 0.3 - 0.45;
+            for (double t = 0; t < low.Seconds;)
+            {
+                double length = r.Range(0.5, 2), hz = Hz(root + Scale[r.Int(0, 6)]);
+                (voice == 0 ? low : mid).Note(t, length, hz, 1, voice == 0 ? 2 : 10, 0.9, 1e9, pan, 0.12);
+                high.Noise(t, length, 4000, 8000, 0.5, 1e9, pan, 0.12);
+                t += length;
+            }
+        }
+    }
+
+    private static void LongKicks(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(65, 80), kick = r.Range(42, 58);
+        for (double t = 0; t < low.Seconds; t += beat)
+        {
+            low.Tone(t, beat * 1.4, kick * (r.Chance(0.25) ? 1.2 : 1), 1, 0.6);
+            mid.Noise(t + beat / 2, 0.2, 500, 3000, 1, 0.07);
+            mid.Note(t, beat * 0.5, r.Range(300, 600), 0.5, 5, 1.2, 0.2);
+            for (var i = 0; i < 6; i++)
+                high.Noise(t + beat * i / 6, 0.04, 7500, 15000, r.Range(0.3, 1), 0.015);
+        }
+    }
+
+    private static void OffbeatBass(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(68, 82), root = r.Int(29, 36);
+        for (double t = 0; t < low.Seconds; t += beat)
+        {
+            low.Note(t + beat * 0.25, beat * 0.7, Hz(root + Scale[r.Int(0, 4)]), 1, 2, 1.4, 0.7);
+            foreach (var step in (int[])[0, 3, 7])
+                mid.Note(t + beat / 2, 0.15, Hz(root + 29 + step), 0.7, 8, 0.8, 0.06, 0.4);
+            high.Noise(t + beat / 2, 0.08, 5000, 11000, 1, 0.03);
+        }
+    }
+
+    private static void OpenHats(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(120, 140);
+        for (double t = 0; t < low.Seconds; t += beat)
+        {
+            low.Tone(t, 0.25, 52, 1, 0.1);
+            high.Noise(t + beat / 2, beat / 2, 5500, 16000, 1, 0.12);
+            high.Noise(t + beat / 4, 0.06, 7000, 16000, 0.5, 0.02);
+            mid.Note(t + beat / 2, 0.25, r.Range(250, 700), 1, 7, 0.9, 0.1, r.Range(-0.4, 0.4));
+        }
+    }
+
+    private static void Tambourine(Layer low, Layer mid, Layer high, Rng r)
+    {
+        double beat = 60 / r.Range(95, 135), root = r.Int(40, 47);
+        for (double t = 0; t < low.Seconds; t += beat)
+        {
+            for (var i = 0; i < 4; i++)
+                high.Noise(t + beat * i / 4, 0.12, 6000, 15000, i == 2 ? 1 : 0.4, 0.05, 0.3, 0.004);
+            low.Note(t, beat * 0.8, Hz(root), 1, 2, 1.2, 0.4);
+            for (var i = 0; i < 3; i++)
+                mid.Note(t, beat, Hz(root + 12 + i * 4), 0.6, 9, 1, 0.5, i * 0.4 - 0.4);
         }
     }
 }

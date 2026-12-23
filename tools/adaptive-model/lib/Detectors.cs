@@ -15,10 +15,13 @@ internal sealed class ThresholdDetector(double bassOn, double bassOff, double hi
 
     /// <summary>
     /// The same rule with the on levels that "train" prints, set on the same data and with the same limit on false
-    /// activations as the model. The off levels keep their proportion to the on levels. This shows how much of a
+    /// activations as the model. This shows how much of a
     /// difference is the model and how much is only where the thresholds are.
     /// </summary>
-    public static ThresholdDetector Retuned() => new(0.689, 0.689 * 0.43 / 0.62, 0.101, 0.101 * 0.12 / 0.22);
+    public static ThresholdDetector Retuned() => On(0.689, 0.101);
+
+    /// <summary>The fixed rule with other on levels. The off levels keep their proportion to them.</summary>
+    public static ThresholdDetector On(double bass, double high) => new(bass, bass * 0.43 / 0.62, high, high * 0.12 / 0.22);
 
     private Latch _bass, _high;
     private int _silent;
@@ -46,15 +49,21 @@ internal sealed class ThresholdDetector(double bassOn, double bassOff, double hi
 /// seconds. It turns off after 3 seconds in a row under a score that is 4 dB further down, so that the host's own 2 dB
 /// cut doesn't turn it off. An abstention changes nothing, unless they fill a whole window of 8 seconds.
 /// </summary>
-internal sealed class ModelDetector : IDetector
+/// <param name="bassYes">Log-odds of the bass score that turns it on. 0 is a score of 0.5.</param>
+/// <param name="highYes">The same for the highs.</param>
+internal sealed class ModelDetector(double bassYes = 0, double highYes = 0) : IDetector
 {
-    private const double ReleaseDb = 4;
+    /// <summary>What 4 dB are on the log scale of the ratios.</summary>
+    public static readonly double ReleaseStep = 4 * Math.Log(10) / 10;
 
     private static readonly TonePredictor Predictor = new();
     private Latch _bass, _high;
     private int _abstained;
 
-    public static double Release(ToneHead head) => 1 / (1 + Math.Exp(head.Weight * ReleaseDb * Math.Log(10) / 10));
+    private readonly double _bassOn = Score(bassYes), _bassOff = Score(bassYes - ToneModel.Bass.Weight * ReleaseStep);
+    private readonly double _highOn = Score(highYes), _highOff = Score(highYes - ToneModel.High.Weight * ReleaseStep);
+
+    private static double Score(double logOdds) => 1 / (1 + Math.Exp(-logOdds));
 
     public Decision Next(ReadOnlySpan<SpectrumFrame> history)
     {
@@ -66,17 +75,17 @@ internal sealed class ModelDetector : IDetector
             return new(_bass.On, _high.On, Abstained: true);
         }
         _abstained = 0;
-        Follow(ref _bass, prediction.BassExcess, Release(ToneModel.Bass));
-        Follow(ref _high, prediction.HighExcess, Release(ToneModel.High));
+        Follow(ref _bass, prediction.BassExcess, _bassOn, _bassOff);
+        Follow(ref _high, prediction.HighExcess, _highOn, _highOff);
         return new(_bass.On, _high.On, Undecided: prediction.Confidence == 0);
     }
 
-    private static void Follow(ref Latch latch, double score, double release)
+    private static void Follow(ref Latch latch, double score, double on, double off)
     {
-        if (score >= ToneModel.Yes)
+        if (score >= on)
             latch = new Latch { On = true };
         else
-            latch.Step(false, score < release);
+            latch.Step(false, score < off);
     }
 }
 

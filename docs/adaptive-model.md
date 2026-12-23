@@ -8,6 +8,11 @@ the fixed thresholds for 2 of 40. It finds more treble faults (76 of 120 against
 84), it is slower, and its confidence doesn't say when it is wrong. The main obstacle is not the model: the four
 measurements describe a boomy speaker and a deliberately bass-heavy song in the same way.
 
+**Combining several tracks is a no-go too, for now.** Ten tracks find far more faults than the fixed rules on new
+families: 100% against 63% for bass, 81% against 13% for treble. But they also turn on for 36% of the tracks on a healthy
+device, against 17%, and for nearly every track of a listener who likes bass-heavy or bright music. Learning isn't what
+helps: plain rules over the same ten tracks do about as well. See [Several tracks on one device](#several-tracks-on-one-device).
+
 ## Using it
 
 ```csharp
@@ -128,25 +133,94 @@ Test families, 48 kHz, streams of 30 seconds. The full tables are in
 - Sound with little bass of its own is out of reach: no detector found a +9 dB bass fault in dialogue.
 - The model can't tell a fault from a choice. No threshold on these four numbers can.
 
-## What to try next
+## Several tracks on one device
 
-The smallest new measurement worth testing is **a running median of the two ratios over many tracks**, kept per output
-device. It needs no new signal processing. One song is bass-heavy because someone wanted it so, but a tilt added by the
-playback chain raises every song. In validation, with a +6 dB bass fault shared by all tracks and deliberate mixes
-included, the chance of ranking a faulty set over a clean one was 0.68 with 1 track, 0.83 with 5 and 0.98 with 20. That
-is optimistic, because both sets draw from the same families: someone who only plays bass-heavy music would look like a
-faulty chain.
+One song is bass-heavy because someone wanted it so, but a tilt added by the playback chain raises every song. This
+second experiment tests whether several tracks on the same output device can tell the two apart. Everything is in
+`tools/adaptive-model`, plus two internal classes in the core that nothing uses, `TrackSummary` and `TrackWindow`.
 
-**A loopback capture is taken before the speaker, so it can never hear a boomy speaker**, whatever the model. There, a
-running median can only find a tilt added earlier, such as sound enhancements or another equalizer. Judging the speaker
-itself would take a microphone, or the listener's ears, as the A/B sound profile does.
+**How it decides.** Each track gives one estimate per band, the median of its seconds, if at least 10 were usable. The
+last 3, 5 or 10 *different* tracks weigh the same and are combined by median or by trimmed mean (without the highest and
+lowest fifth). A repeated song replaces its own estimate. Changing the device forgets everything. Three kinds of evidence:
 
-Three measurements within a song were tried as well: the share under 60 Hz, the share from 160 to 500 Hz, and how much
-the bass moves within a second. The first and the last still ranked deliberate bass over real faults. The second did
+- *Rules*: the bass and high shares, as in the fixed rules. No learning.
+- *Predictor*: the scores of `TonePredictor`.
+- *Learned*: a logistic regression of its own on both combined ratios and on how much the tracks differ.
+
+**How it was tested.** Sessions of 30 tracks of 30 seconds: mixed listening (80% balanced, 10% bass-heavy and 10% bright
+on purpose), one family, a change of family, one or four songs on repeat, quiet passages, silent tracks, and listeners
+who mostly play bass-heavy or bright music. A fault is the same boost on every track. The simulated host cuts 2 dB while
+a detector is on. The regressions were fitted on the training families, and on levels were set on training and validation
+families so that each detector had the same false activations there as the fixed rules. The candidate, plain rules over
+the trimmed mean of 10 tracks, was picked there too. Ten **new families**, written before any of this was run, gave the
+numbers below. The test families of the first experiment were run as a second check.
+
+### Results on the new families
+
+Share of tracks, out of 4,000 per false rate and 8,000 per recall (+6 and +9 dB together), with 95% intervals from
+drawing the families again. All 18 variants are in [results-tracks.md](../tools/adaptive-model/results-tracks.md), and the
+second check in [results-tracks-earlier.md](../tools/adaptive-model/results-tracks-earlier.md).
+
+| | False, bass or highs | Bass faults found | Treble faults found |
+| --- | --- | --- | --- |
+| Fixed rules | **17%** (10 to 29) | 63% (36 to 90) | 13% (10 to 16) |
+| Re-tuned rules | 20% (15 to 22) | 49% (22 to 81) | 45% (21 to 65) |
+| Single-track `TonePredictor` | 22% (17 to 26) | 41% (16 to 72) | 63% (36 to 88) |
+| Rules, 10 tracks (candidate) | 36% (4 to 94) | **100%** (95 to 100) | 81% (37 to 98) |
+| Learned, 10 tracks | 28% (6 to 74) | **100%** (98 to 100) | **93%** (56 to 100) |
+
+| With on levels moved to match the fixed rules' false activations, bass / treble found | New families | Earlier families |
+| --- | --- | --- |
+| Rules, 3 tracks, median | 87% / **7%** | 89% / 32% |
+| Rules, 5 tracks, trimmed mean | 94% / 26% | 91% / 46% |
+| Rules, 10 tracks, trimmed mean | 99% / 63% | 98% / 69% |
+| Learned, 10 tracks, trimmed mean | 100% / 86% | 95% / 73% |
+| Fixed rules | 63% / 13% | 68% / 17% |
+
+The second table is for analysis only: it sets the levels on the test data itself, which a real detector can't do.
+
+### What it means
+
+- **More tracks do carry more evidence.** At the same rate of false activations, 10 tracks beat the fixed rules in both
+  bands. With 3 tracks and new families, treble gets worse than with the fixed rules.
+- **The level doesn't carry over to new music.** Set to match the fixed rules on the tuning families, the candidate had
+  twice their false activations on the new ones. The interval, 4% to 94%, says that it depends almost entirely on what
+  is played. One wrong decision then lasts for many tracks.
+- **Taste looks like a fault.** With 70% bass-heavy songs on a healthy device, the candidate was on for 100% of the
+  tracks and the fixed rules for 76%. With 70% bright songs, 97% against 2%. A median can ignore a few odd songs, not a
+  preference.
+- **Learning adds little.** At matched rates it found more treble (86% against 63%, 73% against 69%) and about the same
+  bass (100% against 99%, 95% against 98%). It did cut the wrong band less often: bass was cut in 1% of the tracks with a
+  treble fault, against 13% for the candidate and 11% for the fixed rules.
+- **It is slow.** Ten songs of 3.5 minutes are 35 minutes before the first decision; the fixed rules need seconds or a few
+  tracks. When a +9 dB bass fault went away, the candidate took 14 tracks to let go, and in 64 of 200 sessions it never
+  did in the remaining 18. A device change resets it at once.
+- **Few songs on repeat never reach 10 different tracks**, so it does nothing there: no false activations and no recall.
+- **Cost is no obstacle.** On a 2.8 GHz Xeon, about 0.3 µs per second of sound for `TonePredictor`, 0.03 µs for the two
+  summaries, and 1 µs per track. 8.6 KB per device, and no allocations once running.
+
+### Decision
+
+The rule was: no more false activations than the fixed rules, in mixed and in any other listening, no recall lost in
+either band, and a clear gain in one. **The candidate gains recall in both bands and fails on false activations, so it is
+a no-go.** The learned variant fails in the same way.
+
+If this is ever picked up again, the next thing to test is a reference that knows the music: comparing each track with
+what is usual for its genre, which the app already looks up. That would aim at the actual failure, taste that looks like a
+fault. It hasn't been tried.
+
+Beyond the limits above, sessions here are drawn at random from 10 families with 12 songs each, tracks last 30 seconds,
+and a fault is always a shelf of the same shape. **A loopback capture is taken before the speaker, so it can never hear a
+boomy speaker**, whatever the number of tracks. It can only find a tilt added earlier, such as sound enhancements or
+another equalizer. Judging the speaker itself would take a microphone, or the listener's ears, as the A/B sound profile
+does.
+
+Three more measurements within a song were tried as well: the share under 60 Hz, the share from 160 to 500 Hz, and how
+much the bass moves within a second. The first and the last still ranked deliberate bass over real faults. The second did
 slightly better than chance (0.58), which is too little to act on.
 
-Until something separates the two, keep the fixed rule with its small, reversible cut, and treat it as a matter of taste
-rather than as a repair.
+Until something separates taste from fault, keep the fixed rules with their small, reversible cut, and treat it as a
+matter of taste rather than as a repair.
 
 ## Running it again
 
@@ -155,6 +229,12 @@ cd tools/adaptive-model
 dotnet run --no-cache -c Release adaptive-model.cs -- train                # Writes ToneModel.Learned.cs. About 1 minute.
 dotnet run --no-cache -c Release adaptive-model.cs -- evaluate validation  # For trying things out.
 dotnet run --no-cache -c Release adaptive-model.cs -- evaluate             # Test families. Writes results.md.
+
+dotnet run --no-cache -c Release adaptive-model.cs -- tracks tune              # Writes tracks.txt. About 1.5 minutes.
+dotnet run --no-cache -c Release adaptive-model.cs -- tracks evaluate tuning   # For trying things out.
+dotnet run --no-cache -c Release adaptive-model.cs -- tracks evaluate          # New families. Writes results-tracks.md. 2 minutes.
+dotnet run --no-cache -c Release adaptive-model.cs -- tracks evaluate earlier  # Writes results-tracks-earlier.md.
+dotnet run --no-cache -c Release adaptive-model.cs -- tracks cost              # Time and memory on this computer.
 ```
 
 It needs the .NET 10 SDK and nothing else. Keep `--no-cache`: without it, .NET may reuse a build from before the model

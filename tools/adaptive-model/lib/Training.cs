@@ -26,7 +26,7 @@ internal static class Training
         new("bass spike", 15) { Bass = Scenario.Between(14, 16) }, new("high spike", 0, 15) { High = Scenario.Between(14, 16) },
     ];
 
-    // The faults on deliberate mixes are only for the shared-fault experiment.
+    // The +6 dB on deliberate mixes only widens the range of ratios that the model accepts as familiar.
     private static readonly Scenario[] ForOthers = [new("clean"), new("bass +6", 6), new("bass +2", 2), new("high +2", 0, 2), new("bass -2", -2), new("high -2", 0, -2)];
 
     public static Example[] Examples(Split split, int perFamily)
@@ -138,6 +138,12 @@ internal static class Training
         var rows = examples.Where(e => truth(e) != null)
             .GroupBy(e => (e.Source, Yes: truth(e)!.Value))
             .SelectMany(g => g.Select(e => (X: inputs(e), g.Key.Yes, Weight: 1.0 / g.Count()))).ToArray();
+        return Fit(rows);
+    }
+
+    /// <summary>The same for any rows of inputs, the first of which is always 1.</summary>
+    public static double[] Fit((double[] X, bool Yes, double Weight)[] rows)
+    {
         double positives = rows.Where(r => r.Yes).Sum(r => r.Weight), negatives = rows.Where(r => !r.Yes).Sum(r => r.Weight);
         var size = rows[0].X.Length;
         var weights = new double[size];
@@ -189,7 +195,7 @@ internal static class Training
         return b;
     }
 
-    private static double Dot(double[] a, double[] b) => a.Zip(b, (x, y) => x * y).Sum();
+    public static double Dot(double[] a, double[] b) => a.Zip(b, (x, y) => x * y).Sum();
 
     public static double Quantile(IEnumerable<double> values, double q)
     {
@@ -235,22 +241,5 @@ internal static class Training
                 e => Dot(weights, inputs(e)), e => e.Bass);
             Console.WriteLine($"  {name,-22} {Against(Enum.GetValues<Intent>()):0.000}  {Against(Intent.Balanced):0.000}  {Against(Intent.LowLed):0.000}");
         }
-
-        // The contract measurements again, but averaged over several tracks that share the same fault, as when the
-        // speaker and not the song is boomy. Tracks are drawn from all validation families, deliberate ones included.
-        Console.WriteLine("bass AUC in validation for a +6 dB fault shared by several tracks");
-        var clean = PerSource("clean");
-        var faulty = PerSource("bass +6");
-        var random = new Rng(77);
-        foreach (var tracks in (int[])[1, 5, 20])
-        {
-            double Mean(double[] values) => Enumerable.Range(0, tracks).Average(_ => values[random.Int(0, values.Length)]);
-            var with = Enumerable.Range(0, 1000).Select(_ => Mean(faulty)).ToArray();
-            var without = Enumerable.Range(0, 1000).Select(_ => Mean(clean)).ToArray();
-            Console.WriteLine($"  {tracks,2} tracks {with.Average(w => without.Count(o => w > o) / 1000.0):0.000}");
-        }
-
-        double[] PerSource(string scenario) => [.. validation.Where(e => e.Scenario.Name == scenario)
-            .GroupBy(e => e.Source).Select(g => Quantile(g.Select(e => e.Window.Bass), 0.5))];
     }
 }
