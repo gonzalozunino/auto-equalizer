@@ -11,7 +11,7 @@ on:
         options: [patch, minor, major]
         default: patch
       dry_run:
-        description: 'Only try it: nothing is published. The Store update stays as a draft.'
+        description: 'Only try it: nothing is published and nothing is left in the Store.'
         type: boolean
         default: false
 
@@ -118,8 +118,8 @@ jobs:
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
         run: |
-          $draft = @(if ($env:DRY_RUN -eq 'true') { '--draft' })
-          python store/release.py submit --version $env:VERSION --msix dist/AutoEqualizer.msix --shots shots --notes plan/notes.txt @draft
+          $dry = @(if ($env:DRY_RUN -eq 'true') { '--dry-run' })
+          python store/release.py submit --version $env:VERSION --msix dist/AutoEqualizer.msix --shots shots --notes plan/notes.txt @dry
 
       - name: Remove the hidden release if the Store failed
         if: failure() && steps.store.outcome == 'failure' && !inputs.dry_run

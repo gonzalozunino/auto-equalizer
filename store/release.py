@@ -3,7 +3,7 @@
   release.py plan patch|minor|major --latest v0.3.0 --out DIR   next version and its notes (version.txt, notes.txt)
   release.py check-pr EVENT.json                                does this pull request say what's new for users?
   release.py check                                              can the Store take a submission right now?
-  release.py submit --version 0.4.0 --msix FILE --shots DIR --notes FILE [--draft]
+  release.py submit --version 0.4.0 --msix FILE --shots DIR --notes FILE [--dry-run]
 
 plan reads the merged pull requests from GitHub (GH_REPO, GH_TOKEN). check and submit read STORE_TENANT_ID,
 STORE_CLIENT_ID and STORE_CLIENT_SECRET. Only the standard library is needed.
@@ -183,8 +183,11 @@ class Store:
         draft = self.blocking_draft()
         if draft:
             print(f"Deleting the unfinished submission {draft} from an earlier run.")
-            self._call("DELETE", f"/submissions/{draft}")
+            self.delete(draft)
         return self._call("POST", "/submissions")  # A copy of what's live now.
+
+    def delete(self, submission_id):
+        self._call("DELETE", f"/submissions/{submission_id}")
 
     def save(self, submission):
         self._call("PUT", f"/submissions/{submission['id']}", submission)
@@ -273,14 +276,17 @@ def make_zip(files):
     return buffer.getvalue()
 
 
-def submit(store, version, msix, shots, notes, draft):
+def submit(store, version, msix, shots, notes, dry_run):
+    """Sends the update and returns its status. A dry run does everything up to sending it, then deletes it: None."""
     submission = store.create()
-    files = replace_content(submission, version, msix, shots, notes)
-    store.save(submission)
-    store.upload(submission["fileUploadUrl"], make_zip(files))
-    if draft:
-        return "Draft"
-    return store.commit(submission["id"])
+    try:
+        files = replace_content(submission, version, msix, shots, notes)
+        store.save(submission)
+        store.upload(submission["fileUploadUrl"], make_zip(files))
+    finally:
+        if dry_run:
+            store.delete(submission["id"])
+    return None if dry_run else store.commit(submission["id"])
 
 
 # ---------- Command line ----------
@@ -305,7 +311,7 @@ def main(argv=None):
     send = commands.add_parser("submit")
     for name in ("--version", "--msix", "--shots", "--notes"):
         send.add_argument(name, required=True)
-    send.add_argument("--draft", action="store_true", help="leave it as a draft instead of sending it to certification")
+    send.add_argument("--dry-run", action="store_true", help="prepare it in the Store and delete it instead of sending it")
     args = parser.parse_args(argv)
 
     if args.command == "plan":
@@ -329,8 +335,8 @@ def main(argv=None):
         print("The Store is ready for a new submission.")
     else:
         shots = load_shots(args.shots, Path(__file__).parent / "screenshots.json")
-        status = submit(store_from_env(), args.version, args.msix, shots, Path(args.notes).read_text(encoding="utf-8"), args.draft)
-        print("Saved as a draft in Partner Center. Nothing was sent." if status == "Draft" else f"Sent to the Store. Status: {status}.")
+        status = submit(store_from_env(), args.version, args.msix, shots, Path(args.notes).read_text(encoding="utf-8"), args.dry_run)
+        print("The Store took it. Nothing was sent and its draft is deleted." if args.dry_run else f"Sent to the Store. Status: {status}.")
 
 
 if __name__ == "__main__":

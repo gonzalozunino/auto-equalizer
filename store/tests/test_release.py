@@ -86,6 +86,8 @@ class FakeStore:
             return 200, {"pendingApplicationSubmission": {"id": self.pending["id"]} if self.pending else None}
         if (method, short) == ("GET", "/submissions/old"):
             return 200, self.pending
+        if (method, short) == ("DELETE", "/submissions/new"):
+            return 204, None
         if (method, short) == ("DELETE", "/submissions/old"):
             self.pending = None
             return 204, None
@@ -120,8 +122,8 @@ class SubmitTests(unittest.TestCase):
     def store(self):
         return release.Store("tenant", "client", "secret", api=self.fake.url, login=self.fake.url, wait=lambda _: None)
 
-    def submit(self, draft=False):
-        return release.submit(self.store(), "0.4.0", self.msix, self.shots, NOTES, draft)
+    def submit(self, dry_run=False):
+        return release.submit(self.store(), "0.4.0", self.msix, self.shots, NOTES, dry_run)
 
     def test_sends_package_screenshots_and_notes(self):
         self.assertEqual(self.submit(), "PreProcessing")
@@ -148,10 +150,17 @@ class SubmitTests(unittest.TestCase):
             self.assertEqual(archive.namelist(), ["AutoEqualizer-0.4.0.msix", "screenshots-0.4.0/1-main.png"])
             self.assertEqual(archive.read("AutoEqualizer-0.4.0.msix"), self.msix.read_bytes())
 
-    def test_draft_is_never_committed(self):
-        self.assertEqual(self.submit(draft=True), "Draft")
+    def test_a_dry_run_uploads_and_then_deletes_its_draft(self):
+        self.assertIsNone(self.submit(dry_run=True))
         self.assertIsNotNone(self.fake.zip)
+        self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
         self.assertNotIn("POST /submissions/new/commit", self.fake.calls)
+
+    def test_a_failed_dry_run_deletes_its_draft_too(self):
+        self.fake.price = "Base"
+        with self.assertRaisesRegex(release.ReleaseError, "price"):
+            self.submit(dry_run=True)
+        self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
 
     def test_replaces_its_own_unfinished_draft(self):
         self.fake.pending = self.fake.live("old")
