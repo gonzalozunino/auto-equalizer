@@ -63,6 +63,32 @@ public class TrackEvidenceTests
         }
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0.25, 2)]
+    [InlineData(0.375, 2.5)]
+    [InlineData(1, 100)]
+    public void Quantiles_go_from_the_lowest_track_to_the_highest(double q, double expected) =>
+        Assert.Equal(expected, Window(5, false, 100, 1, 3, 2, 4).Quantile(q)!.Value.Bass, 9);
+
+    [Fact]
+    public void Quantiles_order_each_band_on_its_own_and_wait_for_enough_tracks()
+    {
+        Assert.Null(Window(5, false, 1, 2, 3, 4).Quantile(0));
+        Assert.Equal(new ToneEstimate(1, -3), Window(3, false, 3, 1, 2).Quantile(0)); // High is minus bass here.
+    }
+
+    /// <summary>What the 15-track rule rests on: a fault moves the lowest track and leaves the spread as it was.</summary>
+    [Fact]
+    public void A_fault_on_every_track_moves_the_lowest_one_and_a_taste_with_exceptions_does_not()
+    {
+        static (double Low, double Spread) Of(TrackWindow w) => (w.Quantile(0)!.Value.Bass, w.Quantile(1)!.Value.Bass - w.Quantile(0)!.Value.Bass);
+        var (low, spread) = Of(Window(5, false, -2, -1, 0, 1, 2));
+        var fault = Of(Window(5, false, 0, 1, 2, 3, 4));
+        Assert.Equal((low + 2, spread), fault);
+        Assert.Equal(low, Of(Window(5, false, -2, 2, 2, 2, 2)).Low);
+    }
+
     [Fact]
     public void Old_tracks_make_room_for_new_ones()
     {

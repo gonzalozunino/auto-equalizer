@@ -121,8 +121,8 @@ internal static class Search
                 foreach (var (sessions, reference) in draws)
                     foreach (var kind in (Listening[])[isBass ? Listening.MostlyBassHeavy : Listening.MostlyBright, Listening.OneFamily, Listening.Mixed])
                     {
-                        if (room < 0)
-                            break;
+                        if (room < -0.03)
+                            break; // Far from passing. If no rule passes, the one that comes closest is taken.
                         var healthy = TrackExperiment.PlayAll(pool, sessions[kind], contender, Fault.None);
                         var limit = kind == Listening.Mixed ? 0 : 0.02 - attempt.Margin;
                         room = Math.Min(room, reference.False[kind].Any + limit - TrackExperiment.Rate(TrackExperiment.Sum(healthy, Outcome.AnyOn)));
@@ -135,7 +135,7 @@ internal static class Search
                     room = Math.Min(room, Check(rates, reference).Min(c => c.Room - (c.Name.StartsWith("false, ") && !c.Name.StartsWith("false, mixed") ? attempt.Margin : 0)));
                     var (mine, theirs) = (rates.Recall[Listening.Mixed], reference.Recall[Listening.Mixed]);
                     gain += (isBass ? mine.Bass - theirs.Bass : mine.High - theirs.High) / draws.Length;
-                    if (room < 0)
+                    if (room < -0.03)
                         break;
                 }
                 // Passing comes first, then recall.

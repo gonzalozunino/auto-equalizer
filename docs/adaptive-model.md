@@ -3,12 +3,18 @@
 `AutoEqualizer.Core.AdaptiveModel` guesses whether the last seconds of sound have a lasting excess of bass or highs. It
 is an offline experiment: nothing in the app uses it.
 
-**Recommendation: no-go.** On source families it had never seen, the model turned on for 8 of 40 balanced sources, and
+**Latest result: one rule beats the fixed rules on simulated sound.** Keeping the fixed rules and letting 15 different
+tracks overrule them finds more treble faults (30% against 18%) and slightly more bass faults (43% against 42%), with no
+more false activations, on 40 families that nothing had been tuned on. It met every condition set beforehand on two such sets.
+The gain is modest, takes about 15 songs, and hasn't been tried on real music, so the next step is a test with real songs,
+not switching it on. See [The search for a better rule](#the-search-for-a-better-rule).
+
+**The single-track model is a no-go.** On source families it had never seen, the model turned on for 8 of 40 balanced sources, and
 the fixed thresholds for 2 of 40. It finds more treble faults (76 of 120 against 18) but fewer bass faults (51 against
 84), it is slower, and its confidence doesn't say when it is wrong. The main obstacle is not the model: the four
 measurements describe a boomy speaker and a deliberately bass-heavy song in the same way.
 
-**Combining several tracks is a no-go too, for now.** Ten tracks find far more faults than the fixed rules on new
+**Deciding from the average of several tracks is a no-go too.** Ten tracks find far more faults than the fixed rules on new
 families: 100% against 63% for bass, 81% against 13% for treble. But they also turn on for 36% of the tracks on a healthy
 device, against 17%, and for nearly every track of a listener who likes bass-heavy or bright music. Learning isn't what
 helps: plain rules over the same ten tracks do about as well. See [Several tracks on one device](#several-tracks-on-one-device).
@@ -205,9 +211,8 @@ The rule was: no more false activations than the fixed rules, in mixed and in an
 either band, and a clear gain in one. **The candidate gains recall in both bands and fails on false activations, so it is
 a no-go.** The learned variant fails in the same way.
 
-If this is ever picked up again, the next thing to test is a reference that knows the music: comparing each track with
-what is usual for its genre, which the app already looks up. That would aim at the actual failure, taste that looks like a
-fault. It hasn't been tried.
+The search below avoids that failure by asking for more. Another idea hasn't been tried: comparing each track with what is
+usual for its genre, which the app already looks up.
 
 Beyond the limits above, sessions here are drawn at random from 10 families with 12 songs each, tracks last 30 seconds,
 and a fault is always a shelf of the same shape. **A loopback capture is taken before the speaker, so it can never hear a
@@ -219,8 +224,80 @@ Three more measurements within a song were tried as well: the share under 60 Hz,
 much the bass moves within a second. The first and the last still ranked deliberate bass over real faults. The second did
 slightly better than chance (0.58), which is too little to act on.
 
-Until something separates taste from fault, keep the fixed rules with their small, reversible cut, and treat it as a
-matter of taste rather than as a repair.
+## The search for a better rule
+
+The rule for adoption stayed as it was, and got stricter: it now also looks at each band on its own in every kind of
+listening. It was written down in [search.md](../tools/adaptive-model/search.md) and committed, together with 50 new
+**sealed families** that no attempt could see, before the first attempt. Each attempt drew its own random half of the 69
+development families to set its levels, and was checked on the other half.
+
+| Attempt | Idea | On the other half: conditions failed, of 47 | Bass found | Highs found |
+| --- | --- | --- | --- | --- |
+| 1 | 10 tracks, the median overrules the fixed rules | 0 | 53% (53%) | 21% (21%) |
+| 2 | 10 tracks, one of the lowest instead of the median | 2 | 50% (49%) | 19% (19%) |
+| 3 | 5 tracks | 7 | 82% (69%) | 13% (14%) |
+| 4 | 15 tracks | 5 | 59% (51%) | 15% (16%) |
+| 5 | 15 tracks, bass only, tuned with room to spare | 1 | 55% (55%) | 18% (18%) |
+| 6 | 15 tracks, only if they differ enough | 4 | 63% (57%) | 49% (16%) |
+| 7 | The same, tuned with more room to spare | 0 | 69% (63%) | 15% (15%) |
+| **8** | The same, the very lowest track, room in between | 0 | 54% (54%) | 28% (13%) |
+| 9 | Attempt 8 again on another half | 0 | 64% (60%) | 49% (17%) |
+
+In brackets, the fixed rules on the same families. Each row has other families, so compare with the brackets and not
+between rows. The full output is in [results-search-attempts.txt](../tools/adaptive-model/results-search-attempts.txt).
+
+**The rule.** The fixed rules keep running as they are. For each band, the last 15 different tracks on the device can
+overrule them:
+
+- *On* if even the lowest of the 15 tracks has a lot of that band, **and** the tracks differ enough from each other. A
+  fault raises every track by the same amount, so the lowest one goes up and the differences stay. A taste leaves some
+  normal tracks, and the lowest one stays down. Without differences, as in an album or one genre, "all of them have a lot"
+  says nothing, so the fixed rules decide.
+- *Off* for highs, if the lowest track has very little.
+- Otherwise, with fewer than 15 different tracks, or after a change of device, it is exactly the fixed rules.
+
+Asking for differences is what made it work: it came in with attempt 6, the first to find far more treble faults.
+Attempts 1, 7, 8 and 9 met conditions 1 to 4, but attempt 1 gained 0.3 points at most and was set aside. Attempt 8 was
+chosen before opening the sealed families, because it met them in all 24 redraws of the development families. Attempt 9
+found more, but failed in 3. The redraws include families that each attempt was tuned on.
+
+### Results on the sealed families
+
+Run once. Mixed listening, 4,000 tracks per false rate and 8,000 per recall (+6 and +9 dB together), and 95% intervals of
+the difference. Every table is in [results-search.md](../tools/adaptive-model/results-search.md).
+
+| | Fixed rules | With 15 tracks | Difference |
+| --- | --- | --- | --- |
+| **Generated, 40 families** | | | |
+| False, bass or highs | 9.4% | 9.2% | 0 (-1 to 0) |
+| Bass faults found | 42% | 43% | +2 (0 to +5) |
+| Treble faults found | 18% | 30% | **+12 (+6 to +17)** |
+| **Written by hand, 10 families** | | | |
+| False, bass or highs | 12.3% | 12.3% | 0 (0 to 0) |
+| Bass faults found | 39% | 42% | +3 (0 to +6) |
+| Treble faults found | 23% | 29% | **+6 (0 to +11)** |
+
+All 47 comparisons pass in both sets, and so does the clear gain, in highs. In the set written by hand it passes by very
+little: the interval starts at 0.1 points.
+
+### What to keep in mind
+
+- **It is safe because it seldom overrules.** The fixed rules' own mistakes stay: on a healthy device, someone who plays
+  70% bass-heavy music still gets the cut in 60% and 72% of the tracks.
+- **Bass hardly improves**, and its interval starts at zero. The clear gain is in highs, mostly for +9 dB (43% against 25%,
+  and 38% against 27%). In the set written by hand it found no more +6 dB treble faults than the fixed rules.
+- **It needs 15 different songs**, about 53 minutes. It does nothing for one genre, one family or songs on repeat.
+- **It lets go later.** When a +9 dB treble fault goes away, half of the cuts last 2 more tracks or longer in the generated set, and
+  5 of 88 were still on after 10. The fixed rules let go at once. A change of device resets it.
+- **It isn't machine learning.** Three numbers for bass and four for highs, set by trying a grid.
+- The generated sealed families come from the same generator as 40 of the development ones, with other seeds. The ones
+  written by hand don't, but there are only 10. The sealed sets are used up: another version needs new ones.
+- Averages over 10 tracks still find much more than this rule. They fail because they take taste for a fault.
+
+### Decision
+
+**It meets the rule for adoption, on simulated sound only.** That is enough to try it on real, licensed music with known
+boosts, and not enough to switch it on in the app. Until then, production stays as it is.
 
 ## Running it again
 
@@ -235,6 +312,10 @@ dotnet run --no-cache -c Release adaptive-model.cs -- tracks evaluate tuning   #
 dotnet run --no-cache -c Release adaptive-model.cs -- tracks evaluate          # New families. Writes results-tracks.md. 2 minutes.
 dotnet run --no-cache -c Release adaptive-model.cs -- tracks evaluate earlier  # Writes results-tracks-earlier.md.
 dotnet run --no-cache -c Release adaptive-model.cs -- tracks cost              # Time and memory on this computer.
+
+dotnet run --no-cache -c Release adaptive-model.cs -- search 8        # One attempt, 1 to 9: up to 6 minutes, and 10 more the first time.
+dotnet run --no-cache -c Release adaptive-model.cs -- search compare  # Attempts 7 to 9 on 24 redraws of the families.
+dotnet run --no-cache -c Release adaptive-model.cs -- search final    # Sealed families. Writes results-search.md.
 ```
 
 It needs the .NET 10 SDK and nothing else. Keep `--no-cache`: without it, .NET may reuse a build from before the model

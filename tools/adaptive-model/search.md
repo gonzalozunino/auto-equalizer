@@ -25,3 +25,8 @@ reported too, but don't count: with these measurements their music and a fault a
 
 Attempt 8 of 9. Attempts 7, 8 and 9 met conditions 1 to 4 on the families they weren't tuned on. When the development
 families are drawn again 24 times (`search compare`), attempt 8 meets them in 24 draws, attempt 7 in 22 and attempt 9 in 21.
+
+## Added after the sealed run
+
+- The sealed families were run once, with attempt 8 only, and both sets passed: [results-search.md](results-search.md).
+- Attempt 1 had also met conditions 1 to 4 on its other half, with a gain of 0.3 points at most. It wasn't compared.
