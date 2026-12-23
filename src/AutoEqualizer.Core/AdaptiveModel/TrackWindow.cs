@@ -56,6 +56,30 @@ internal sealed class TrackWindow(int size, bool trimmed)
         }
     }
 
+    /// <summary>
+    /// The value that the share <paramref name="q"/> of the tracks stays under, for each band; null until there are
+    /// enough. A fault raises every track, a taste only some, so a low one (0.2, say) can tell them apart.
+    /// </summary>
+    public ToneEstimate? Quantile(double q)
+    {
+        if (_tracks.Count < size)
+            return null;
+        for (var i = 0; i < size; i++)
+            _sorted[i] = _tracks[i].Estimate.Bass;
+        var bass = At(q);
+        for (var i = 0; i < size; i++)
+            _sorted[i] = _tracks[i].Estimate.High;
+        return new ToneEstimate(bass, At(q));
+    }
+
+    private double At(double q)
+    {
+        Array.Sort(_sorted);
+        var place = q * (size - 1);
+        var below = (int)place;
+        return below + 1 >= size ? _sorted[^1] : _sorted[below] + (place - below) * (_sorted[below + 1] - _sorted[below]);
+    }
+
     private double Middle()
     {
         Array.Sort(_sorted);

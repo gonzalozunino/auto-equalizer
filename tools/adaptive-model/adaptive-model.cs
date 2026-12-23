@@ -34,8 +34,30 @@ switch (args)
         if (families != Split.Validation)
             File.WriteAllText(Path.Combine(root, families == Split.Test ? "results-tracks-earlier.md" : "results-tracks.md"), tracksReport);
         break;
+    case ["search", var number]:
+        var cache = Directory.CreateDirectory(Path.Combine(root, "out")).FullName;
+        if (number == "compare")
+            Search.Compare(cache);
+        else if (number is "rehearse" or "final")
+        {
+            var settings = Path.Combine(root, "tracks.txt");
+            if (number == "rehearse") // Development families, to try the report out.
+            {
+                Console.Write(SearchReport.Run("Rehearsal", settings, cache, Split.Train, Split.Validation, Split.Test, Split.NewTest, Split.Search).Text);
+                break;
+            }
+            var written = SearchReport.Run("Sealed families written by hand", settings, cache, Split.SealedWritten);
+            var generated = SearchReport.Run("Sealed generated families", settings, cache, Split.SealedGenerated);
+            var both = $"# Search: final run on sealed families\n\nWritten by `tools/adaptive-model` (`search final`). The conditions are in [search.md](search.md).\n\n"
+                + $"**{(written.Pass && generated.Pass ? "Both sets pass every condition." : "Not every condition is met.")}**\n\n{written.Text}{generated.Text}".TrimEnd() + "\n";
+            Console.Write(both);
+            File.WriteAllText(Path.Combine(root, "results-search.md"), both);
+        }
+        else
+            Search.Run(int.Parse(number), cache);
+        break;
     default:
-        Console.Error.WriteLine("Usage: dotnet run --no-cache -c Release adaptive-model.cs -- train | evaluate | tracks tune | tracks evaluate | tracks cost");
+        Console.Error.WriteLine("Usage: dotnet run --no-cache -c Release adaptive-model.cs -- train | evaluate | tracks tune | tracks evaluate | tracks cost | search 1..9 | search compare | search final");
         return 1;
 }
 Console.Error.WriteLine($"{clock.Elapsed.TotalSeconds:0} s");

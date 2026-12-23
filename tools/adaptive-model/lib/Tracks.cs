@@ -59,15 +59,39 @@ internal sealed class TrackPool
     private readonly Dictionary<(Source, Fault, bool Quiet), Track> _tracks;
 
     /// <param name="splits">Where the sources come from. The seeds are not those of the single-track experiment.</param>
-    public TrackPool(bool withQuiet, params Split[] splits)
+    /// <param name="cache">A folder that keeps the measurements, because making the sound takes minutes. Null for none.</param>
+    public TrackPool(bool withQuiet, string? cache, params Split[] splits)
     {
         Sources = [.. splits.SelectMany(split => global::Sources.Of(split, PerFamily, first: 500)).Where(s => s.Family.Intent != Intent.Sparse)];
         var variants = Fault.All.Select(fault => (Fault: fault, Quiet: false))
             .Concat(withQuiet ? [(Fault.None, true), (Fault.Bass9, true), (Fault.High9, true)] : []).ToArray();
         var scenarios = variants.Select(v => new Scenario(v.Fault.Name, v.Fault.BassDb, v.Fault.HighDb) { LevelDb = v.Quiet ? Quiet : Always, HasHost = true }).ToArray();
-        _tracks = Sources.AsParallel().SelectMany(source => Stream.Create(source, 48_000, scenarios)
-            .Select((stream, i) => (Key: (source, variants[i].Fault, variants[i].Quiet), Track: new Track(source, stream.ByCut, [.. stream.ByCut.Select(Estimates.Of)]))))
+        _tracks = Sources.AsParallel().SelectMany(source => Measure(source)
+            .Select((byCut, i) => (Key: (source, variants[i].Fault, variants[i].Quiet), Track: new Track(source, byCut, [.. byCut.Select(Estimates.Of)]))))
             .ToDictionary(x => x.Key, x => x.Track);
+
+        SpectrumFrame[][][] Measure(Source source)
+        {
+            var file = cache == null ? null : Path.Combine(cache, $"{source.Seed}-{withQuiet}.bin");
+            if (file != null && File.Exists(file))
+            {
+                using var reader = new BinaryReader(File.OpenRead(file));
+                double Read() => reader.ReadDouble();
+                return [.. scenarios.Select(_ => Enumerable.Range(0, 4).Select(_ => Enumerable.Range(0, Scenario.Seconds)
+                    .Select(_ => new SpectrumFrame(Read(), Read(), Read(), Read())).ToArray()).ToArray())];
+            }
+            var frames = Stream.Create(source, 48_000, scenarios).Select(s => s.ByCut).ToArray();
+            if (file != null)
+            {
+                using var writer = new BinaryWriter(File.Create(file + ".tmp"));
+                foreach (var frame in frames.SelectMany(byCut => byCut).SelectMany(f => f))
+                    foreach (var value in (double[])[frame.RmsDb, frame.PeakDb, frame.BassShare, frame.HighShare])
+                        writer.Write(value);
+                writer.Close();
+                File.Move(file + ".tmp", file, true);
+            }
+            return frames;
+        }
     }
 
     public Source[] Sources { get; }
@@ -82,6 +106,7 @@ internal enum Listening
     /// <summary>Songs of every kind: 80% balanced, 10% bass-heavy and 10% bright on purpose.</summary>
     Mixed,
     OneFamily, FamilyChange, OneSongRepeated, FourSongsRepeated, QuietPassages, SilentGaps, MostlyBassHeavy, MostlyBright,
+    OnlyBassHeavy, OnlyBright,
 }
 
 /// <summary>What someone plays in one sitting. The device's fault is chosen separately, so every fault gets the same songs.</summary>
@@ -131,6 +156,8 @@ internal sealed record Session(Listening Kind, Source?[] Songs)
                 Listening.SilentGaps => t % 3 == 2 ? null : Song(0.1, 0.1),
                 Listening.MostlyBassHeavy => Song(0.7, 0),
                 Listening.MostlyBright => Song(0, 0.7),
+                Listening.OnlyBassHeavy => Song(1, 0),
+                Listening.OnlyBright => Song(0, 1),
                 _ => Song(0.1, 0.1),
             })]);
         })];

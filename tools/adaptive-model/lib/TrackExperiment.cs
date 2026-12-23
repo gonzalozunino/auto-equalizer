@@ -40,13 +40,13 @@ internal static class TrackExperiment
     private const int SessionCount = 200;
 
     /// <summary>The app would hear whole songs; the simulated ones last 30 s. Times are also given for songs this long.</summary>
-    private const double SongMinutes = 3.5;
+    public const double SongMinutes = 3.5;
 
     // ---- Tuning: training and validation families only ----
 
     public static void Tune(string settingsPath)
     {
-        var pool = new TrackPool(withQuiet: false, Split.Train, Split.Validation);
+        var pool = new TrackPool(withQuiet: false, null, Split.Train, Split.Validation);
         var training = pool.Sources.Where(s => s.Family.Split == Split.Train).ToArray();
         var fitSessions = Session.Create(Listening.Mixed, training, Families(training), SessionCount, TuneSeed);
         var sessions = Session.Create(Listening.Mixed, pool.Sources, Families(pool.Sources), SessionCount, TuneSeed + 1);
@@ -82,7 +82,7 @@ internal static class TrackExperiment
 
     private static string Text(double[] values) => string.Join(' ', values.Select(v => v.ToString("0.####", CultureInfo.InvariantCulture)));
 
-    private static (Contender[] Methods, string Candidate) Load(string settingsPath)
+    public static (Contender[] Methods, string Candidate) Load(string settingsPath)
     {
         var lines = File.ReadAllLines(settingsPath).Where(l => !l.StartsWith('#')).Select(l => l.Split('|', StringSplitOptions.TrimEntries)).ToArray();
         static double[] Numbers(string text) => [.. text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => double.Parse(v, CultureInfo.InvariantCulture))];
@@ -120,9 +120,9 @@ internal static class TrackExperiment
 
     // ---- The contenders ----
 
-    private static Contender Fixed() => new("Fixed rules", (b, h) => new EverySecond(() => ThresholdDetector.On(b, h)), 0.62, 0.22, 0, 1.5);
+    public static Contender Fixed() => new("Fixed rules", (b, h) => new EverySecond(() => ThresholdDetector.On(b, h)), 0.62, 0.22, 0, 1.5);
 
-    private static Contender[] Single() =>
+    public static Contender[] Single() =>
     [
         Fixed(),
         Fixed() with { Name = "Re-tuned rules", Bass = 0.689, High = 0.101 },
@@ -134,10 +134,10 @@ internal static class TrackExperiment
 
     // ---- Playing sessions ----
 
-    private static Family[] Families(Source[] sources) => [.. sources.Select(s => s.Family).Distinct()];
+    public static Family[] Families(Source[] sources) => [.. sources.Select(s => s.Family).Distinct()];
 
     /// <summary>The host cuts 2 dB while a detector is on, and the detector hears the result.</summary>
-    private static Outcome Play(TrackPool pool, Session session, Func<int, Fault> fault, ISessionDetector detector, Func<int, string>? device = null)
+    public static Outcome Play(TrackPool pool, Session session, Func<int, Fault> fault, ISessionDetector detector, Func<int, string>? device = null)
     {
         bool[] bass = new bool[Session.Length], high = new bool[Session.Length], audible = new bool[Session.Length];
         double? firstBass = null, firstHigh = null;
@@ -171,13 +171,13 @@ internal static class TrackExperiment
         return new Outcome(bass, high, audible, firstBass, firstHigh);
     }
 
-    private static Outcome[] PlayAll(TrackPool pool, Session[] sessions, Contender contender, Fault fault) =>
+    public static Outcome[] PlayAll(TrackPool pool, Session[] sessions, Contender contender, Fault fault) =>
         [.. sessions.Select(s => Play(pool, s, _ => fault, contender.Start()))];
 
-    private static (int On, int Of) Sum(IEnumerable<Outcome> outcomes, Func<Outcome, int, bool> on, int from = Session.Settled, int to = Session.Length) =>
+    public static (int On, int Of) Sum(IEnumerable<Outcome> outcomes, Func<Outcome, int, bool> on, int from = Session.Settled, int to = Session.Length) =>
         outcomes.Select(o => o.Count(on, from, to)).Aggregate((On: 0, Of: 0), (a, b) => (a.On + b.On, a.Of + b.Of));
 
-    private static double Rate((int On, int Of) count) => count.Of == 0 ? 0 : (double)count.On / count.Of;
+    public static double Rate((int On, int Of) count) => count.Of == 0 ? 0 : (double)count.On / count.Of;
 
     private static double FalseRate(TrackPool pool, Session[] sessions, Contender contender, Func<Outcome, int, bool> on) =>
         Rate(Sum(PlayAll(pool, sessions, contender, Fault.None), on));
@@ -190,7 +190,7 @@ internal static class TrackExperiment
     }
 
     /// <summary>The lowest on levels that keep false activations of each band within its limit.</summary>
-    private static Contender Match(TrackPool pool, Session[] sessions, Contender contender, double bassLimit, double highLimit)
+    public static Contender Match(TrackPool pool, Session[] sessions, Contender contender, double bassLimit, double highLimit)
     {
         double Search(Func<double, Contender> at, Func<Outcome, int, bool> on, double limit)
         {
@@ -225,7 +225,7 @@ internal static class TrackExperiment
         var setup = candidateName[candidateName.IndexOf(',')..];
         Contender[] main = [.. contenders[..3], .. methods.Where(m => m.Name.EndsWith(setup) && (m == candidate || m.Name.StartsWith("Rules") || m.Name.StartsWith("Learned")))];
 
-        var pool = split == Split.Validation ? new TrackPool(true, Split.Train, Split.Validation) : new TrackPool(true, split);
+        var pool = split == Split.Validation ? new TrackPool(true, null, Split.Train, Split.Validation) : new TrackPool(true, null, split);
         var families = Families(pool.Sources);
         var mixed = Session.Create(Listening.Mixed, pool.Sources, families, SessionCount, TestSeed);
 
@@ -297,7 +297,7 @@ internal static class TrackExperiment
         Line();
         Line("*False* is either band on a device without a fault. *Sessions* counts those with at least one such track. Recall is for +9 dB faults.");
         Line();
-        var kinds = Enum.GetValues<Listening>().Select(kind => (kind, sessions: kind == Listening.Mixed ? mixed : Session.Create(kind, pool.Sources, families, SessionCount, TestSeed))).ToArray();
+        var kinds = Enum.GetValues<Listening>().Where(kind => kind < Listening.OnlyBassHeavy).Select(kind => (kind, sessions: kind == Listening.Mixed ? mixed : Session.Create(kind, pool.Sources, families, SessionCount, TestSeed))).ToArray();
         var byKind = kinds.SelectMany(k => main.Select(c => (k.kind, k.sessions, c))).AsParallel().AsOrdered().Select(x =>
         {
             var healthy = PlayAll(pool, x.sessions, x.c, Fault.None);
@@ -406,14 +406,14 @@ internal static class TrackExperiment
         Console.WriteLine($"{name}: {best:0} ns, {(double)bytes / count:0.##} bytes allocated");
     }
 
-    private static string Show(IEnumerable<Outcome> outcomes, Func<Outcome, int, bool> on)
+    public static string Show(IEnumerable<Outcome> outcomes, Func<Outcome, int, bool> on)
     {
         var count = Sum(outcomes, on);
         return $"{Rate(count):P0} ({count.On} of {count.Of})";
     }
 
     /// <summary>False activations in either band, bass recall and high recall.</summary>
-    private static double[] Scores(Dictionary<Fault, Outcome[]> byFault) =>
+    public static double[] Scores(Dictionary<Fault, Outcome[]> byFault) =>
     [
         Rate(Sum(byFault[Fault.None], Outcome.AnyOn)),
         Rate(Sum(byFault[Fault.Bass6].Concat(byFault[Fault.Bass9]), Outcome.BassOn)),
@@ -421,7 +421,7 @@ internal static class TrackExperiment
     ];
 
     /// <summary>By round, then by contender: the three scores.</summary>
-    private static double[][][] Bootstrap(TrackPool pool, Family[] families, Contender[] contenders) =>
+    public static double[][][] Bootstrap(TrackPool pool, Family[] families, Contender[] contenders) =>
         [.. Enumerable.Range(0, 200).AsParallel().AsOrdered().Select(round =>
         {
             var random = new Rng((ulong)round + 9_000);
@@ -430,18 +430,19 @@ internal static class TrackExperiment
             return contenders.Select(c => Scores(Fault.All.ToDictionary(f => f, f => PlayAll(pool, sessions, c, f)))).ToArray();
         })];
 
-    private static string Interval(IEnumerable<double> values)
+    public static string Interval(IEnumerable<double> values)
     {
         var all = values.ToArray();
         return $"{Training.Quantile(all, 0.025):P0} to {Training.Quantile(all, 0.975):P0}";
     }
 
-    private static string Points(double difference) => (100 * difference).ToString("+0;-0;0", CultureInfo.InvariantCulture);
+    public static string Points(double difference) => (100 * difference).ToString("+0;-0;0", CultureInfo.InvariantCulture);
 
-    private static string Words(Listening kind) => kind switch
+    public static string Words(Listening kind) => kind switch
     {
         Listening.Mixed => "mixed", Listening.OneFamily => "one family", Listening.FamilyChange => "change of family halfway",
         Listening.OneSongRepeated => "one song on repeat", Listening.FourSongsRepeated => "four songs on repeat", Listening.QuietPassages => "quiet passages",
-        Listening.SilentGaps => "every third track silent", Listening.MostlyBassHeavy => "70% bass-heavy on purpose", _ => "70% bright on purpose",
+        Listening.SilentGaps => "every third track silent", Listening.MostlyBassHeavy => "70% bass-heavy on purpose", Listening.MostlyBright => "70% bright on purpose",
+        Listening.OnlyBassHeavy => "only bass-heavy", _ => "only bright",
     };
 }

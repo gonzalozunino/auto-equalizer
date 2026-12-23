@@ -20,3 +20,8 @@ A candidate passes a set of families if, compared with the fixed rules on the sa
 
 The final candidate has to pass on both sealed sets. Listeners who play *only* bass-heavy or *only* bright music are
 reported too, but don't count: with these measurements their music and a fault are the same thing.
+
+## Chosen before the sealed run
+
+Attempt 8 of 9. Attempts 7, 8 and 9 met conditions 1 to 4 on the families they weren't tuned on. When the development
+families are drawn again 24 times (`search compare`), attempt 8 meets them in 24 draws, attempt 7 in 22 and attempt 9 in 21.
