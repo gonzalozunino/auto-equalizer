@@ -1,0 +1,7 @@
+<Project>
+  <!-- adaptive-model.cs is a file-based app: this adds its other files and the code under test, including internals. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)lib/*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../src/AutoEqualizer.Core/AdaptiveModel/*.cs" />
+  </ItemGroup>
+</Project>
