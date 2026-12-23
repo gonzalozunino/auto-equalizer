@@ -4,6 +4,15 @@ internal enum Split
 
     /// <summary>Written for the multi-track experiment, after the results of <see cref="Test"/> were known.</summary>
     NewTest,
+
+    /// <summary>Generated families for the search for a better rule. See <see cref="FamilyGenerator"/>.</summary>
+    Search,
+
+    /// <summary>
+    /// The final check of that search: ten families written by hand, and generated ones. Both were committed before the
+    /// first attempt and are only run once an attempt has been chosen.
+    /// </summary>
+    SealedWritten, SealedGenerated,
 }
 
 /// <summary>What the generator set out to make. Decided here, never read from the measured shares.</summary>
@@ -78,7 +87,7 @@ internal sealed record Source(Family Family, int Seed)
 /// Every family belongs to one split, and the seeds of the splits don't overlap either. Variants are only made after
 /// that, so no variant of a training source can reach the validation or test data.
 /// </summary>
-internal static class Sources
+internal static partial class Sources
 {
     public static readonly Family[] Families =
     [
@@ -116,9 +125,25 @@ internal static class Sources
         new("offbeat bass", Split.NewTest, Intent.LowLed, 7, -15, OffbeatBass),
         new("open hats", Split.NewTest, Intent.BrightLed, -1, -3, OpenHats),
         new("tambourine", Split.NewTest, Intent.BrightLed, -5, -4, Tambourine),
+
+        // Levels drawn at random from the ranges of the families above, not chosen.
+        new("choir", Split.SealedWritten, Intent.Balanced, -1, -13, Choir),
+        new("banjo roll", Split.SealedWritten, Intent.Balanced, -7, -11, BanjoRoll),
+        new("piano ballad", Split.SealedWritten, Intent.Balanced, -7, -17, PianoBallad),
+        new("brushes and upright bass", Split.SealedWritten, Intent.Balanced, 3, -12, Brushes),
+        new("chip melody", Split.SealedWritten, Intent.Balanced, -2, -12, ChipMelody),
+        new("radio host over music", Split.SealedWritten, Intent.Balanced, -4, -12, RadioHost),
+        new("rolling sub", Split.SealedWritten, Intent.LowLed, 8, -15, RollingSub),
+        new("slap bass", Split.SealedWritten, Intent.LowLed, 8, -11, SlapBass),
+        new("glockenspiel and hats", Split.SealedWritten, Intent.BrightLed, -2, -3, Glockenspiel),
+        new("crash-heavy drums", Split.SealedWritten, Intent.BrightLed, -2, -3, CrashHeavy),
+
+        .. FamilyGenerator.Create(Split.Search, 40),
+        .. FamilyGenerator.Create(Split.SealedGenerated, 40),
     ];
 
-    private static int FirstSeed(Split split) => split switch { Split.Train => 1_000, Split.Validation => 200_000, Split.Test => 300_000, _ => 400_000 };
+    private static int FirstSeed(Split split) => split switch { Split.Train => 1_000, Split.Validation => 200_000, Split.Test => 300_000, Split.NewTest => 400_000,
+        Split.Search => 500_000, Split.SealedWritten => 600_000, _ => 700_000 };
 
     /// <param name="first">Skips that many seeds of every family, for sources that nothing else has used.</param>
     public static Source[] Of(Split split, int perFamily, int first = 0)
