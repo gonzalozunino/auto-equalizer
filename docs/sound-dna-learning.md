@@ -1,7 +1,7 @@
 # Sound DNA 2.0: learning from saved edits
 
-**Result: don't adopt the new rule as it is.** One genre does bias every other genre today, and the new rule prevents most
-of it. But it missed one of the checks fixed in advance: listeners with a shared taste and two favorite genres wait too
+**Result: don't adopt the new rule as it is.** One genre does bias every other genre today, and the new rule cuts that by 39%
+in the held-out traps. But it missed one of the checks fixed in advance: listeners with a shared taste and two favorite genres wait too
 long to be understood. The experiment stays in the tests, and nothing in the app changed.
 
 All listeners here are simulated. This says nothing about whether anybody would hear or like the difference.
@@ -79,7 +79,7 @@ aren't copies). Change at 31 Hz, before intensity:
 
 ## Held-out results
 
-Each cell is current rule → candidate. Never learning scores 0 in every column except the error. "Values" counts the
+Each cell is current rule → candidate. Never learning scores 0 in every column except the error, and never adapts. "Values" counts the
 band readings behind each column; there are 400 listeners per family.
 
 | Family | Error on wanted bands, dB | Moved the right way | Moved the wrong way | Neutral bands, edited genres, dB | Neutral bands, unseen genres, dB | Saves to adapt | Values: wanted / edited / unseen |
