@@ -37,6 +37,7 @@ internal sealed class TestDialog
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private int? _callsWhenClosed;
+    private int _running; // Callbacks that haven't returned yet.
 
     private TestDialog(string outputName)
     {
@@ -64,7 +65,9 @@ internal sealed class TestDialog
     private bool Record(HostCall call, Func<bool> answer)
     {
         Calls.Add(call);
-        return answer();
+        _running++;
+        try { return answer(); }
+        finally { _running--; }
     }
 
     /// <summary>
@@ -103,7 +106,17 @@ internal sealed class TestDialog
     /// <summary>Waits until the clicks, layout and drawing already queued are done.</summary>
     public static Task Idle() => Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle).Task;
 
-    /// <summary>The same from inside a host callback, like a host that shows a message while it works.</summary>
+    /// <summary>
+    /// Idle, and with no callback still running. A host that pumps messages lets the test's own steps go on inside its
+    /// callback, so without this a test could end, and close the window, before the callback returned.
+    /// </summary>
+    private async Task Finished()
+    {
+        do await Idle();
+        while (_running > 0);
+    }
+
+    /// <summary>The same as <see cref="Idle"/> from inside a host callback, like a host that shows a message while it works.</summary>
     public static void PumpInCallback()
     {
         var frame = new DispatcherFrame();
@@ -150,16 +163,13 @@ internal sealed class TestDialog
     public async Task Click(string name)
     {
         Queue(name);
-        await Idle();
+        await Finished();
     }
 
     private static void Invoke(UIElement button) =>
         ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
 
-    public async Task Hear(string version)
-    {
-        await Click("Listen" + version);
-    }
+    public Task Hear(string version) => Click("Listen" + version);
 
     /// <summary>Starts the test and answers every round.</summary>
     public async Task GoToResult(Func<EqPreset, EqPreset, string>? vote = null)
@@ -201,7 +211,7 @@ internal sealed class TestDialog
     {
         KeyDown(key);
         KeyUp(key);
-        await Idle();
+        await Finished();
     }
 
     /// <summary>A second one without <see cref="KeyUp"/> counts as the key being held.</summary>

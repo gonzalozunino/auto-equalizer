@@ -1,0 +1,47 @@
+# Sound DNA window tests
+
+`tests/AutoEqualizer.SoundDna.Tests` shows the real `SoundDnaWindow`, presses its real controls and checks two things:
+what the window shows, and what it asks its host to do. It reads no private fields.
+
+## Run
+
+On Windows, with the .NET 10 SDK and a signed-in desktop:
+
+```
+dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release
+```
+
+Windows open and close by themselves for about a minute. Leave the keyboard and mouse alone meanwhile. Elsewhere,
+`dotnet build` works but WPF can't run.
+
+The workflow `sound-dna-ui.yml` runs the suite three times on `windows-latest` for pull requests and pushes to main
+that touch `src/` or these tests. All runs must pass; nothing is retried. Started by hand from the Actions tab, it takes
+another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be named in the command.
+
+## How it works
+
+- `WpfThread`: one STA thread with a running Dispatcher and a plain `Application` with the app's theme. The app's own
+  `App` is never created, so Equalizer APO, devices, audio and Spotify are out of reach.
+- `TestDialog`: opens the window with `ShowDialog` and a fake host that records each callback in order. A test sets
+  the fake's answers and can close the window or keep the host busy inside a callback.
+- Clicks go through UI Automation. `Queue` piles them up like a double click, `Click` also waits until the window is idle.
+- Keys go through WPF's input processing. Slider drags are the thumb's own drag events.
+- `TestDialog.Show` ends each test by closing the window, waiting 350 ms and checking that the host got no late call.
+- A test that takes over 30 s fails and its windows are closed. An exception nobody handled on the UI thread also fails it.
+
+## What is covered
+
+| File | Behavior |
+| --- | --- |
+| `RoundTests` | 12 rounds, votes locked until both versions played, failed audition and retry, double clicks, clicks while the host is busy |
+| `ResultTests` | Neutral and non-neutral profiles, Before and After, failed preview and retry, slider limit of ten previews a second and its final value |
+| `SaveTests` | Saving right after dragging, After failing at 81%, save errors that outlive previews, retries, double clicks |
+| `ClosingTests` | Cancel, Discard, Esc, X and the system close at each step, and closing inside every callback |
+| `KeyboardAndLayoutTests` | The whole flow with the keyboard, holding Enter, a long output name in the smallest window |
+
+## Limits
+
+- The host is fake. Real playback, device changes and storage belong to the app's integration tests.
+- Clicks, keys and drags are made inside the process. Mouse hit testing and the Windows keyboard path aren't tested.
+- Colors, animations, high DPI, high contrast and what a screen reader says aren't checked.
+- The window picks its own random order of questions, so the order differs between runs. The checks hold for any order.
