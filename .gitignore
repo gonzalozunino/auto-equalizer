@@ -8,3 +8,6 @@ TestResults/
 dist/
 installer/redist/
 msix-layout/
+shots/
+plan/
+__pycache__/

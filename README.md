@@ -90,13 +90,30 @@ dotnet run --project src/AutoEqualizer
 - `src/AutoEqualizer.Core`: platform-independent logic (genres, presets, genre mapping, Equalizer APO config).
 - `src/AutoEqualizer`: the WPF app (windows, overlay, tray, Windows integrations).
 - `tests/AutoEqualizer.Core.Tests`: unit tests for the core library.
+- `store/release.py`: version, notes and Microsoft Store submission, with tests in `store/tests`.
+- `tools/StoreScreenshots`: takes the Store screenshots.
 
 ## Releasing
 
-Open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml), press
-**Run workflow** and type the version (for example `0.2.0`), or push a tag such as `v0.2.0`. The workflow runs
-the tests, builds the installer and the portable exe, and publishes a GitHub Release. Versions containing `-`
-(such as `0.2.0-beta`) are marked as pre-releases.
+```
+./release.ps1 patch            # fixes: 0.3.0 -> 0.3.1
+./release.ps1 minor            # new features: 0.3.0 -> 0.4.0
+./release.ps1 minor -DryRun    # try it without publishing anything
+```
+
+Or open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml) and press
+**Run workflow**. It works out the version, runs the tests, builds the installer, the portable exe and the Store package,
+takes the Store screenshots from the real windows, publishes the GitHub release and sends the update to the Microsoft
+Store, where it goes live by itself once certified. If a step fails before the Store accepts the update, nothing is
+published.
+
+- **Notes:** each pull request that changes something users notice adds a bullet to `store/whats-new.md`. A release
+  without new bullets stops.
+- **Screenshots:** the scenes are in `tools/StoreScreenshots`, their order and captions in `store/screenshots.json`.
+- **Store credential:** the repository secrets `STORE_TENANT_ID`, `STORE_CLIENT_ID` and `STORE_CLIENT_SECRET`, from a
+  Microsoft Entra application with the Manager role in Partner Center. Without them the GitHub release still goes out,
+  and the package, screenshots and notes are left in the run's artifact.
+- Don't edit in Partner Center an update this created: Microsoft then blocks it from being sent by the workflow.
 
 ## License
 
