@@ -71,7 +71,7 @@ static class Program
             Click(Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Edit Late night"));
             await Settle();
             Unselect(window);
-            state.Status = "Editing \"Late night\""; // There's no Equalizer APO here, so previewing leaves an error.
+            state.Status = "Editing \"Late night\"";
         }, "2-editor");
 
         state = Playing("Glass Circuit", "Velvet Static", Genre.Electronic, Color.FromRgb(0x4B, 0x6B, 0xFF), Color.FromRgb(0xD8, 0x4F, 0xC8));
@@ -99,9 +99,12 @@ static class Program
         var window = new MainWindow(state, controller) { WindowState = WindowState.Maximized, AllowClose = true };
         window.Show();
         window.Activate();
-        state.ApoState = ApoState.Ready; // Hides the "install Equalizer APO" banner.
         await Settle();
         await arrange(window);
+        await Settle();
+        // Hides the "install Equalizer APO" banner. Only now that no change is waiting to be written: there's no
+        // Equalizer APO here, so a write would fail and leave its error on screen.
+        state.ApoState = ApoState.Ready;
         await Settle();
         if (state.Status.StartsWith("Couldn't")) throw new InvalidOperationException($"{name} would show an error: {state.Status}");
         Save(name);
