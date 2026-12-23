@@ -1,0 +1,59 @@
+name: Sound DNA window tests
+
+# Shows the real SoundDnaWindow on Windows with a fake host. See docs/sound-dna-ui-tests.md.
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/AutoEqualizer.SoundDna.Tests/**'
+      - '.github/workflows/sound-dna-ui.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/AutoEqualizer.SoundDna.Tests/**'
+      - '.github/workflows/sound-dna-ui.yml'
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'How many times to run the suite'
+        default: '3'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      REPEAT: ${{ inputs.repeat || '3' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build tests/AutoEqualizer.SoundDna.Tests -c Release
+
+      # Every run must pass: this finds timing problems, it doesn't retry failures.
+      - name: Test
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($run in 1..[int]$env:REPEAT) {
+            Write-Output "::group::Run $run of $env:REPEAT"
+            dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --no-build --blame-hang-timeout 2m --blame-hang-dump-type none --logger "trx;LogFileName=run-$run.trx" --logger "console;verbosity=normal" --results-directory TestResults
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+            Write-Output "::endgroup::"
+          }
+          Write-Output "$failed of $env:REPEAT runs failed."
+          if ($failed) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sound-dna-ui-results
+          path: TestResults/**/*.trx
