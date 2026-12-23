@@ -115,6 +115,7 @@ static class Program
         var area = SystemParameters.WorkArea;
         var backdrop = new Window
         {
+            Style = new Style(typeof(Window)), // WPF-UI's own style can't be applied to a borderless window here.
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
             Left = area.Left, Top = area.Top, Width = area.Width, Height = area.Height,
             Background = new LinearGradientBrush(Color.FromRgb(0x1C, 0x24, 0x4A), Color.FromRgb(0x4A, 0x22, 0x5C), 35),
