@@ -48,7 +48,7 @@ jobs:
         run: |
           $latest = gh release view --json tagName --jq .tagName
           if ($LASTEXITCODE) { throw "Couldn't read the latest release." }
-          $dry = if ($env:DRY_RUN -eq 'true') { @('--dry-run') } else { @() }
+          $dry = @(if ($env:DRY_RUN -eq 'true') { '--dry-run' })
           python store/release.py plan $env:BUMP --latest $latest --out plan @dry
           if ($LASTEXITCODE) { exit 1 }
           $version = Get-Content plan/version.txt
@@ -117,7 +117,7 @@ jobs:
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
         run: |
-          $draft = if ($env:DRY_RUN -eq 'true') { @('--draft') } else { @() }
+          $draft = @(if ($env:DRY_RUN -eq 'true') { '--draft' })
           python store/release.py submit --version $env:VERSION --msix dist/AutoEqualizer.msix --shots shots --notes plan/notes.txt @draft
 
       - name: Remove the hidden release if the Store failed
