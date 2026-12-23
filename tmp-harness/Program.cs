@@ -91,7 +91,6 @@ static class P
     {
         var a = await Open();
         Learn(a.M, Genre.Rock, b: 2); await Shot(a.W, "1-question");
-        F<Button>(a.Card, "OnlyButton").Focus(); keybd_event(9, 0, 0, 0); keybd_event(9, 0, 2, 0); await Shot(a.W, "keyboard-focus");
         a.M.Answer(LearningScope.AllGenres); await Shot(a.W, "2-answered");
         Learn(a.M, Genre.Jazz, b: -2); await Shot(a.W, "3-conflict");
         a.M.Dismiss(); await Shot(a.W, "2-dismissed");
@@ -99,6 +98,10 @@ static class P
         Learn(a.M, Genre.Classical, b: 2, mi: -2, t: 2); await Shot(a.W, "question-longest");
         Learn(a.M, Genre.Pop, t: -2);
         File.Delete(a.File); Directory.CreateDirectory(a.File); a.M.Answer(LearningScope.AllGenres); await Shot(a.W, "question-not-saved");
+        a.W.Close();
+
+        a = await Open(); Learn(a.M, Genre.Rock, b: 2); await Idle(200);
+        F<Button>(a.Card, "OnlyButton").Focus(); keybd_event(9, 0, 0, 0); keybd_event(9, 0, 2, 0); await Shot(a.W, "keyboard-focus");
         a.W.Close();
 
         a = await Open(); OpenSettings(a); await Shot(a.W, "4-settings-empty");
@@ -115,7 +118,7 @@ static class P
 
         foreach (var pct in new[] { 125, 150 })
         {
-            a = await Open(); Scale(a.W, pct, 800, 800); await Idle(400);
+            a = await Open(); Scale(a.W, pct, 800, pct == 150 ? 660 : 800); await Idle(400);
             Learn(a.M, Genre.Rock, b: 2); await Shot(a.W, $"scale-{pct}-question");
             a.M.Hide(); Fill(a.M); OpenSettings(a); await Shot(a.W, $"scale-{pct}-settings"); a.W.Close();
         }
@@ -146,7 +149,7 @@ static class P
     static async Task Idle(int ms) { await Task.Delay(ms); await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle); }
     static async Task Shot(Window win, string name)
     {
-        await Idle(450);
+        await Idle(400); if (win.DataContext is AppState st) st.Status = "Rock preset saved"; await Idle(50);
         var h = new WindowInteropHelper(win).Handle; GetWindowRect(h, out var r); int w = r.R - r.L, ht = r.B - r.T;
         nint screen = GetDC(0), mem = CreateCompatibleDC(screen), bmp = CreateCompatibleBitmap(screen, w, ht); SelectObject(mem, bmp);
         BitBlt(mem, 0, 0, w, ht, screen, r.L, r.T, 0x40CC0020);
