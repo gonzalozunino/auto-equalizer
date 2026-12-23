@@ -111,7 +111,7 @@ published.
   without new bullets stops.
 - **Screenshots:** the scenes are in `tools/StoreScreenshots`, their order and captions in `store/screenshots.json`.
 - **Store credential:** the repository secrets `STORE_TENANT_ID`, `STORE_CLIENT_ID` and `STORE_CLIENT_SECRET`, from a
-  Microsoft Entra application with the Manager role in Partner Center. Without them the GitHub release still goes out,
+  Microsoft Entra application with the Developer role in Partner Center. Without them the GitHub release still goes out,
   and the package, screenshots and notes are left in the run's artifact.
 - Don't edit in Partner Center an update this created: Microsoft then blocks it from being sent by the workflow.
 
