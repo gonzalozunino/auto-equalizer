@@ -1,0 +1,280 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Input;
+using AutoEqualizer.Core;
+using AutoEqualizer.Core.Personalization;
+
+namespace AutoEqualizer.SoundDna;
+
+/// <summary>
+/// The listening test that makes a <see cref="SoundProfile"/> for one output: explains it, asks the rounds of a
+/// <see cref="PreferenceSession"/>, then lets the user compare the result and save or discard it.
+/// </summary>
+/// <remarks>
+/// Only the UI. The host shows it with ShowDialog, plays and saves through the three callbacks, and puts the sound back
+/// when it closes, however it closes. DialogResult is true only after a successful save.
+/// </remarks>
+public partial class SoundDnaWindow
+{
+    private readonly Func<EqPreset, bool> _audition;
+    private readonly Func<SoundProfile, double, bool, bool> _compare;
+    private readonly Func<SoundProfile, double, bool> _save;
+    private readonly PreviewThrottle _preview;
+
+    private PreferenceSession? _session;
+    private bool _heardA, _heardB;
+    private SoundProfile? _profile;
+    private bool _after = true;
+    private bool _calling, _closed;
+
+    /// <param name="outputName">The speakers or headphones being calibrated, as shown to the user.</param>
+    /// <param name="audition">Plays one version of a round. False if it couldn't.</param>
+    /// <param name="compare">Plays the result: profile, intensity from 0 to 1, and true for After or false for Before.</param>
+    /// <param name="save">Keeps the profile with its intensity from 0 to 1. False if it couldn't.</param>
+    public SoundDnaWindow(string outputName,
+        Func<EqPreset, bool> audition,
+        Func<SoundProfile, double, bool, bool> compare,
+        Func<SoundProfile, double, bool> save)
+    {
+        _audition = audition;
+        _compare = compare;
+        _save = save;
+        InitializeComponent();
+        _preview = new PreviewThrottle(PlayResult);
+
+        // A small screen at 150% has less room than the usual size.
+        Width = Math.Min(Width, SystemParameters.WorkArea.Width);
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
+
+        IntroOutput.Text = outputName;
+        foreach (var line in new[] { RoundOutput, ResultOutput })
+        {
+            line.Text = outputName;
+            line.ToolTip = outputName; // One line only, so a long name may be cut there.
+        }
+        IntroRounds.Text = $"There are {PreferenceSession.TotalRounds} short rounds. In each one, listen to A and B, then choose "
+            + "the one you prefer, or No difference if you can't tell.";
+        Progress.Maximum = PreferenceSession.TotalRounds;
+        Loaded += (_, _) => StartButton.Focus();
+    }
+
+    private double Intensity01 => Intensity.Value / 100;
+
+    private void OnStart(object sender, RoutedEventArgs e)
+    {
+        if (_session is not null) return;
+        _session = new PreferenceSession(Random.Shared.Next());
+        IntroStep.Visibility = StartButton.Visibility = Visibility.Collapsed;
+        RoundStep.Visibility = Visibility.Visible;
+        ShowRound(_session);
+    }
+
+    private void ShowRound(PreferenceSession session)
+    {
+        _heardA = _heardB = false;
+        RoundHeading.Text = $"Round {session.CompletedRounds + 1} of {PreferenceSession.TotalRounds}";
+        Progress.Value = session.CompletedRounds;
+        RoundStatus.Text = "Listen to A and B first, then choose.";
+        ShowError(null);
+        MarkRound(playing: null);
+        Scroller.ScrollToTop();
+        ListenA.Focus();
+        Announce(RoundHeading);
+    }
+
+    private void OnListenA(object sender, RoutedEventArgs e) => Listen(isA: true);
+
+    private void OnListenB(object sender, RoutedEventArgs e) => Listen(isA: false);
+
+    private void Listen(bool isA)
+    {
+        if (_session is not { IsComplete: false } session) return;
+        var pair = session.NextPair();
+        if (Call(() => _audition(isA ? pair.A : pair.B)) is not { } played) return;
+
+        var name = isA ? "A" : "B";
+        if (!played)
+        {
+            MarkRound(playing: null);
+            RoundStatus.Text = _heardA && _heardB ? "Choose when you're ready." : "Listen to A and B first, then choose.";
+            ShowError($"Couldn't play version {name}. You're still in the same round: press Listen {name} to try again.");
+            return;
+        }
+        if (isA) _heardA = true;
+        else _heardB = true;
+        ShowError(null);
+        MarkRound(playing: name);
+        RoundStatus.Text = $"Playing version {name}. "
+            + (_heardA && _heardB ? "Choose when you're ready." : $"Now listen to {(isA ? "B" : "A")}.");
+        Announce(RoundStatus);
+    }
+
+    private void MarkRound(string? playing)
+    {
+        Mark(ListenA, StateA, "A", _heardA);
+        Mark(ListenB, StateB, "B", _heardB);
+        VoteA.IsEnabled = VoteNone.IsEnabled = VoteB.IsEnabled = _heardA && _heardB;
+
+        void Mark(Button button, TextBlock state, string name, bool heard)
+        {
+            button.Tag = playing == name ? "On" : null;
+            state.Text = playing == name ? "Playing now" : heard ? "Heard, play again" : "Not heard yet";
+            AutomationProperties.SetName(button, $"Listen {name}, {state.Text}");
+        }
+    }
+
+    private void OnVoteA(object sender, RoutedEventArgs e) => Vote(PreferenceVote.A);
+
+    private void OnVoteB(object sender, RoutedEventArgs e) => Vote(PreferenceVote.B);
+
+    private void OnVoteNone(object sender, RoutedEventArgs e) => Vote(PreferenceVote.NoDifference);
+
+    private void Vote(PreferenceVote vote)
+    {
+        // Both flags go back to false for the next pair, so a second click can't vote it unheard.
+        if (_calling || _session is not { IsComplete: false } session || !_heardA || !_heardB) return;
+        session.Vote(vote);
+        if (session.IsComplete) ShowResult(session.Finish());
+        else ShowRound(session);
+    }
+
+    private void ShowResult(SoundProfile profile)
+    {
+        _profile = profile;
+        RoundStep.Visibility = Visibility.Collapsed;
+        ResultStep.Visibility = SaveButton.Visibility = Visibility.Visible;
+        CancelButton.Content = "Discard";
+        ShowError(null);
+
+        ResultHeading.Text = profile.IsNeutral ? "No clear preference found" : "Your sound profile";
+        ResultText.Text = profile.IsNeutral
+            ? "Your answers didn't lean toward any tone, so this profile changes nothing. Before and After sound the same at any intensity."
+            : "This is what your answers added or took away in each band. Compare it, and discard it if you don't prefer After. "
+              + "With some presets, After can play a little quieter.";
+        Curve.Offsets = profile.OffsetsDb;
+        ShowIntensity();
+
+        Scroller.ScrollToTop();
+        ResultHeading.Focus();
+        _preview.RunNow(); // The last round is still playing: switch to what the screen shows.
+    }
+
+    private void OnBefore(object sender, RoutedEventArgs e) => Compare(after: false);
+
+    private void OnAfter(object sender, RoutedEventArgs e) => Compare(after: true);
+
+    private void Compare(bool after)
+    {
+        if (_calling) return;
+        _after = after;
+        _preview.RunNow();
+        Announce(ResultStatus);
+    }
+
+    private void OnIntensityChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_profile is null) return;
+        ShowIntensity();
+        _preview.Request();
+    }
+
+    private void ShowIntensity()
+    {
+        IntensityText.Text = $"{Intensity.Value:0}%";
+        Curve.Intensity = Intensity01;
+    }
+
+    private void PlayResult()
+    {
+        if (_profile is not { } profile || _closed) return;
+        if (_calling)
+        {
+            _preview.RunLater(); // The host is still busy with another call; don't lose the latest value.
+            return;
+        }
+        var (intensity, after) = (Intensity01, _after);
+        if (Call(() => _compare(profile, intensity, after)) is not { } played) return;
+
+        var name = after ? "After" : "Before";
+        MarkResult(played ? after : null);
+        ShowError(played ? null : $"Couldn't play {name}. Press {name} to try again.");
+        if (played) ResultStatus.Text = after ? $"Playing After, with your profile at {intensity * 100:0}%." : "Playing Before, without your profile.";
+    }
+
+    private void MarkResult(bool? playingAfter)
+    {
+        BeforeButton.Tag = playingAfter == false ? "On" : null;
+        AfterButton.Tag = playingAfter == true ? "On" : null;
+        if (playingAfter is null) ResultStatus.Text = "Press Before or After to listen.";
+    }
+
+    private void OnSave(object sender, RoutedEventArgs e)
+    {
+        if (_profile is not { } profile || _calling) return;
+        var latestNotPlayed = _preview.Cancel();
+        if (Call(() => _save(profile, Intensity01)) is not { } saved) return;
+        if (saved)
+        {
+            DialogResult = true; // Also closes the window.
+            return;
+        }
+        if (latestNotPlayed) MarkResult(null);
+        ShowError("Couldn't save your profile. It's still here: press Save to try again.");
+    }
+
+    private void OnCancel(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        // Holding Enter would press whatever gets the focus next.
+        if (e is { Key: Key.Enter, IsRepeat: true }) e.Handled = true;
+        base.OnPreviewKeyDown(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.Key != Key.Escape) return;
+        e.Handled = true;
+        Close();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _closed = true;
+        _preview.Cancel();
+        base.OnClosed(e);
+    }
+
+    /// <summary>
+    /// Runs a host callback. Null means its answer no longer matters: another one was running, or the host closed the
+    /// window meanwhile (the output changed).
+    /// </summary>
+    private bool? Call(Func<bool> callback)
+    {
+        if (_calling || _closed) return null;
+        _calling = true;
+        try
+        {
+            var succeeded = callback();
+            return _closed ? null : succeeded;
+        }
+        finally
+        {
+            _calling = false;
+        }
+    }
+
+    private void ShowError(string? message)
+    {
+        ErrorText.Text = message ?? "";
+        ErrorPanel.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        if (message is not null) Announce(ErrorText);
+    }
+
+    /// <summary>Tells screen readers that a live text changed; WPF doesn't do it by itself.</summary>
+    private static void Announce(TextBlock text) =>
+        UIElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+}
