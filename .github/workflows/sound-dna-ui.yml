@@ -4,6 +4,7 @@ name: Sound DNA window tests
 on:
   pull_request:
     paths:
+      - '.tmp-mutations/**'
       - 'src/**'
       - 'tests/AutoEqualizer.SoundDna.Tests/**'
       - '.github/workflows/sound-dna-ui.yml'
@@ -57,3 +58,46 @@ jobs:
         with:
           name: sound-dna-ui-results
           path: TestResults/**/*.trx
+
+  stability:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build tests/AutoEqualizer.SoundDna.Tests -c Release
+      - shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($run in 1..10) {
+            dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --no-build --blame-hang-timeout 2m --blame-hang-dump-type none
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          Write-Output "STABILITY $failed of 10 runs failed."
+          if ($failed) { exit 1 }
+
+  mutation:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        change: [vote-gate-ui, double-vote, failed-audition-counts, votes-swapped, save-without-preview, save-skips-waiting-value, preview-clears-save-error, no-cancel-on-close, result-after-close-used, reentrant-calls, busy-value-lost, no-throttle, no-trailing, enter-repeat, esc-ignored]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: python .tmp-mutations/mutate.py ${{ matrix.change }}
+      - run: dotnet build tests/AutoEqualizer.SoundDna.Tests -c Release
+      - shell: pwsh
+        run: |
+          dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --no-build --blame-hang-timeout 2m --blame-hang-dump-type none --logger "console;verbosity=normal"
+          if ($LASTEXITCODE -eq 0) { Write-Output "MUTATION SURVIVED"; exit 1 }
+          Write-Output "MUTATION CAUGHT"; exit 0
