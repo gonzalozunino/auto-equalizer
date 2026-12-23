@@ -1,28 +1,42 @@
 namespace AutoEqualizer.Core.Personalization.Learning;
 
+/// <summary>A tone and the genre whose edits taught it.</summary>
+public readonly record struct LearnedTone(Genre Genre, Tone Tone);
+
 /// <summary>Something the edits of a genre have in common, and the question about it: only here, or everywhere?</summary>
 /// <param name="Output">The output it was learned on. An answer only counts there.</param>
 /// <param name="Replaces">
-/// The genre an opposite "all genres" answer came from, if there is one. Answering "all genres" replaces it. If it is this
-/// same genre, the listener changed their mind, and either answer ends it.
+/// Opposite "all genres" answers, which answering "all genres" replaces. One from this same genre means the listener changed
+/// their mind, and either answer ends it.
 /// </param>
-public sealed record LearningSuggestion(Guid Output, Genre Genre, IReadOnlyList<Tone> Tones, Genre? Replaces)
+public sealed record LearningSuggestion(Guid Output, Genre Genre, IReadOnlyList<Tone> Tones, IReadOnlyList<LearnedTone> Replaces)
 {
-    /// <summary>For example "You often raise the bass and lower the treble in Rock."</summary>
-    public string Text
+    /// <summary>For example "You seem to enjoy more bass and less treble in Rock."</summary>
+    public string Text =>
+        $"You {(Replaces.Any(r => r.Genre == Genre) ? "now " : "")}seem to enjoy {ToneText.Describe(Tones)} in {Genre.DisplayName()}.";
+
+    /// <summary>For example "Apply it to other genres too?", or what that would replace.</summary>
+    public string Question
     {
         get
         {
-            var parts = Tones.Select(t => $"{(t.Direction > 0 ? "raise" : "lower")} the {t.Region.ToString().ToLowerInvariant()}").ToArray();
-            var list = parts.Length == 1 ? parts[0] : $"{string.Join(", ", parts[..^1])} and {parts[^1]}";
-            return $"You often {list} in {Genre.DisplayName()}.";
+            var one = Tones.Count == 1;
+            if (Replaces.Count == 0) return $"Apply {(one ? "it" : "them")} to other genres too?";
+            var current = ToneText.Describe(Replaces.Select(r => r.Tone));
+            if (Replaces.All(r => r.Genre == Genre)) return $"Your other genres still get {current}. Change them too?";
+            var sources = ToneText.Join(Replaces.Select(r => r.Genre.DisplayName()).Distinct());
+            return $"Your other genres get {current}, learned from {sources}. Apply {(one ? "this" : "these")} instead?";
         }
     }
 }
 
 /// <summary>One line in Settings.</summary>
 /// <param name="Confirmed">False if the user hasn't answered, or closed the question. It applies to its own genre anyway.</param>
-public sealed record LearnedPreference(Genre Genre, Tone Tone, LearningScope Scope, bool Confirmed);
+/// <param name="ShiftDb">
+/// The change on the band that moves most, before the calibration's limits: in its genre, or in the others if it applies to
+/// all of them. Null if it isn't in use because the genre's newer edits say the opposite.
+/// </param>
+public sealed record LearnedPreference(Genre Genre, Tone Tone, LearningScope Scope, bool Confirmed, double? ShiftDb);
 
 /// <summary>
 /// What each output has learned from saved EQ edits. A preference stays in its genre until the user says it applies
@@ -42,6 +56,9 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
 
     /// <summary>True right after an answer, a dismissal or a removal, until anything else changes.</summary>
     public bool CanUndo => _undo is not null;
+
+    /// <summary>False if the output's data can't be read. See <see cref="Select"/>.</summary>
+    public bool Readable => _readable;
 
     private string FileFor(Guid output) => Path.Combine(folder, output.ToString("N") + ".json");
 
@@ -101,8 +118,9 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
             .Select(region => new Tone(region, PreferenceDetector.Direction(shift, region)))
             .Where(tone => tone.Direction != 0 && !IsSettled(genre, tone)).ToArray();
         if (tones.Length == 0) return null;
-        var replaced = tones.Select(tone => Everywhere(tone.Region)).FirstOrDefault(d => d is not null);
-        return new LearningSuggestion(output, genre, tones, replaced?.Genre);
+        var replaced = tones.Select(tone => Everywhere(tone.Region)).OfType<Decision>()
+            .Select(d => new LearnedTone(d.Genre, new Tone(d.Region, d.Direction)));
+        return new LearningSuggestion(output, genre, tones, [.. replaced]);
     }
 
     /// <summary>Everything learned on this output, for Settings.</summary>
@@ -117,9 +135,15 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
                 foreach (var region in PreferenceDetector.Regions)
                 {
                     var decision = DecisionFor(genre, region);
-                    if (decision is not null) list.Add(new(genre, new(region, decision.Direction), decision.Scope, true));
                     var direction = PreferenceDetector.Direction(detected, region);
-                    if (direction != 0 && direction != decision?.Direction) list.Add(new(genre, new(region, direction), LearningScope.ThisGenre, false));
+                    if (decision is not null)
+                    {
+                        var used = decision.Scope == LearningScope.AllGenres || direction == 0 ? decision.ShiftDb
+                            : direction == decision.Direction ? detected : null;
+                        list.Add(new(genre, new(region, decision.Direction), decision.Scope, true, used is null ? null : Peak(used, region)));
+                    }
+                    if (direction != 0 && direction != decision?.Direction)
+                        list.Add(new(genre, new(region, direction), LearningScope.ThisGenre, false, Peak(detected, region)));
                 }
             }
             return list;
@@ -145,7 +169,9 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
     /// <summary>Changes where a preference applies, from Settings.</summary>
     public bool SetScope(Guid output, LearnedPreference preference, LearningScope scope)
     {
-        if (!IsCurrent(output) || !Enum.IsDefined(scope) || !Preferences.Contains(preference)) return false;
+        if (!IsCurrent(output) || !Enum.IsDefined(scope)) return false;
+        // The amount may have moved on since the list was shown. That doesn't make it another preference.
+        if (!Preferences.Any(p => p with { ShiftDb = preference.ShiftDb } == preference)) return false;
         var (genre, region) = (preference.Genre, preference.Tone.Region);
         var shift = DecisionFor(genre, region) is { } decision && decision.Direction == preference.Tone.Direction
             ? decision.ShiftDb : Detected(genre);
@@ -228,6 +254,13 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
         return new SoundProfile(calibration.Version, offsets);
     }
 
+    /// <summary>The band that moves most, among those that go the way the region goes.</summary>
+    private static double Peak(double[] shift, ToneRegion region)
+    {
+        var direction = PreferenceDetector.Direction(shift, region);
+        return shift.Take(PreferenceDetector.Bands(region)).MaxBy(x => x * direction);
+    }
+
     private double[] Detected(Genre genre) =>
         PreferenceDetector.Shift(_state.Changes.Where(c => c.Genre == genre).Select(c => c.DeltaDb).ToArray());
 
@@ -259,7 +292,7 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
 
     private bool IsOpen(LearningSuggestion suggestion) =>
         IsCurrent(suggestion.Output) && SuggestionFor(suggestion.Genre) is { } now && now.Tones.SequenceEqual(suggestion.Tones)
-        && now.Replaces == suggestion.Replaces;
+        && now.Replaces.SequenceEqual(suggestion.Replaces);
 
     /// <summary>Nothing changes in memory unless it is on disk.</summary>
     private bool Store(LearningState next, bool undoable = false)

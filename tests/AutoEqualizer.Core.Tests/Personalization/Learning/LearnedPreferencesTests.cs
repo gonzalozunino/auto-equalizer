@@ -54,8 +54,9 @@ public sealed class LearnedPreferencesTests : IDisposable
         Assert.Null(Edit(Genre.Rock, 2, bass: 2));
         Assert.Equal(0, Bass(Genre.Rock));
         var asked = Edit(Genre.Rock, bass: 2);
-        Assert.Equal("You often raise the bass in Rock.", asked!.Text);
-        Assert.Null(asked.Replaces);
+        Assert.Equal("You seem to enjoy more bass in Rock.", asked!.Text);
+        Assert.Equal("Apply it to other genres too?", asked.Question);
+        Assert.Empty(asked.Replaces);
     }
 
     [Fact]
@@ -78,11 +79,76 @@ public sealed class LearnedPreferencesTests : IDisposable
     }
 
     [Theory]
-    [InlineData(2, 0, 0, "You often raise the bass in Hip-hop.")]
-    [InlineData(2, 0, -2, "You often raise the bass and lower the treble in Hip-hop.")]
-    [InlineData(-2, 1, 2, "You often lower the bass, raise the mids and raise the treble in Hip-hop.")]
-    public void QuestionsNameThePartsThatMove(double bass, double mids, double treble, string text) =>
-        Assert.Equal(text, Edit(Genre.HipHop, 3, bass, mids, treble)!.Text);
+    [InlineData(2, 0, 0, "You seem to enjoy more bass in Hip-hop.", "Apply it to other genres too?")]
+    [InlineData(2, 0, -2, "You seem to enjoy more bass and less treble in Hip-hop.", "Apply them to other genres too?")]
+    [InlineData(-2, 1, 2, "You seem to enjoy less bass, more mids and more treble in Hip-hop.", "Apply them to other genres too?")]
+    public void QuestionsNameThePartsThatMove(double bass, double mids, double treble, string text, string question)
+    {
+        var asked = Edit(Genre.HipHop, 3, bass, mids, treble)!;
+        Assert.Equal((text, question), (asked.Text, asked.Question));
+    }
+
+    [Fact]
+    public void QuestionsSayWhatAllGenresWouldReplace()
+    {
+        _learned.Answer(Edit(Genre.Rock, 3, bass: 2)!, LearningScope.AllGenres);
+        var other = Edit(Genre.Jazz, 3, bass: -2, treble: 2)!;
+        Assert.Equal("You seem to enjoy less bass and more treble in Jazz.", other.Text);
+        Assert.Equal("Your other genres get more bass, learned from Rock. Apply these instead?", other.Question);
+
+        var turned = Edit(Genre.Rock, 12, bass: -2)!;
+        Assert.Equal("You now seem to enjoy less bass in Rock.", turned.Text);
+        Assert.Equal("Your other genres still get more bass. Change them too?", turned.Question);
+    }
+
+    // What Settings shows
+
+    [Fact]
+    public void PreferencesSayHowMuchTheyChange()
+    {
+        double[] after = [0.8, 1.6, 0.8, 0, 0, 0, 0, -2, -2, -2];
+        for (var i = 0; i < 3; i++) Assert.True(_learned.Record(Speakers, Genre.Rock, new double[10], after, out _));
+        Assert.Equal([0.4, -0.5], _learned.Preferences.Select(p => Math.Round(p.ShiftDb!.Value, 9))); // The band that moves most.
+    }
+
+    [Theory]
+    [InlineData(0.5, true, "up to +0.5 dB · learned from Rock")]
+    [InlineData(-1.0, false, "up to −1.0 dB · learned from Rock · not confirmed yet")]
+    [InlineData(null, true, "learned from Rock · not in use, your latest edits say the opposite")]
+    public void TheAmountIsWrittenTheSameInEveryCountry(double? shift, bool confirmed, string text)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new("es-AR"); // Uses a decimal comma.
+        try { Assert.Equal(text, ToneText.Detail(new(Genre.Rock, new(ToneRegion.Bass, 1), LearningScope.ThisGenre, confirmed, shift))); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
+    [Fact]
+    public void APreferenceForAllGenresShowsWhatTheOthersGet()
+    {
+        _learned.Answer(Edit(Genre.Rock, 3, bass: 2)!, LearningScope.AllGenres);
+        Edit(Genre.Rock, 3, bass: 2); // Rock itself moves on to 1 dB.
+        Assert.Equal(0.5, Assert.Single(_learned.Preferences).ShiftDb!.Value, 9);
+        Assert.Equal(0.5, Bass(Genre.Jazz), 9);
+    }
+
+    [Fact]
+    public void APreferenceThatNewEditsContradictHasNoAmount()
+    {
+        _learned.Answer(Edit(Genre.Rock, 3, bass: 2)!, LearningScope.ThisGenre);
+        Edit(Genre.Rock, 12, bass: -2);
+        Assert.Equal([null, -1.0], _learned.Preferences.Select(p => p.ShiftDb));
+        Assert.Equal(-1, Bass(Genre.Rock), 9);
+    }
+
+    [Fact]
+    public void AScopeCanBeChangedEvenIfTheAmountMovedOn()
+    {
+        Edit(Genre.Rock, 3, bass: 2);
+        var shown = Assert.Single(_learned.Preferences);
+        Edit(Genre.Rock, bass: 2);
+        Assert.True(_learned.SetScope(Speakers, shown, LearningScope.AllGenres));
+    }
 
     [Fact]
     public void AnAnswerAboutTheBassDoesNotSettleTheTreble()
@@ -131,7 +197,7 @@ public sealed class LearnedPreferencesTests : IDisposable
     {
         _learned.Answer(Edit(Genre.Rock, 3, bass: 2)!, LearningScope.AllGenres);
         var asked = Edit(Genre.Jazz, 3, bass: -2)!;
-        Assert.Equal(Genre.Rock, asked.Replaces);
+        Assert.Equal([new LearnedTone(Genre.Rock, new(ToneRegion.Bass, 1))], asked.Replaces);
         Assert.Equal(-0.5, Bass(Genre.Jazz), 9);
         Assert.Equal(0.5, Bass(Genre.Pop), 9);
     }
@@ -164,7 +230,7 @@ public sealed class LearnedPreferencesTests : IDisposable
         Assert.Equal([new Tone(ToneRegion.Bass, -1)], asked.Tones);
         Assert.True(Bass(Genre.Rock) < 0);
         Assert.Equal(0.5, Bass(Genre.Jazz), 9); // What was confirmed stays until there is a new answer.
-        Assert.Equal(Genre.Rock, asked.Replaces);
+        Assert.Equal([new LearnedTone(Genre.Rock, new(ToneRegion.Bass, 1))], asked.Replaces);
         Assert.True(_learned.Answer(asked, LearningScope.ThisGenre));
         Assert.Equal(0, Bass(Genre.Jazz));
     }
@@ -179,7 +245,7 @@ public sealed class LearnedPreferencesTests : IDisposable
         Assert.True(Bass(Genre.Rock) > 0);
         Assert.Equal(0, Bass(Genre.Jazz));
         Assert.Null(Open().SuggestionFor(Genre.Rock));
-        Assert.Equal([new LearnedPreference(Genre.Rock, new(ToneRegion.Bass, 1), LearningScope.ThisGenre, false)], _learned.Preferences);
+        Assert.Equal([new LearnedPreference(Genre.Rock, new(ToneRegion.Bass, 1), LearningScope.ThisGenre, false, 1)], _learned.Preferences);
     }
 
     [Fact]

@@ -172,7 +172,7 @@ internal sealed class TestDialog
         await Finished();
     }
 
-    private static void Invoke(UIElement button) =>
+    public static void Invoke(UIElement button) =>
         ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
 
     public Task Hear(string version) => Click("Listen" + version);
@@ -224,10 +224,12 @@ internal sealed class TestDialog
     public void KeyDown(Key key) => Send(key, Keyboard.PreviewKeyDownEvent);
     public void KeyUp(Key key) => Send(key, Keyboard.PreviewKeyUpEvent);
 
-    private void Send(Key key, RoutedEvent what)
+    private void Send(Key key, RoutedEvent what) => Send(Window, key, what);
+
+    public static void Send(Window window, Key key, RoutedEvent what)
     {
-        if (PresentationSource.FromVisual(Window) is not { } source) return; // The key press closed the window.
-        Assert.True(Window.IsKeyboardFocusWithin, "The window doesn't have the keyboard focus.");
+        if (PresentationSource.FromVisual(window) is not { } source) return; // The key press closed the window.
+        Assert.True(window.IsKeyboardFocusWithin, "The window doesn't have the keyboard focus.");
         InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = what });
     }
 
