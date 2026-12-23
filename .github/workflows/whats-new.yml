@@ -1,0 +1,18 @@
+name: What's new
+
+# The release takes its notes from the pull requests, so one that changes the app has to say what users will notice.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  whats-new:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # The merge commit and what it's compared with.
+      - run: python3 store/release.py check-pr "$GITHUB_EVENT_PATH"

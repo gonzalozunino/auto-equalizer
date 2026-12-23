@@ -26,7 +26,7 @@ AutoEqualizer is not affiliated with Spotify, Apple or Equalizer APO.
 Tunes your equalizer to the genre of every song, automatically.
 
 ## What's new in this version
-Comes from `store/whats-new.md` at each release.
+Comes from the merged pull requests at each release. See Releasing in the README.
 
 ## Product features (up to 20, 200 characters each)
 - Switches the EQ preset to match each song's genre, automatically

@@ -1,7 +1,7 @@
 name: Release
 
 # One run does it all: works out the version, builds, takes the Store screenshots, publishes the GitHub release and
-# sends the update to the Microsoft Store. Start it with ./release.ps1, or here with "Run workflow". See the README.
+# sends the update to the Microsoft Store. Start it with ./release.sh, or here with "Run workflow". See the README.
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read # The notes come from their descriptions.
 
 concurrency: release
 
@@ -40,7 +41,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # The notes are compared with the previous release.
+          fetch-depth: 0 # The notes cover everything since the previous release.
 
       - name: Version and notes
         env:

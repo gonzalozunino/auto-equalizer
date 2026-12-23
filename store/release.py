@@ -1,10 +1,12 @@
 """Works out the next release and sends it to the Microsoft Store. Used by .github/workflows/release.yml.
 
   release.py plan patch|minor|major --latest v0.3.0 --out DIR   next version and its notes (version.txt, notes.txt)
+  release.py check-pr EVENT.json                                does this pull request say what's new for users?
   release.py check                                              can the Store take a submission right now?
   release.py submit --version 0.4.0 --msix FILE --shots DIR --notes FILE [--draft]
 
-check and submit read STORE_TENANT_ID, STORE_CLIENT_ID and STORE_CLIENT_SECRET. Only the standard library is needed.
+plan reads the merged pull requests from GitHub (GH_REPO, GH_TOKEN). check and submit read STORE_TENANT_ID,
+STORE_CLIENT_ID and STORE_CLIENT_SECRET. Only the standard library is needed.
 API reference: https://learn.microsoft.com/windows/uwp/monetize/manage-app-submissions
 """
 import argparse
@@ -20,14 +22,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from collections import Counter
 from pathlib import Path
 
 STORE_ID = "9NMLTRLR9CQ0"
 LANGUAGE = "en-us"
-NOTES_FILE = "store/whats-new.md"
+APP_FOLDER = "src"  # A change outside it never reaches users.
 NOTES_LIMIT = 1500
+PR_LIMIT = 600
 CAPTION_LIMIT = 200
+GITHUB = "https://api.github.com"
 API = "https://manage.devcenter.microsoft.com"
 LOGIN = "https://login.microsoftonline.com"
 BLOCK_SIZE = 4 * 1024 * 1024
@@ -35,6 +38,26 @@ BLOCK_SIZE = 4 * 1024 * 1024
 
 class ReleaseError(Exception):
     """Something the person releasing has to know about. Shown without a traceback."""
+
+
+# ---------- Requests ----------
+
+def send(method, url, body=None, headers=None, wait=time.sleep):
+    attempts = 4 if method in ("GET", "PUT") else 1  # A repeated POST could create or commit twice.
+    for attempt in range(1, attempts + 1):
+        try:
+            request = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError as e:
+            detail = f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:1000]}"
+            retry = e.code == 429 or e.code >= 500
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            detail, retry = str(e), True
+        if not retry or attempt == attempts:
+            # Without the query: an upload address carries its own key there.
+            raise ReleaseError(f"{method} {url.split('?')[0]} failed. {detail}")
+        wait(5 * attempt)
 
 
 # ---------- Version and notes ----------
@@ -47,37 +70,76 @@ def next_version(latest, bump):
     return {"major": f"{major + 1}.0.0", "minor": f"{major}.{minor + 1}.0", "patch": f"{major}.{minor}.{patch + 1}"}[bump]
 
 
-def bullets(text):
-    return [line[2:].strip() for line in text.splitlines() if line.startswith("- ") and line[2:].strip()]
+def git(*args):
+    result = subprocess.run(["git", *args], capture_output=True, encoding="utf-8")
+    if result.returncode:
+        raise ReleaseError(f"git {' '.join(args)} failed. {result.stderr.strip()}")
+    return result.stdout
 
 
-def new_notes(now, before, required=True):
-    """Bullets in the file now that weren't there at the last release, in file order. A dry run can go without."""
-    old = Counter(bullets(before))
-    fresh = []
-    for bullet in bullets(now):
-        if old[bullet]:
-            old[bullet] -= 1
-        else:
-            fresh.append(bullet)
-    if not fresh and not required:
-        return "- (No notes yet)"
-    if not fresh:
-        raise ReleaseError(f"Nothing new to announce: add at least one bullet to {NOTES_FILE} first.")
-    notes = "\n".join(f"- {bullet}" for bullet in fresh)
-    if len(notes) > NOTES_LIMIT:
-        raise ReleaseError(f"The notes are {len(notes)} characters long and the Store takes {NOTES_LIMIT}.")
+def section(body):
+    """The bullets under "What's new" in a pull request's description. [] if it says None; None if it says nothing."""
+    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.S)
+    match = re.search(r"^#{1,6}[ \t]*What['\u2019]s new[ \t]*:?[ \t]*\r?$(.*?)(?=^#{1,6}[ \t]|\Z)", text, re.S | re.M | re.I)
+    if not match:
+        return None
+    lines = [line.strip() for line in match[1].splitlines() if line.strip()]
+    found = [line[2:].strip() for line in lines if re.match(r"[-*] \S", line)]
+    if [f.rstrip(".").lower() for f in found or lines[:1]] == ["none"]:
+        return []
+    return found or None
+
+
+def changes_app(commit):
+    return bool(git("diff", "--name-only", f"{commit}^1", commit, "--", APP_FOLDER).strip())
+
+
+def pull_request(number):
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GH_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+    url = f"{GITHUB}/repos/{os.environ['GH_REPO']}/pulls/{number}"
+    return json.loads(send("GET", url, headers=headers))
+
+
+def notes_since(tag, read=pull_request):
+    """What users will notice since a release, newest first. A change that doesn't say uses its commit's title."""
+    notes = []
+    for commit in git("log", "--first-parent", "--format=%H", f"{tag}..HEAD").split():
+        if not changes_app(commit):
+            continue
+        subject, _, rest = git("log", "-1", "--format=%B", commit).strip().partition("\n")
+        merged = re.match(r"Merge pull request #(\d+)", subject) or re.search(r" \(#(\d+)\)$", subject)
+        found = None
+        if merged:
+            pr = read(merged[1])
+            # A description can be edited after merging, so only the repository's own people's is used.
+            if pr.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR"):
+                found = section(pr.get("body"))
+        if found is None:
+            title = (rest.strip().splitlines() or [subject])[0] if subject.startswith("Merge ") else subject
+            found = [re.sub(r" \(#\d+\)$", "", title)]
+            print(f"{commit[:7]} doesn't say what's new, so its title is used: {found[0]}")
+        notes += [note for note in found if note not in notes]
     return notes
 
 
-def file_at(tag, path):
-    """The file as it was in a release; empty if that release didn't have it."""
-    git = lambda *a: subprocess.run(["git", *a], capture_output=True, encoding="utf-8")
-    if git("rev-parse", "--verify", f"{tag}^{{commit}}").returncode:
-        raise ReleaseError(f"The tag {tag} isn't in this checkout.")
-    if not git("ls-tree", "--name-only", tag, "--", path).stdout.strip():
-        return ""
-    return git("show", f"{tag}:{path}").stdout
+def format_notes(notes):
+    """As a list that fits in the Store. The oldest are left out if there are too many."""
+    lines = [f"- {note}" for note in notes]
+    while len("\n".join(lines)) > NOTES_LIMIT:
+        print(f"Left out, the Store takes {NOTES_LIMIT} characters: {lines.pop()}")
+    return "\n".join(lines)
+
+
+def check_pr(body):
+    found = section(body)
+    if found is None:
+        raise ReleaseError("This changes the app, so its description needs a \"## What's new\" section: one bullet for each "
+                           "thing users will notice, in plain English, or None.")
+    if len("\n".join(found)) > PR_LIMIT:
+        raise ReleaseError(f"What's new is too long. Keep it under {PR_LIMIT} characters: the Store takes {NOTES_LIMIT} for the whole release.")
+    return found
 
 
 # ---------- Microsoft Store ----------
@@ -94,22 +156,8 @@ class Store:
             raise ReleaseError(f"Microsoft didn't accept the Store credential. It may have expired. {e}") from None
         self._auth = {"Authorization": f"Bearer {json.loads(reply)['access_token']}"}
 
-    def _send(self, method, url, body=None, headers=None):
-        attempts = 4 if method in ("GET", "PUT") else 1  # A repeated POST could create or commit twice.
-        for attempt in range(1, attempts + 1):
-            try:
-                request = urllib.request.Request(url, data=body, method=method, headers=headers or {})
-                with urllib.request.urlopen(request, timeout=120) as response:
-                    return response.read()
-            except urllib.error.HTTPError as e:
-                detail = f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:1000]}"
-                retry = e.code == 429 or e.code >= 500
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-                detail, retry = str(e), True
-            if not retry or attempt == attempts:
-                # Without the query: an upload address carries its own key there.
-                raise ReleaseError(f"{method} {url.split('?')[0]} failed. {detail}")
-            self._wait(5 * attempt)
+    def _send(self, *args):
+        return send(*args, wait=self._wait)
 
     def _call(self, method, path="", body=None):
         # The type goes on every call: the Store refuses a POST without it even when there's nothing to send.
@@ -252,6 +300,7 @@ def main(argv=None):
     plan.add_argument("--latest", required=True)
     plan.add_argument("--out", required=True, type=Path)
     plan.add_argument("--dry-run", action="store_true", help="don't stop when there are no new notes")
+    commands.add_parser("check-pr").add_argument("event", type=Path)
     commands.add_parser("check")
     send = commands.add_parser("submit")
     for name in ("--version", "--msix", "--shots", "--notes"):
@@ -261,12 +310,20 @@ def main(argv=None):
 
     if args.command == "plan":
         version = next_version(args.latest, args.bump)
-        notes = new_notes(Path(NOTES_FILE).read_text(encoding="utf-8"), file_at(args.latest, NOTES_FILE),
-                          required=not args.dry_run)
+        notes = format_notes(notes_since(args.latest))
+        if not notes and not args.dry_run:
+            raise ReleaseError(f"Nothing that users would notice has changed since {args.latest}, so there's nothing to release.")
+        notes = notes or "- (No notes yet)"
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "version.txt").write_text(version, encoding="utf-8")
         (args.out / "notes.txt").write_text(notes, encoding="utf-8")
         print(f"{args.latest} -> v{version}\n\n{notes}")
+    elif args.command == "check-pr":
+        if not changes_app("HEAD"):
+            print("It doesn't change the app, so there's nothing to announce.")
+        else:
+            body = json.loads(args.event.read_text(encoding="utf-8"))["pull_request"]["body"]
+            print("\n".join(f"- {note}" for note in check_pr(body)) or "Nothing that users will notice.")
     elif args.command == "check":
         store_from_env().blocking_draft()
         print("The Store is ready for a new submission.")

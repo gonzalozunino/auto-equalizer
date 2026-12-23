@@ -96,19 +96,21 @@ dotnet run --project src/AutoEqualizer
 ## Releasing
 
 ```
-./release.ps1 patch            # fixes: 0.3.0 -> 0.3.1
-./release.ps1 minor            # new features: 0.3.0 -> 0.4.0
-./release.ps1 minor -DryRun    # try it without publishing anything
+./release.sh patch              # fixes: 0.3.0 -> 0.3.1
+./release.sh minor              # new features: 0.3.0 -> 0.4.0
+./release.sh minor --dry-run    # try it without publishing anything
 ```
 
-Or open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml) and press
+It runs in Git Bash and needs [GitHub CLI](https://cli.github.com). Or open
+[Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml) and press
 **Run workflow**. It works out the version, runs the tests, builds the installer, the portable exe and the Store package,
 takes the Store screenshots from the real windows, publishes the GitHub release and sends the update to the Microsoft
 Store, where it goes live by itself once certified. If a step fails before the Store accepts the update, nothing is
 published.
 
-- **Notes:** each pull request that changes something users notice adds a bullet to `store/whats-new.md`. A release
-  without new bullets stops.
+- **Notes:** taken from the "What's new" section of the pull requests merged since the last release, if they change
+  something in `src`. A check asks for that section. A change without it is announced with its commit's title. If nothing
+  users would notice has changed, the release stops.
 - **Screenshots:** the scenes are in `tools/StoreScreenshots`, their order and captions in `store/screenshots.json`.
 - **Store credential:** the repository secrets `STORE_TENANT_ID`, `STORE_CLIENT_ID` and `STORE_CLIENT_SECRET`, from a
   Microsoft Entra application with the Developer role in Partner Center. Without them the GitHub release still goes out,

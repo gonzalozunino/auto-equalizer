@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -204,17 +205,94 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(release.ReleaseError):
             release.next_version("v0.3.0-beta", "patch")
 
-    def test_only_new_bullets(self):
-        self.assertEqual(release.new_notes("# Title\nintro\n- C\n- Bug fixes.\n- A\n- Bug fixes.\n", "- A\n- Bug fixes.\n"), "- C\n- Bug fixes.")
+    def test_notes_that_do_not_fit_leave_out_the_oldest(self):
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertEqual(release.format_notes(["new", "x" * 1500]), "- new")
+        self.assertIn("Left out", said.getvalue())
 
-    def test_needs_notes(self):
-        with self.assertRaisesRegex(release.ReleaseError, "Nothing new"):
-            release.new_notes("- A\n", "- A\n")
-        self.assertIn("No notes", release.new_notes("", "", required=False))
 
-    def test_notes_limit(self):
-        with self.assertRaisesRegex(release.ReleaseError, "1500"):
-            release.new_notes("- " + "x" * 1500, "")
+class SectionTests(unittest.TestCase):
+    def test_bullets(self):
+        body = "Intro\r\n- not this\r\n\r\n## What's new\r\n<!-- - nor this -->\r\n- One.\r\n* Two.\r\n\r\n## Testing\r\n- nor this\r\n"
+        self.assertEqual(release.section(body), ["One.", "Two."])
+        self.assertEqual(release.section("### What\u2019s New:\n- One."), ["One."])
+
+    def test_none(self):
+        for text in ("None", "none.", "- None", "None\n\nGenerated with a tool"):
+            self.assertEqual(release.section(f"## What's new\n\n{text}"), [], text)
+
+    def test_missing(self):
+        template = (Path(release.__file__).parents[1] / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        for body in (None, "", "Fixes things", "## What's new\n", "## What's new in the code\n- x", template):
+            self.assertIsNone(release.section(body), body)
+            with self.assertRaisesRegex(release.ReleaseError, "needs a"):
+                release.check_pr(body)
+
+    def test_too_long(self):
+        with self.assertRaisesRegex(release.ReleaseError, "too long"):
+            release.check_pr("## What's new\n- " + "x" * 601)
+
+
+class NotesTests(unittest.TestCase):
+    """Against a real repository with one commit for each way a change can arrive."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
+        release.git("init", "-q", "-b", "main")
+        for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
+            release.git("config", key, value)
+        self.commit("Start", "src/start")
+        release.git("tag", "v1.0.0")
+        self.prs = {}
+
+    def commit(self, message, path):
+        Path(path).parent.mkdir(exist_ok=True)
+        Path(path).write_text(message)
+        release.git("add", ".")
+        release.git("commit", "-qm", message)
+
+    def pr(self, number, body, who="OWNER"):
+        self.prs[str(number)] = {"body": body, "author_association": who}
+
+    def notes(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return release.notes_since("v1.0.0", self.prs.__getitem__)
+
+    def test_takes_them_from_merged_pull_requests_newest_first(self):
+        self.commit("Internal name (#1)", "src/a")
+        self.commit("Another (#2)", "src/b")
+        self.pr(1, "## What's new\n- First.")
+        self.pr(2, "## What's new\n- Second.\n- Third.")
+        self.assertEqual(self.notes(), ["Second.", "Third.", "First."])
+
+    def test_internal_changes_stay_out(self):
+        self.commit("Tests (#1)", "tests/a")  # Not even looked up.
+        self.commit("Engine nobody uses yet (#2)", "src/a")
+        self.pr(2, "## What's new\nNone")
+        self.assertEqual(self.notes(), [])
+
+    def test_without_a_section_the_title_is_used(self):
+        self.commit("Bigger labels (#1)", "src/a")
+        self.pr(1, "No section")
+        self.commit("Fix the crash on start\n\nDetails.", "src/b")
+        self.assertEqual(self.notes(), ["Fix the crash on start", "Bigger labels"])
+
+    def test_merge_commits(self):
+        release.git("checkout", "-qb", "work")
+        self.commit("Step one", "src/a")
+        self.commit("Step two", "src/b")
+        release.git("checkout", "-q", "main")
+        release.git("merge", "-q", "--no-ff", "work", "-m", "Merge pull request #7 from someone/work", "-m", "Overlay opacity")
+        self.pr(7, None)
+        self.assertEqual(self.notes(), ["Overlay opacity"])
+
+    def test_an_outsiders_description_is_not_published(self):
+        self.commit("Fix a typo (#1)", "src/a")
+        self.pr(1, "## What's new\n- Buy my thing.", "CONTRIBUTOR")
+        self.assertEqual(self.notes(), ["Fix a typo"])
 
 
 class ScreenshotListTests(unittest.TestCase):
