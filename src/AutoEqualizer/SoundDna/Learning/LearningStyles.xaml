@@ -9,13 +9,13 @@
     <SolidColorBrush x:Key="Amber" Color="#FFCF7A" />
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
-    <!-- Undo, as text. Padding makes it easier to hit; the margin takes it back from the layout. -->
+    <!-- Undo, as text -->
     <Style x:Key="LinkButton" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Accent}" />
         <Setter Property="FontSize" Value="14.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="8,4" />
-        <Setter Property="Margin" Value="4,-5" />
+        <Setter Property="Margin" Value="4,0" />
         <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />

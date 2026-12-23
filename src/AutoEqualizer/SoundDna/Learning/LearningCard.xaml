@@ -47,7 +47,7 @@
         <!-- What happened, looking like the status line -->
         <DockPanel x:Name="Notice" Margin="2,0,0,0" HorizontalAlignment="Left">
             <Button x:Name="UndoButton" DockPanel.Dock="Right" Content="Undo" Style="{StaticResource LinkButton}" Click="OnUndo" />
-            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Hint}"
+            <TextBlock x:Name="NoticeText" Margin="0,5" TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Hint}"
                        AutomationProperties.LiveSetting="Polite" />
         </DockPanel>
     </Grid>

@@ -55,6 +55,16 @@ public class LearningSettingsTests(WpfThread wpf)
     }));
 
     [Fact]
+    public Task Pressing_the_checked_option_confirms_it() => wpf.Run(() => LearningHost.Show(async h =>
+    {
+        await Fill(h);
+        h.InRows<RadioButton>("OnlyOption")[1].Focus();
+        await h.Press(Key.Space);
+        Assert.Equal((LearningScope.ThisGenre, true), (h.Model.Preferences[1].Scope, h.Model.Preferences[1].Confirmed));
+        Assert.Equal("Less treble stays in Pop only.", h.InSettings<TextBlock>("NoticeText").Text);
+    }));
+
+    [Fact]
     public Task Forgetting_one_or_all_can_be_undone() => wpf.Run(() => LearningHost.Show(async h =>
     {
         await Fill(h);

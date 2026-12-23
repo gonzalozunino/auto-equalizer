@@ -86,6 +86,7 @@ public partial class LearningSettings
         else foreach (var shown in rows) ResetScope(shown); // A click that couldn't be saved.
         Rows.Visibility = Show(rows.Length > 0);
         Footer.Visibility = Show(learned.Count > 0);
+        Footer.Margin = new Thickness(0, rows.Length > 0 ? 0 : 12, 0, 0);
 
         var notice = model?.SettingsNotice;
         Notice.Visibility = Show(notice is not null);
@@ -125,27 +126,33 @@ public partial class LearningSettings
         return Rows.ItemTemplate.FindName(name, container) as T;
     }
 
-    private void OnToggle(object sender, RoutedEventArgs e)
+    // Screen readers check a switch or an option without clicking it, so Checked is what counts. It also runs when the
+    // control itself shows a new state, which is no change then.
+
+    private void OnToggle(object sender, RoutedEventArgs e) => Model?.SetEnabled(Toggle.IsChecked == true);
+
+    private void OnScopeChecked(object sender, RoutedEventArgs e) => SetScope(sender, confirm: false);
+
+    /// <summary>Clicking the option that is already checked confirms it.</summary>
+    private void OnScopeClick(object sender, RoutedEventArgs e) => SetScope(sender, confirm: true);
+
+    private void SetScope(object sender, bool confirm)
     {
-        Model?.SetEnabled(Toggle.IsChecked == true);
-        Toggle.IsChecked = Model is { Enabled: true };
+        if (sender is not RadioButton { DataContext: LearningRow row } option) return; // Its row is gone.
+        var scope = option.Name == "OnlyOption" ? LearningScope.ThisGenre : LearningScope.AllGenres;
+        if (scope == row.Preference.Scope == confirm) Model?.SetScope(row.Preference, scope);
     }
 
-    private void OnOnly(object sender, RoutedEventArgs e) => SetScope(sender, LearningScope.ThisGenre);
-
-    private void OnAll(object sender, RoutedEventArgs e) => SetScope(sender, LearningScope.AllGenres);
-
-    private void SetScope(object sender, LearningScope scope) => Model?.SetScope(Of(sender), scope);
-
-    private void OnForget(object sender, RoutedEventArgs e) => Model?.Remove(Of(sender));
+    private void OnForget(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LearningRow row }) Model?.Remove(row.Preference);
+    }
 
     private void OnForgetAll(object sender, RoutedEventArgs e) => Model?.ForgetAll();
 
     private void OnRetry(object sender, RoutedEventArgs e) => Model?.Retry();
 
     private void OnUndo(object sender, RoutedEventArgs e) => Model?.Undo();
-
-    private static LearnedPreference Of(object sender) => ((LearningRow)((FrameworkElement)sender).DataContext).Preference;
 
     private static Brush Frozen(Color color)
     {
