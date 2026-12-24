@@ -27,6 +27,7 @@ static class Program
     private static AppState _state = null!;
     private static AutoEqController _controller = null!;
     private static MainWindow _window = null!;
+    private static OutputDevice _output = OutputDevice.None;
     private static readonly OutputDevice Emberton = new(Guid.NewGuid(), "Emberton II", OutputStatus.Registered);
     private static readonly OutputDevice Headphones = new(Guid.NewGuid(), "Headphones", OutputStatus.Registered);
 
@@ -312,6 +313,7 @@ static class Program
     /// <summary>What the app does when Windows reports another default output, minus reading a real one.</summary>
     private static void Use(OutputDevice output)
     {
+        _output = output;
         var check = Field("_outputCheck").GetValue(_controller)!;
         check.GetType().GetMethod("Cancel")!.Invoke(check, null);
         typeof(AutoEqController).GetMethod("SelectOutput", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_controller, [output, true]);
@@ -321,7 +323,7 @@ static class Program
     {
         Press(Named<Button>("SettingsButton"));
         await Until(() => Named<FrameworkElement>("SettingsPanel").IsVisible);
-        Use(_state.Output); // Settings reads the output again, and there is none here.
+        Use(_output); // Settings reads the output again, and there is none here.
         await Settle();
     }
 

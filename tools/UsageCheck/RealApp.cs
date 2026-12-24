@@ -62,14 +62,10 @@ static class RealApp
             Shoot("03-app-assistant-declines", assistant);
             Check("Assistant: two changes together", Ask("more bassy cleaner vocals") == "More bass  ·  Clearer vocals", Summary());
             Press(assistant, id: "After");
-            Check("After plays the suggestion", Wait(() => ApoGains()[0] > metal[0]), Text(ApoGains()));
+            Check("With no output, After says the preview is unavailable", Wait(() => Find(assistant, id: "Notice")!.Current.Name.StartsWith("Preview unavailable")));
             Shoot("04-app-assistant", assistant);
-            Press(assistant, id: "Before");
-            Check("Before plays the original", Wait(() => Close(ApoGains(), metal)), Text(ApoGains()));
-            Press(assistant, id: "After");
-            Thread.Sleep(400);
             Press(assistant, name: "Cancel");
-            Check("Cancelling the assistant puts the original back", Wait(() => Close(ApoGains(), metal)), Text(ApoGains()));
+            Check("Cancelling the assistant leaves the original", Wait(() => Close(ApoGains(), metal)), Text(ApoGains()));
         }
 
         Press(main, name: "Edit Metal");

@@ -31,7 +31,8 @@ jobs:
           # A folder where Equalizer APO would read its settings. APO itself needs speakers, and there are none here.
           $apo = "$env:RUNNER_TEMP\apo\config"; New-Item $apo -ItemType Directory -Force | Out-Null
           New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | New-ItemProperty -Name ConfigPath -Value $apo | Out-Null
-          & check/AutoEqualizer.SoundDna.Tests.exe shots $apo exe "$PWD\publish\AutoEqualizer.exe"
+          Copy-Item check/AutoEqualizer.SoundDna.Tests.exe "check/Demo player.exe" # Its name shows beside the artist.
+          & "check/Demo player.exe" shots $apo exe "$PWD\publish\AutoEqualizer.exe"
           Write-Output "exe part: $LASTEXITCODE failed"; $a = $LASTEXITCODE
           & check/AutoEqualizer.SoundDna.Tests.exe shots $apo flows
           Write-Output "flows part: $LASTEXITCODE failed"
