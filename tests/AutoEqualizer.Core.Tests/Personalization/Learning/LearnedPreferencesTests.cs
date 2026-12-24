@@ -276,7 +276,7 @@ public sealed class LearnedPreferencesTests : IDisposable
                      () => _learned.Answer(asked, LearningScope.AllGenres),
                      () => _learned.Answer(asked, LearningScope.ThisGenre),
                      () => _learned.Dismiss(asked),
-                     () => _learned.Remove(Speakers, Genre.Rock, ToneRegion.Bass),
+                     () => _learned.Remove(Speakers, _learned.Preferences.First(p => p.Tone.Region == ToneRegion.Bass)),
                      () => _learned.ForgetAll(Speakers),
                  })
         {
@@ -295,7 +295,7 @@ public sealed class LearnedPreferencesTests : IDisposable
     public void RemovingForgetsOnlyThatPart()
     {
         _learned.Answer(Edit(Genre.Rock, 3, bass: 2, treble: -2)!, LearningScope.AllGenres);
-        Assert.True(_learned.Remove(Speakers, Genre.Rock, ToneRegion.Bass));
+        Assert.True(_learned.Remove(Speakers, _learned.Preferences.First(p => p.Tone.Region == ToneRegion.Bass)));
         Assert.Equal(0, Bass(Genre.Rock));
         Assert.Equal(0, Bass(Genre.Jazz));
         Assert.Equal(-0.5, Treble(Genre.Jazz), 9);
@@ -305,7 +305,7 @@ public sealed class LearnedPreferencesTests : IDisposable
     public void AnOldQuestionCannotBeAnswered()
     {
         var asked = Edit(Genre.Rock, 3, bass: 2)!;
-        _learned.Remove(Speakers, Genre.Rock, ToneRegion.Bass);
+        _learned.Remove(Speakers, _learned.Preferences.First(p => p.Tone.Region == ToneRegion.Bass));
         Assert.False(_learned.Answer(asked, LearningScope.AllGenres));
         Assert.False(_learned.Dismiss(asked));
         Assert.Empty(_learned.Preferences);
@@ -341,7 +341,7 @@ public sealed class LearnedPreferencesTests : IDisposable
         Assert.False(_learned.Answer(asked, LearningScope.AllGenres));
         Assert.False(_learned.Dismiss(asked));
         Assert.False(_learned.SetScope(Speakers, preference, LearningScope.AllGenres));
-        Assert.False(_learned.Remove(Speakers, Genre.Rock, ToneRegion.Bass));
+        Assert.False(_learned.Remove(Speakers, _learned.Preferences.First(p => p.Tone.Region == ToneRegion.Bass)));
         Assert.False(_learned.SetEnabled(Speakers, false));
         Assert.False(_learned.ForgetAll(Speakers));
         Assert.False(_learned.Undo(Speakers));

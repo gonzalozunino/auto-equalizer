@@ -137,6 +137,69 @@ public sealed class LearningModelTests : IDisposable
         Assert.True(_model.Enabled);
     }
 
+    private double Bass(Genre genre) => Math.Round(_learned.ShiftFor(genre)[0], 9);
+
+    [Fact]
+    public void AllGenresGetTheAmountThatWasShown()
+    {
+        Save(Genre.Rock);
+        _model.Answer(LearningScope.ThisGenre); // Answered at 0.5 dB.
+        Save(Genre.Rock);
+        Assert.Equal(1, Assert.Single(_model.Preferences).ShiftDb!.Value, 9);
+
+        _model.SetScope(_model.Preferences[0], LearningScope.AllGenres);
+        Assert.Equal(1, Assert.Single(_model.Preferences).ShiftDb!.Value, 9);
+        Assert.Equal((1, 1), (Bass(Genre.Rock), Bass(Genre.Jazz)));
+    }
+
+    /// <summary>Rock taught more bass for all genres, and lately the opposite for itself.</summary>
+    private void ChangeOfMind()
+    {
+        Save(Genre.Rock);
+        _model.Answer(LearningScope.AllGenres);
+        Save(Genre.Rock, 9, bass: -2);
+        Assert.Equal([(1, true), (-1, false)], _model.Preferences.Select(p => (p.Tone.Direction, p.Confirmed)));
+        Assert.Equal((-0.5, 0.5), (Bass(Genre.Rock), Bass(Genre.Jazz)));
+    }
+
+    [Fact]
+    public void ForgettingTheNewPreferenceKeepsTheOneBefore()
+    {
+        ChangeOfMind();
+        _model.Remove(_model.Preferences[1]);
+        var left = Assert.Single(_model.Preferences);
+        Assert.Equal((1, LearningScope.AllGenres, true), (left.Tone.Direction, left.Scope, left.Confirmed));
+        Assert.Equal((0.5, 0.5), (Bass(Genre.Rock), Bass(Genre.Jazz)));
+        Assert.Null(_model.Suggestion);
+
+        _model.Undo();
+        Assert.Equal((-0.5, 0.5), (Bass(Genre.Rock), Bass(Genre.Jazz)));
+    }
+
+    [Fact]
+    public void ForgettingTheOldPreferenceKeepsTheNewOne()
+    {
+        ChangeOfMind();
+        _model.Remove(_model.Preferences[0]);
+        var left = Assert.Single(_model.Preferences);
+        Assert.Equal((-1, false), (left.Tone.Direction, left.Confirmed));
+        Assert.Equal((-0.5, 0), (Bass(Genre.Rock), Bass(Genre.Jazz)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ForgettingBothLeavesNothingBehind(int first)
+    {
+        ChangeOfMind();
+        _model.Remove(_model.Preferences[first]);
+        _model.Remove(Assert.Single(_model.Preferences));
+        Assert.Empty(_model.Preferences);
+        Assert.Equal((0, 0), (Bass(Genre.Rock), Bass(Genre.Jazz)));
+        Save(Genre.Rock, 2);
+        Assert.Empty(_model.Preferences); // It starts from zero.
+    }
+
     [Fact]
     public void AnsweringInSettingsClosesTheCard()
     {

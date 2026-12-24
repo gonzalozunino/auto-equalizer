@@ -138,8 +138,7 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
                     var direction = PreferenceDetector.Direction(detected, region);
                     if (decision is not null)
                     {
-                        var used = decision.Scope == LearningScope.AllGenres || direction == 0 ? decision.ShiftDb
-                            : direction == decision.Direction ? detected : null;
+                        var used = InUse(decision, detected);
                         list.Add(new(genre, new(region, decision.Direction), decision.Scope, true, used is null ? null : Peak(used, region)));
                     }
                     if (direction != 0 && direction != decision?.Direction)
@@ -166,32 +165,38 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
         return Store(_state with { Dismissals = [.. _state.Dismissals, .. dismissals] }, undoable: true);
     }
 
-    /// <summary>Changes where a preference applies, from Settings.</summary>
+    /// <summary>Changes where a preference applies, from Settings. The amount stays the one Settings shows.</summary>
     public bool SetScope(Guid output, LearnedPreference preference, LearningScope scope)
     {
-        if (!IsCurrent(output) || !Enum.IsDefined(scope)) return false;
-        // The amount may have moved on since the list was shown. That doesn't make it another preference.
-        if (!Preferences.Any(p => p with { ShiftDb = preference.ShiftDb } == preference)) return false;
+        if (!IsCurrent(output) || !Enum.IsDefined(scope) || !IsListed(preference)) return false;
         var (genre, region) = (preference.Genre, preference.Tone.Region);
-        var shift = DecisionFor(genre, region) is { } decision && decision.Direction == preference.Tone.Direction
-            ? decision.ShiftDb : Detected(genre);
+        var detected = Detected(genre);
+        var shift = preference.Confirmed && DecisionFor(genre, region) is { } decision
+            ? InUse(decision, detected) ?? decision.ShiftDb : detected;
         return Store(Decide(_state, genre, region, scope, shift), undoable: true);
     }
 
-    /// <summary>Forgets one part of the EQ in one genre: the answer and what its edits said about it.</summary>
-    public bool Remove(Guid output, Genre genre, ToneRegion region)
+    /// <summary>
+    /// Forgets one preference: the answer and what the edits said about it. If the genre also has the opposite one, that
+    /// one stays as it is.
+    /// </summary>
+    public bool Remove(Guid output, LearnedPreference preference)
     {
-        if (!IsCurrent(output)) return false;
-        var (start, length) = PreferenceDetector.Bands(region).GetOffsetAndLength(EqBands.Count);
-        var changes = _state.Changes
-            .Select(c => c.Genre != genre ? c : c with { DeltaDb = c.DeltaDb.Select((x, i) => i >= start && i < start + length ? 0 : x).ToArray() })
-            .Where(c => c.DeltaDb.Any(x => x != 0));
-        return Store(_state with
+        if (!IsCurrent(output) || !IsListed(preference)) return false;
+        var (genre, tone) = (preference.Genre, preference.Tone);
+        var opposite = Preferences.Any(p => p.Genre == genre && p.Tone == tone with { Direction = -tone.Direction });
+
+        // With an opposite one, the confirmed one is only the answer: the edits speak for the other. The one not confirmed
+        // is only the edits that go its way.
+        var next = _state with
         {
-            Changes = [.. changes],
-            Decisions = [.. _state.Decisions.Where(d => d.Genre != genre || d.Region != region)],
-            Dismissals = [.. _state.Dismissals.Where(d => d.Genre != genre || d.Region != region)],
-        }, undoable: true);
+            Dismissals = [.. _state.Dismissals.Where(d => d.Genre != genre || d.Region != tone.Region || opposite && d.Direction != tone.Direction)],
+        };
+        if (!opposite || preference.Confirmed)
+            next = next with { Decisions = [.. next.Decisions.Where(d => d.Genre != genre || d.Region != tone.Region)] };
+        if (!opposite || !preference.Confirmed)
+            next = next with { Changes = [.. WithoutTone(next.Changes, genre, tone, bothWays: !opposite)] };
+        return Store(next, undoable: true);
     }
 
     /// <summary>Forgets everything learned on this output. The calibration stays. It also clears a file that can't be read.</summary>
@@ -252,6 +257,29 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
                 if (min <= max) offsets[i] = Math.Clamp(goals[i], min, max);
             }
         return new SoundProfile(calibration.Version, offsets);
+    }
+
+    /// <summary>What a confirmed preference changes now, or null if the genre's newer edits say the opposite.</summary>
+    private static double[]? InUse(Decision decision, double[] detected)
+    {
+        var direction = PreferenceDetector.Direction(detected, decision.Region);
+        return decision.Scope == LearningScope.AllGenres || direction == 0 ? decision.ShiftDb
+            : direction == decision.Direction ? detected : null;
+    }
+
+    /// <summary>The amount may have moved on since the list was shown. That doesn't make it another preference.</summary>
+    private bool IsListed(LearnedPreference preference) =>
+        Preferences.Any(p => p with { ShiftDb = preference.ShiftDb } == preference);
+
+    private static IEnumerable<SavedChange> WithoutTone(IEnumerable<SavedChange> changes, Genre genre, Tone tone, bool bothWays)
+    {
+        var (start, length) = PreferenceDetector.Bands(tone.Region).GetOffsetAndLength(EqBands.Count);
+        return changes
+            .Select(c => c.Genre != genre ? c : c with { DeltaDb = c.DeltaDb.Select((x, i) => IsForgotten(x, i) ? 0 : x).ToArray() })
+            .Where(c => c.DeltaDb.Any(x => x != 0));
+
+        bool IsForgotten(double change, int band) =>
+            band >= start && band < start + length && (bothWays || Math.Sign(change) == tone.Direction);
     }
 
     /// <summary>The band that moves most, among those that go the way the region goes.</summary>

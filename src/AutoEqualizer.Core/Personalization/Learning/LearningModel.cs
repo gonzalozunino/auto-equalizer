@@ -111,7 +111,7 @@ public sealed class LearningModel(LearnedPreferences learned)
     public void Remove(LearnedPreference preference)
     {
         if (_output is not { } output) return;
-        AfterSettings(learned.Remove(output, preference.Genre, preference.Tone.Region),
+        AfterSettings(learned.Remove(output, preference),
             $"Forgot {ToneText.Describe(preference.Tone)} in {preference.Genre.DisplayName()}.");
     }
 

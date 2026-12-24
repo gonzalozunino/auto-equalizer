@@ -56,6 +56,8 @@ answered in Settings, or the next time that genre is saved.
   stays until there is a new one, and either new answer ends it. The question says so.
 - **Dismissing** closes the question for good, unless the preference turns around. It keeps applying to its genre and can be changed in
   Settings.
+- **Changing the scope in Settings** keeps the amount shown there, which may have grown since the question was answered.
+- **Forgetting** removes one preference: its answer and its edits. If the genre also has the opposite one, that one stays as it is.
 - **Undo** takes back the last answer, dismissal or removal, until something else changes or the output does.
 - **Presets with no genre** teach nothing, since there is no genre to ask about.
 
