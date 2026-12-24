@@ -142,7 +142,7 @@ Store, where it goes live by itself once certified. If a step fails before the S
 published.
 
 - **Notes:** taken from the "What's new" section of the pull requests merged since the last release, if they change
-  something in `src`. A check asks for that section. A change without it is announced with its commit's title. If nothing
+  something in `src`. The section is optional. A change without it is announced with its commit's title. If nothing
   users would notice has changed, the release stops.
 - **Screenshots:** the scenes are in `tools/StoreScreenshots`, their order and captions in `store/screenshots.json`.
 - **Store credential:** the repository secrets `STORE_TENANT_ID`, `STORE_CLIENT_ID` and `STORE_CLIENT_SECRET`, from a
