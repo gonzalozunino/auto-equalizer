@@ -1,7 +1,8 @@
 # Sound DNA window tests
 
 `tests/AutoEqualizer.SoundDna.Tests` shows the real `SoundDnaWindow`, presses its real controls and checks two things:
-what the window shows, and what it asks its host to do. It reads no private fields.
+what the window shows, and what it asks its host to do. It reads no private fields. It also covers the card and the Settings
+section of [learned preferences](learned-preferences.md).
 
 ## Run
 
@@ -24,6 +25,7 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
   `App` is never created, so Equalizer APO, devices, audio and Spotify are out of reach.
 - `TestDialog`: opens the window with `ShowDialog` and a fake host that records each callback in order. A test sets
   the fake's answers and can close the window or keep the host busy inside a callback.
+- `LearningHost`: a window with the learning card and Settings section, on the real learning code in a temporary folder.
 - Clicks go through UI Automation. `Queue` piles them up like a double click, `Click` also waits until the window is idle.
 - Keys go through WPF's input processing. Slider drags are the thumb's own drag events.
 - `TestDialog.Show` ends each test by closing the window, waiting 350 ms and checking that the host got no late call.
@@ -38,10 +40,14 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 | `SaveTests` | Saving right after dragging, After failing at 81%, save errors that outlive previews, retries, double clicks |
 | `ClosingTests` | Cancel, Discard, Esc, X and the system close at each step, and closing inside every callback |
 | `KeyboardAndLayoutTests` | The whole flow with the keyboard, holding Enter, a long output name in the smallest window |
+| `LearningCardTests` | Every answer and its Undo, no focus taken, keyboard, held Enter, failed saves, use beside the intensity slider and Before/After |
+| `LearningSettingsTests` | Amounts, scope, forgetting, switching off, damaged data, no output, failed saves |
+
+Both also check that nothing is cut or overlaps at three widths, laid out for 100%, 125% and 150% scaling.
 
 ## Limits
 
 - The host is fake. Real playback, device changes and storage belong to the app's integration tests.
 - Clicks, keys and drags are made inside the process. Mouse hit testing and the Windows keyboard path aren't tested.
-- Colors, animations, high DPI, high contrast and what a screen reader says aren't checked.
+- Colors, animations, a screen that really has another scaling, high contrast and what a screen reader says aren't checked.
 - The window picks its own random order of questions, so the order differs between runs. The checks hold for any order.

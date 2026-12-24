@@ -1,0 +1,54 @@
+<UserControl x:Class="AutoEqualizer.SoundDna.Learning.LearningCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             Focusable="False" Visibility="Collapsed" Foreground="White"
+             AutomationProperties.Name="Sound DNA suggestion">
+    <UserControl.Resources>
+        <ResourceDictionary Source="LearningStyles.xaml" />
+    </UserControl.Resources>
+    <Grid>
+        <!-- The question -->
+        <Border x:Name="Card" Background="#2C2C3A" BorderBrush="#55558F" BorderThickness="1" CornerRadius="10" Padding="14,11,10,11">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource Selected}" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Sparkle20" Filled="True" FontSize="19" Foreground="{StaticResource Accent}" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Hint}"
+                               AutomationProperties.LiveSetting="Polite">
+                        <Run x:Name="MessageText" FontSize="15" FontWeight="SemiBold" Foreground="White" /><LineBreak /><Run x:Name="MessageQuestion" />
+                    </TextBlock>
+                    <TextBlock x:Name="ErrorText" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Amber}"
+                               AutomationProperties.LiveSetting="Assertive" />
+                </StackPanel>
+                <!-- Under the text when the card is narrow. -->
+                <WrapPanel x:Name="Answers" Grid.Column="2" VerticalAlignment="Center">
+                    <ui:Button x:Name="OnlyButton" Margin="0,0,8,0" Click="OnOnly" />
+                    <ui:Button x:Name="AllButton" Content="All genres" Margin="0,0,6,0" Click="OnAll" />
+                </WrapPanel>
+                <Button x:Name="DismissButton" Grid.Column="3" Style="{StaticResource CloseButton}" VerticalAlignment="Center"
+                        AutomationProperties.Name="Dismiss" ToolTip="Dismiss" Click="OnDismiss">
+                    <ui:SymbolIcon Symbol="Dismiss16" FontSize="16" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- What happened, looking like the status line -->
+        <DockPanel x:Name="Notice" Margin="2,0,0,0" HorizontalAlignment="Left">
+            <Button x:Name="UndoButton" DockPanel.Dock="Right" Content="Undo" Style="{StaticResource LinkButton}" Click="OnUndo" />
+            <TextBlock x:Name="NoticeText" Margin="0,5" TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Hint}"
+                       AutomationProperties.LiveSetting="Polite" />
+        </DockPanel>
+    </Grid>
+</UserControl>
