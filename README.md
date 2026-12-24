@@ -90,13 +90,36 @@ dotnet run --project src/AutoEqualizer
 - `src/AutoEqualizer.Core`: platform-independent logic (genres, presets, genre mapping, Equalizer APO config).
 - `src/AutoEqualizer`: the WPF app (windows, overlay, tray, Windows integrations).
 - `tests/AutoEqualizer.Core.Tests`: unit tests for the core library.
+- `store/release.py`: version, notes and Microsoft Store submission, with tests in `store/tests`.
+- `tools/StoreScreenshots`: takes the Store screenshots.
 
 ## Releasing
 
-Open [Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml), press
-**Run workflow** and type the version (for example `0.2.0`), or push a tag such as `v0.2.0`. The workflow runs
-the tests, builds the installer and the portable exe, and publishes a GitHub Release. Versions containing `-`
-(such as `0.2.0-beta`) are marked as pre-releases.
+```
+./release.sh patch              # fixes: 0.3.0 -> 0.3.1
+./release.sh minor              # new features: 0.3.0 -> 0.4.0
+./release.sh minor --dry-run    # try it without publishing anything
+```
+
+It runs in Git Bash and needs [GitHub CLI](https://cli.github.com). Or open
+[Actions → Release](https://github.com/gonzalozunino/auto-equalizer/actions/workflows/release.yml) and press
+**Run workflow**. It works out the version, runs the tests, builds the installer, the portable exe and the Store package,
+takes the Store screenshots from the real windows, publishes the GitHub release and sends the update to the Microsoft
+Store, where it goes live by itself once certified. If a step fails before the Store accepts the update, nothing is
+published.
+
+- **Notes:** taken from the "What's new" section of the pull requests merged since the last release, if they change
+  something in `src`. A check asks for that section. A change without it is announced with its commit's title. If nothing
+  users would notice has changed, the release stops.
+- **Screenshots:** the scenes are in `tools/StoreScreenshots`, their order and captions in `store/screenshots.json`.
+- **Store credential:** the repository secrets `STORE_TENANT_ID`, `STORE_CLIENT_ID` and `STORE_CLIENT_SECRET`, from a
+  Microsoft Entra application with the Developer role in Partner Center. Without them the GitHub release still goes out,
+  and the package, screenshots and notes are left in the run's artifact.
+- **If something fails:** run it again. If the Store already took the update and only GitHub was missing, that run
+  publishes the GitHub release and nothing is sent twice. A draft that was already in Partner Center is never touched:
+  the release stops and says so. It also stops, keeping the hidden GitHub release, if Microsoft rejects or cancels the
+  update later, or if there's no way to ask the Store: the error says what to do before running it again.
+- Don't edit in Partner Center an update this created: Microsoft then blocks it from being sent by the workflow.
 
 ## License
 

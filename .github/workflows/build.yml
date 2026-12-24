@@ -18,6 +18,9 @@ jobs:
       - name: Test
         run: dotnet test tests/AutoEqualizer.Core.Tests -c Release
 
+      - name: Test the release script
+        run: python -m unittest discover store/tests
+
       - name: Publish single-file exe
         run: >
           dotnet publish src/AutoEqualizer -c Release -r win-x64
@@ -57,3 +60,13 @@ jobs:
         with:
           name: AutoEqualizer-Setup
           path: dist/AutoEqualizer-Setup.exe
+
+      # Catches a broken scene in the pull request instead of on release day.
+      - name: Take the Store screenshots
+        shell: pwsh
+        run: ./store/take-screenshots.ps1 -Out shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoEqualizer-Store-screenshots
+          path: shots/*.png

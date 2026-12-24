@@ -1,67 +1,161 @@
 name: Release
 
-# Publishes a GitHub Release anyone can download. Either push a tag like v0.1.0, or run this workflow from
-# the Actions tab (Run workflow) and type the version: it creates the tag on the chosen branch for you.
+# One run does it all: works out the version, builds, takes the Store screenshots, publishes the GitHub release and
+# sends the update to the Microsoft Store. Start it with ./release.sh, or here with "Run workflow". See the README.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version to release, for example 0.1.0'
-        required: true
-
-env:
-  TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+      bump:
+        description: 'patch = fixes (0.3.0 to 0.3.1), minor = new features (0.3.0 to 0.4.0)'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: 'Only try it: nothing is published and nothing is left in the Store.'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  pull-requests: read # The notes come from their descriptions.
+
+concurrency: release
 
 jobs:
+  # A release that reached the Store and then failed on GitHub is finished here, without sending it again.
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      finished: ${{ steps.resume.outputs.finished }}
+    steps:
+      - name: Only release from main
+        if: github.ref != 'refs/heads/main' && !inputs.dry_run
+        run: |
+          echo "::error::Releases come from main. Use a dry run to try another branch."
+          exit 1
+      - uses: actions/checkout@v4
+      - name: Was a release left halfway?
+        id: resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: python3 store/release.py resume ${{ inputs.dry_run && '--dry-run' || '' }}
+
   release:
+    needs: resume
+    if: needs.resume.outputs.finished == ''
     runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      HAS_STORE: ${{ secrets.STORE_TENANT_ID != '' && secrets.STORE_CLIENT_ID != '' && secrets.STORE_CLIENT_SECRET != '' }}
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The notes cover everything since the previous release.
+
+      - name: Version and notes
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          $latest = gh release view --json tagName --jq .tagName
+          if ($LASTEXITCODE) { throw "Couldn't read the latest release." }
+          $dry = @(if ($env:DRY_RUN -eq 'true') { '--dry-run' })
+          python store/release.py plan $env:BUMP --latest $latest --out plan @dry
+          if ($LASTEXITCODE) { exit 1 }
+          $version = Get-Content plan/version.txt
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "## AutoEqualizer $version`n`n$(Get-Content plan/notes.txt -Raw)`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Is the Store ready?
+        if: env.HAS_STORE == 'true'
+        env:
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: python store/release.py check --version $env:VERSION
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
       - name: Test
-        run: dotnet test tests/AutoEqualizer.Core.Tests -c Release
+        run: |
+          dotnet test tests/AutoEqualizer.Core.Tests -c Release
+          if ($LASTEXITCODE) { exit 1 }
+          python -m unittest discover store/tests
 
       - name: Publish single-file exe
-        shell: pwsh
         run: >
           dotnet publish src/AutoEqualizer -c Release -r win-x64
           --self-contained true
           -p:PublishSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true
-          -p:Version=$("${{ env.TAG }}".TrimStart('v').Split('-')[0])
+          "-p:Version=$env:VERSION"
           -o publish
 
       - name: Build installer (app + Equalizer APO)
-        shell: pwsh
-        run: ./installer/build-installer.ps1 -Version ("${{ env.TAG }}".TrimStart('v').Split('-')[0])
+        run: ./installer/build-installer.ps1 -Version $env:VERSION
 
       - name: Build Microsoft Store package (MSIX)
-        shell: pwsh
-        run: ./store/build-msix.ps1 -Version ("${{ env.TAG }}".TrimStart('v').Split('-')[0])
+        run: ./store/build-msix.ps1 -Version $env:VERSION
 
+      - name: Take the Store screenshots
+        run: ./store/take-screenshots.ps1 -Out shots
+
+      # Everything the Store gets, to look at or to upload by hand.
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoEqualizer-Store-${{ env.TAG }}
-          path: dist/AutoEqualizer.msix
+          name: AutoEqualizer-Store-v${{ env.VERSION }}
+          path: |
+            dist/AutoEqualizer.msix
+            shots/*.png
+            plan/notes.txt
 
-      - name: Create release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Prepare the GitHub release (hidden)
+        if: ${{ !inputs.dry_run }}
         run: |
-          # Build the argument list so a normal release doesn't pass an empty '' argument (gh reads it as a file).
-          $ghArgs = @("${{ env.TAG }}", "dist/AutoEqualizer-Setup.exe", "publish/AutoEqualizer.exe",
-            "--target", "${{ github.sha }}", "--title", "AutoEqualizer ${{ env.TAG }}", "--generate-notes",
-            "--notes", "Privacy policy: https://github.com/${{ github.repository }}/blob/main/PRIVACY.md")
-          if ("${{ env.TAG }}" -match '-') { $ghArgs += "--prerelease" }
-          gh release create @ghArgs
+          $notes = "## What's new`n`n$(Get-Content plan/notes.txt -Raw)`n`nPrivacy policy: https://github.com/$env:GH_REPO/blob/main/PRIVACY.md"
+          Set-Content plan/github.md $notes
+          gh release create "v$env:VERSION" dist/AutoEqualizer-Setup.exe publish/AutoEqualizer.exe --draft `
+            --target $env:GITHUB_SHA --title "AutoEqualizer v$env:VERSION" --generate-notes --notes-file plan/github.md
+
+      - name: Send to the Microsoft Store
+        id: store
+        if: env.HAS_STORE == 'true'
+        env:
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: |
+          $dry = @(if ($env:DRY_RUN -eq 'true') { '--dry-run' })
+          python store/release.py submit --version $env:VERSION --msix dist/AutoEqualizer.msix --shots shots --notes plan/notes.txt @dry
+
+      # Only when it's certain. Otherwise it stays, and the next run asks the Store what to do with it.
+      - name: Remove the hidden release if the Store refused
+        if: failure() && steps.store.outputs.refused == 'true' && !inputs.dry_run
+        run: gh release delete "v$env:VERSION" --yes
+
+      - name: Publish the GitHub release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          python store/release.py publish --version $env:VERSION
+          if ($LASTEXITCODE) { throw "The Store has the update, but GitHub didn't publish the release. Run the release again to finish it: it won't be sent twice." }
+
+      - name: Remind about the Store
+        if: env.HAS_STORE != 'true'
+        run: |
+          $text = "The Store credential isn't set up, so nothing was sent there. The package, screenshots and notes are in this run's artifact AutoEqualizer-Store-v$env:VERSION."
+          "::warning::$text"
+          $text >> $env:GITHUB_STEP_SUMMARY

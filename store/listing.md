@@ -26,7 +26,7 @@ AutoEqualizer is not affiliated with Spotify, Apple or Equalizer APO.
 Tunes your equalizer to the genre of every song, automatically.
 
 ## What's new in this version
-First release on the Microsoft Store.
+Comes from the merged pull requests at each release. See Releasing in the README.
 
 ## Product features (up to 20, 200 characters each)
 - Switches the EQ preset to match each song's genre, automatically
@@ -76,8 +76,5 @@ To test without Equalizer APO: the app opens to the setup screen; "Set up later"
 
 The startup task launches the app minimized to the tray at sign-in; users can turn it off in Settings > Apps > Startup.
 
-## Screenshots needed (1366x768 or larger, PNG)
-1. Main window playing a song, Auto on, genre preset selected.
-2. Your presets with the preset editor open.
-3. Overlay mode over a desktop.
-4. Settings panel.
+## Screenshots
+Taken again at each release. Captions and order: `store/screenshots.json`.
