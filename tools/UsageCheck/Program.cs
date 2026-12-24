@@ -287,7 +287,7 @@ static class Program
         Check("Start over is shown", link.IsVisible && Named<Run>("RemoveProfileText").Text == "Start over");
         Check("Calibrate is off until then", !Named<Button>("CalibrateButton").IsEnabled);
         await Shoot("24-damaged-profile");
-        link.Inlines.OfType<Hyperlink>().Single().DoClick();
+        _ = _window.Dispatcher.BeginInvoke(() => link.Inlines.OfType<Hyperlink>().Single().DoClick()); // It returns when the dialog closes.
         var box = await Dialog<Wpf.Ui.Controls.MessageBox>();
         await Shoot("25-start-over", box);
         Press(Descendants<Button>(box).Single(b => b.Content as string == "Start over"));

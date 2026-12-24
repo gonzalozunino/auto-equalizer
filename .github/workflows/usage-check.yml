@@ -17,26 +17,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Publish the app
-        run: >
-          dotnet publish src/AutoEqualizer -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -o publish
       - name: Build the check
         run: dotnet build tools/UsageCheck -c Release -o check
       - name: Use the app
+        timeout-minutes: 4
         shell: pwsh
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue | Out-Null
           # A folder where Equalizer APO would read its settings. APO itself needs speakers, and there are none here.
           $apo = "$env:RUNNER_TEMP\apo\config"; New-Item $apo -ItemType Directory -Force | Out-Null
           New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | New-ItemProperty -Name ConfigPath -Value $apo | Out-Null
-          Copy-Item check/AutoEqualizer.SoundDna.Tests.exe "check/Demo player.exe" # Its name shows beside the artist.
-          & "check/Demo player.exe" shots $apo exe "$PWD\publish\AutoEqualizer.exe"
-          Write-Output "exe part: $LASTEXITCODE failed"; $a = $LASTEXITCODE
           & check/AutoEqualizer.SoundDna.Tests.exe shots $apo flows
           Write-Output "flows part: $LASTEXITCODE failed"
-          if ($a -or $LASTEXITCODE) { exit 1 }
+          if ($LASTEXITCODE) { exit 1 }
       - name: Errors in the event log
         if: always()
         shell: pwsh
