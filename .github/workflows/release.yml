@@ -22,7 +22,32 @@ permissions:
 concurrency: release
 
 jobs:
+  # A release that reached the Store and then failed on GitHub is finished here, without sending it again.
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      finished: ${{ steps.resume.outputs.finished }}
+    steps:
+      - name: Only release from main
+        if: github.ref != 'refs/heads/main' && !inputs.dry_run
+        run: |
+          echo "::error::Releases come from main. Use a dry run to try another branch."
+          exit 1
+      - uses: actions/checkout@v4
+      - name: Was a release left halfway?
+        id: resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+        run: python3 store/release.py resume ${{ inputs.dry_run && '--dry-run' || '' }}
+
   release:
+    needs: resume
+    if: needs.resume.outputs.finished == ''
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -35,10 +60,6 @@ jobs:
       HAS_STORE: ${{ secrets.STORE_TENANT_ID != '' && secrets.STORE_CLIENT_ID != '' && secrets.STORE_CLIENT_SECRET != '' }}
       PYTHONUTF8: '1'
     steps:
-      - name: Only release from main
-        if: github.ref != 'refs/heads/main' && !inputs.dry_run
-        run: throw "Releases come from main. Use a dry run to try another branch."
-
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # The notes cover everything since the previous release.
@@ -62,7 +83,7 @@ jobs:
           STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
-        run: python store/release.py check
+        run: python store/release.py check --version $env:VERSION
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -121,13 +142,16 @@ jobs:
           $dry = @(if ($env:DRY_RUN -eq 'true') { '--dry-run' })
           python store/release.py submit --version $env:VERSION --msix dist/AutoEqualizer.msix --shots shots --notes plan/notes.txt @dry
 
-      - name: Remove the hidden release if the Store failed
-        if: failure() && steps.store.outcome == 'failure' && !inputs.dry_run
+      # Only when it's certain. Otherwise it stays, and the next run asks the Store what to do with it.
+      - name: Remove the hidden release if the Store refused
+        if: failure() && steps.store.outputs.refused == 'true' && !inputs.dry_run
         run: gh release delete "v$env:VERSION" --yes
 
       - name: Publish the GitHub release
         if: ${{ !inputs.dry_run }}
-        run: gh release edit "v$env:VERSION" --draft=false --latest
+        run: |
+          python store/release.py publish --version $env:VERSION
+          if ($LASTEXITCODE) { throw "The Store has the update, but GitHub didn't publish the release. Run the release again to finish it: it won't be sent twice." }
 
       - name: Remind about the Store
         if: env.HAS_STORE != 'true'

@@ -1,6 +1,8 @@
 [
   { "file": "1-main.png", "caption": "Every song gets the sound that fits its genre, automatically." },
-  { "file": "2-editor.png", "caption": "Shape your own 10-band presets while you listen." },
-  { "file": "3-overlay.png", "caption": "Overlay mode: a small live equalizer that stays on top." },
-  { "file": "4-settings.png", "caption": "Private by design: no account, no ads, and online lookup is up to you." }
+  { "file": "2-genre.png", "caption": "Wrong genre? Change it for the song or the artist, and it's remembered." },
+  { "file": "3-genre-preset.png", "caption": "Tune any genre's preset to your taste. The original is one click away." },
+  { "file": "4-editor.png", "caption": "Shape your own 10-band presets while you listen." },
+  { "file": "5-overlay.png", "caption": "Overlay mode: a small live equalizer that stays on top." },
+  { "file": "6-settings.png", "caption": "Fuller sound at low volume, and private by design: no account, no ads." }
 ]

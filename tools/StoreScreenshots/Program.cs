@@ -64,25 +64,42 @@ static class Program
         var state = Playing("Paper Lanterns", "The Night Trams", Genre.Rock, Color.FromRgb(0xE4, 0x5A, 0x3C), Color.FromRgb(0x5B, 0x2A, 0x86));
         await WithMainWindow(state, _ => Task.CompletedTask, "1-main");
 
+        state = Playing("Long Way to Lisbon", "Ines Marrow", Genre.Pop, Color.FromRgb(0xE8, 0x6A, 0x8C), Color.FromRgb(0x3A, 0x3F, 0x9E));
+        await WithMainWindow(state, window =>
+        {
+            Click((ButtonBase)window.FindName("GenrePill"));
+            return Task.CompletedTask;
+        }, "2-genre", window => ((Popup)window.FindName("GenreMenu")).IsOpen);
+
+        state = Playing("Iron Orchard", "Hollow Cranes", Genre.Metal, Color.FromRgb(0x8E, 0x9A, 0xAF), Color.FromRgb(0x1E, 0x1B, 0x2E));
+        await WithMainWindow(state, async window =>
+        {
+            Click(EditButton(window, "Metal"));
+            await Settle();
+            foreach (var slider in Descendants<Slider>(window).Take(2)) slider.Value += 2; // Changed, so it can be reset.
+            state.Status = "Editing the Metal preset";
+        }, "3-genre-preset");
+
         state = Playing("Slow Harbor", "Mina Oakes", Genre.Acoustic, Color.FromRgb(0x2F, 0x8F, 0x83), Color.FromRgb(0x1B, 0x3A, 0x5C));
         state.Customs.Add(new CustomPreset("Late night", [4, 3, 2, 0, -1, -1, 0, 1, 2, 2]));
         await WithMainWindow(state, async window =>
         {
-            Click(Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Edit Late night"));
+            Click(EditButton(window, "Late night"));
             await Settle();
             Unselect(window);
             state.Status = "Editing \"Late night\"";
-        }, "2-editor");
+        }, "4-editor");
 
         state = Playing("Glass Circuit", "Velvet Static", Genre.Electronic, Color.FromRgb(0x4B, 0x6B, 0xFF), Color.FromRgb(0xD8, 0x4F, 0xC8));
-        await TakeOverlay(state, "3-overlay");
+        await TakeOverlay(state, "5-overlay");
 
         state = Playing("Corner of Fifth", "Ada Lowell Trio", Genre.Jazz, Color.FromRgb(0xE0, 0xA0, 0x30), Color.FromRgb(0x6A, 0x2C, 0x2C));
         await WithMainWindow(state, window =>
         {
+            state.LowVolumeBoost = true;
             Click((ButtonBase)window.FindName("SettingsButton"));
             return Task.CompletedTask;
-        }, "4-settings");
+        }, "6-settings");
     }
 
     // ---------- Scenes ----------
@@ -93,7 +110,8 @@ static class Program
         Genre = genre, DetectedGenre = genre, Status = $"{genre.DisplayName()} preset, picked for this song",
     };
 
-    private static async Task WithMainWindow(AppState state, Func<MainWindow, Task> arrange, string name)
+    private static async Task WithMainWindow(AppState state, Func<MainWindow, Task> arrange, string name,
+        Func<MainWindow, bool>? stillThere = null)
     {
         var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings());
         var window = new MainWindow(state, controller) { WindowState = WindowState.Maximized, AllowClose = true };
@@ -107,6 +125,7 @@ static class Program
         state.ApoState = ApoState.Ready;
         await Settle();
         if (state.Status.StartsWith("Couldn't")) throw new InvalidOperationException($"{name} would show an error: {state.Status}");
+        if (stillThere?.Invoke(window) == false) throw new InvalidOperationException($"{name} lost what it was going to show.");
         Save(name);
         window.Close();
         await Settle();
@@ -158,6 +177,9 @@ static class Program
     }
 
     // ---------- Helpers ----------
+
+    private static Button EditButton(Window window, string preset) =>
+        Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == $"Edit {preset}");
 
     private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 

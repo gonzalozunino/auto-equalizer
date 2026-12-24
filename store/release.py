@@ -2,10 +2,12 @@
 
   release.py plan patch|minor|major --latest v0.3.0 --out DIR   next version and its notes (version.txt, notes.txt)
   release.py check-pr EVENT.json                                does this pull request say what's new for users?
-  release.py check                                              can the Store take a submission right now?
+  release.py resume [--dry-run]                                 finish a release the Store has and GitHub doesn't
+  release.py check --version 0.4.0                              can the Store take a submission right now?
   release.py submit --version 0.4.0 --msix FILE --shots DIR --notes FILE [--dry-run]
+  release.py publish --version 0.4.0                            make the hidden GitHub release public
 
-plan reads the merged pull requests from GitHub (GH_REPO, GH_TOKEN). check and submit read STORE_TENANT_ID,
+plan, resume and publish use GitHub (GH_REPO, GH_TOKEN). resume, check and submit read STORE_TENANT_ID,
 STORE_CLIENT_ID and STORE_CLIENT_SECRET. Only the standard library is needed.
 API reference: https://learn.microsoft.com/windows/uwp/monetize/manage-app-submissions
 """
@@ -33,6 +35,8 @@ CAPTION_LIMIT = 200
 GITHUB = "https://api.github.com"
 API = "https://manage.devcenter.microsoft.com"
 LOGIN = "https://login.microsoftonline.com"
+DASHBOARD = f"https://partner.microsoft.com/dashboard/products/{STORE_ID}/overview"
+FAILED = ("CommitFailed", "PreProcessingFailed", "CertificationFailed", "ReleaseFailed", "PublishFailed", "Canceled")
 BLOCK_SIZE = 4 * 1024 * 1024
 
 
@@ -40,10 +44,14 @@ class ReleaseError(Exception):
     """Something the person releasing has to know about. Shown without a traceback."""
 
 
+class StoreUnknown(ReleaseError):
+    """The update was sent but there's no telling whether the Store took it. Nothing may be undone."""
+
+
 # ---------- Requests ----------
 
 def send(method, url, body=None, headers=None, wait=time.sleep):
-    attempts = 4 if method in ("GET", "PUT") else 1  # A repeated POST could create or commit twice.
+    attempts = 4 if method in ("GET", "PUT", "PATCH") else 1  # A repeated POST could create or commit twice.
     for attempt in range(1, attempts + 1):
         try:
             request = urllib.request.Request(url, data=body, method=method, headers=headers or {})
@@ -58,6 +66,60 @@ def send(method, url, body=None, headers=None, wait=time.sleep):
             # Without the query: an upload address carries its own key there.
             raise ReleaseError(f"{method} {url.split('?')[0]} failed. {detail}")
         wait(5 * attempt)
+
+
+# ---------- GitHub ----------
+
+class GitHub:
+    def __init__(self, api=GITHUB, wait=time.sleep):
+        self._repo = f"{api}/repos/{os.environ['GH_REPO']}"
+        self._headers = {"Accept": "application/vnd.github+json"}
+        if os.environ.get("GH_TOKEN"):
+            self._headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
+        self._wait = wait
+
+    def _call(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        reply = send(method, self._repo + path, data, self._headers, self._wait)
+        return json.loads(reply) if reply else None
+
+    def pull_request(self, number):
+        return self._call("GET", f"/pulls/{number}")
+
+    def hidden_releases(self):
+        """Releases an earlier run prepared and never published. One drafted by a person isn't ours to touch."""
+        return [r for r in self._call("GET", "/releases?per_page=100")
+                if r["draft"] and r["author"]["login"] == "github-actions[bot]" and re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"])]
+
+    def publish(self, release):
+        self._call("PATCH", f"/releases/{release['id']}", {"draft": False, "make_latest": "true"})
+
+    def delete(self, release):
+        self._call("DELETE", f"/releases/{release['id']}")
+
+
+def resume(github, store, dry_run):
+    """Publishes the release the Store already has, if an earlier run stopped halfway, and returns its tag.
+    Prepared releases that never reached the Store are removed: this run makes its own."""
+    for hidden in github.hidden_releases():
+        tag = hidden["tag_name"]
+        delivered = store is not None and store.has(tag[1:])
+        if dry_run:
+            print(f"{tag} was left halfway. A real release would " + ("publish it on GitHub and stop there." if delivered else "remove it and start over."))
+        elif delivered:
+            github.publish(hidden)
+            return tag
+        else:
+            github.delete(hidden)
+            print(f"Removed the hidden {tag}, left by a run that didn't reach the Store.")
+    return None
+
+
+def publish(github, version):
+    for hidden in github.hidden_releases():
+        if hidden["tag_name"] == f"v{version}":
+            return github.publish(hidden)
+    raise ReleaseError(f"There's no hidden release v{version} to publish.")
 
 
 # ---------- Version and notes ----------
@@ -94,15 +156,7 @@ def changes_app(commit):
     return bool(git("diff", "--name-only", f"{commit}^1", commit, "--", APP_FOLDER).strip())
 
 
-def pull_request(number):
-    headers = {"Accept": "application/vnd.github+json"}
-    if os.environ.get("GH_TOKEN"):
-        headers["Authorization"] = f"Bearer {os.environ['GH_TOKEN']}"
-    url = f"{GITHUB}/repos/{os.environ['GH_REPO']}/pulls/{number}"
-    return json.loads(send("GET", url, headers=headers))
-
-
-def notes_since(tag, read=pull_request):
+def notes_since(tag, read):
     """What users will notice since a release, newest first. A change that doesn't say uses its commit's title."""
     notes = []
     for commit in git("log", "--first-parent", "--format=%H", f"{tag}..HEAD").split():
@@ -166,24 +220,36 @@ class Store:
         reply = self._send(method, self._app + path, data, headers)
         return json.loads(reply) if reply else None
 
-    def blocking_draft(self):
-        """The id of a leftover draft of ours that can be replaced, or None. Raises if someone else's work is there."""
-        pending = self._call("GET").get("pendingApplicationSubmission")
+    def _submission(self, which):
+        """The submission in progress ("pending") or the live one ("lastPublished"), or None."""
+        found = self._call("GET").get(f"{which}ApplicationSubmission")
+        return self._call("GET", f"/submissions/{found['id']}") if found else None
+
+    def has(self, version):
+        """Whether this version was already sent: it's live, or on its way."""
+        pending = self._submission("pending")
+        sent = [pending] if pending and pending.get("status") not in ("PendingCommit", *FAILED) else []
+        live = self._submission("lastPublished")
+        return any(package.get("fileStatus") != "PendingDelete" and
+                   (package.get("version") == f"{version}.0" or package.get("fileName") == package_name(version))
+                   for submission in sent + ([live] if live else []) for package in submission.get("applicationPackages") or [])
+
+    def check_free(self):
+        """Raises if there's an update in progress. Never deletes it, whoever started it: there's no way to know
+        what it holds or who is waiting for it."""
+        pending = self._submission("pending")
         if not pending:
-            return None
-        submission = self._call("GET", f"/submissions/{pending['id']}")
-        if submission.get("status") not in ("PendingCommit", "CommitFailed"):
-            raise ReleaseError(f"The Store is still working on the previous submission ({submission.get('status')}). "
-                               "Wait until it's published and run the release again.")
-        if not submission.get("fileUploadUrl"):  # Only submissions made through the API have one.
-            raise ReleaseError("There's an update started by hand in Partner Center. Submit it or delete it there first.")
-        return pending["id"]
+            return
+        status = pending.get("status")
+        if status in FAILED:
+            raise ReleaseError(f"The previous update ended as {status}. See why in {DASHBOARD}, delete it there and run the release again.")
+        if status == "PendingCommit":
+            raise ReleaseError(f"The Store already has a draft update, and it won't be touched. Submit it or delete it in {DASHBOARD}, "
+                               "then run the release again.")
+        raise ReleaseError(f"The Store is still working on the previous update ({status}). Wait until it's published and run the release again.")
 
     def create(self):
-        draft = self.blocking_draft()
-        if draft:
-            print(f"Deleting the unfinished submission {draft} from an earlier run.")
-            self.delete(draft)
+        self.check_free()
         return self._call("POST", "/submissions")  # A copy of what's live now.
 
     def delete(self, submission_id):
@@ -203,23 +269,41 @@ class Store:
         listing = "<?xml version='1.0' encoding='utf-8'?><BlockList>" + "".join(f"<Latest>{i}</Latest>" for i in ids) + "</BlockList>"
         self._send("PUT", f"{url}&comp=blocklist", listing.encode(), {"Content-Type": "application/xml"})
 
+    def _status(self, submission_id):
+        try:
+            return self._call("GET", f"/submissions/{submission_id}/status")
+        except ReleaseError as e:
+            print(f"Couldn't read the status. {e}")
+            return {"status": None}
+
     def commit(self, submission_id):
-        self._call("POST", f"/submissions/{submission_id}/commit")
-        # From here on the Store has it, so a network problem is not a failed release.
-        for _ in range(60):
+        """Sends it. StoreUnknown if there's no telling whether it arrived; any other error means the Store doesn't have it."""
+        lost = None
+        try:
+            self._call("POST", f"/submissions/{submission_id}/commit")
+        except ReleaseError as e:
+            lost = e  # The answer can get lost after the Store took it, so the status decides.
+        for attempt in range(60):
             self._wait(15)
-            try:
-                reply = self._call("GET", f"/submissions/{submission_id}/status")
-            except ReleaseError as e:
-                print(f"Couldn't read the status, trying again. {e}")
-                continue
-            if reply["status"] == "CommitFailed":
+            reply = self._status(submission_id)
+            status = reply["status"]
+            if status == "CommitFailed":
                 errors = (reply.get("statusDetails") or {}).get("errors") or []
                 raise ReleaseError("The Store refused the submission: "
                                    + ("; ".join(f"{e.get('code')}: {e.get('details')}" for e in errors) or "no reason given"))
-            if reply["status"] != "CommitStarted":
-                return reply["status"]
-        return "CommitStarted"
+            if status not in (None, "PendingCommit", "CommitStarted"):
+                return status
+            if lost and status == "PendingCommit" and attempt >= 3:
+                raise lost
+            if lost and status == "CommitStarted":
+                lost = None
+        if lost or status != "CommitStarted":
+            raise StoreUnknown("The update was sent, but the Store didn't confirm it. Run the release again later: it checks first and won't send it twice.")
+        return status
+
+
+def package_name(version):
+    return f"AutoEqualizer-{version}.msix"
 
 
 def load_shots(folder, spec):
@@ -249,12 +333,12 @@ def replace_content(submission, version, msix, shots, notes):
     base = listing["baseListing"]
     base["releaseNotes"] = notes
 
-    files = {f"AutoEqualizer-{version}.msix": Path(msix)}
+    files = {package_name(version): Path(msix)}
     packages = submission["applicationPackages"]
     minimums = {key: packages[-1].get(key, "None") if packages else "None" for key in ("minimumDirectXVersion", "minimumSystemRam")}
     for package in packages:
         package["fileStatus"] = "PendingDelete"
-    packages.append({"fileName": f"AutoEqualizer-{version}.msix", "fileStatus": "PendingUpload", **minimums})
+    packages.append({"fileName": package_name(version), "fileStatus": "PendingUpload", **minimums})
 
     base.setdefault("images", [])
     for image in base["images"]:
@@ -277,19 +361,42 @@ def make_zip(files):
 
 
 def submit(store, version, msix, shots, notes, dry_run):
-    """Sends the update and returns its status. A dry run does everything up to sending it, then deletes it: None."""
+    """Sends the update and returns its status. A dry run does everything up to sending it: None.
+    Whatever isn't sent is deleted at the end, and only that: the draft this call created."""
+    if not dry_run and store.has(version):
+        return "already there, not sent again"
     submission = store.create()
+    sent = False
     try:
         files = replace_content(submission, version, msix, shots, notes)
         store.save(submission)
         store.upload(submission["fileUploadUrl"], make_zip(files))
-    finally:
         if dry_run:
-            store.delete(submission["id"])
-    return None if dry_run else store.commit(submission["id"])
+            return None
+        sent = True
+        try:
+            return store.commit(submission["id"])
+        except StoreUnknown:
+            raise
+        except ReleaseError:
+            sent = False
+            raise
+    finally:
+        if not sent:
+            try:
+                store.delete(submission["id"])
+            except ReleaseError as e:
+                print(f"::warning::This run's draft couldn't be deleted. Delete it in {DASHBOARD}. {e}")
 
 
 # ---------- Command line ----------
+
+def output(name, value):
+    """For the next steps of the workflow."""
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+            file.write(f"{name}={value}\n")
+
 
 def store_from_env():
     try:
@@ -307,7 +414,9 @@ def main(argv=None):
     plan.add_argument("--out", required=True, type=Path)
     plan.add_argument("--dry-run", action="store_true", help="don't stop when there are no new notes")
     commands.add_parser("check-pr").add_argument("event", type=Path)
-    commands.add_parser("check")
+    commands.add_parser("resume").add_argument("--dry-run", action="store_true", help="only say what it would do")
+    commands.add_parser("check").add_argument("--version", required=True)
+    commands.add_parser("publish").add_argument("--version", required=True)
     send = commands.add_parser("submit")
     for name in ("--version", "--msix", "--shots", "--notes"):
         send.add_argument(name, required=True)
@@ -316,7 +425,7 @@ def main(argv=None):
 
     if args.command == "plan":
         version = next_version(args.latest, args.bump)
-        notes = format_notes(notes_since(args.latest))
+        notes = format_notes(notes_since(args.latest, GitHub().pull_request))
         if not notes and not args.dry_run:
             raise ReleaseError(f"Nothing that users would notice has changed since {args.latest}, so there's nothing to release.")
         notes = notes or "- (No notes yet)"
@@ -328,15 +437,38 @@ def main(argv=None):
         if not changes_app("HEAD"):
             print("It doesn't change the app, so there's nothing to announce.")
         else:
-            body = json.loads(args.event.read_text(encoding="utf-8"))["pull_request"]["body"]
-            print("\n".join(f"- {note}" for note in check_pr(body)) or "Nothing that users will notice.")
+            found = check_pr(json.loads(args.event.read_text(encoding="utf-8"))["pull_request"]["body"])
+            print("\n".join(f"- {note}" for note in found) or "Nothing that users will notice.")
+            if found and not git("diff", "--name-only", "HEAD^1", "HEAD", "--", "tools/StoreScreenshots", "store/screenshots.json").strip():
+                print("::notice::Users will notice this, and the Store screenshots' scenes don't change. Make sure they still show the app at its best.")
+    elif args.command == "resume":
+        tag = resume(GitHub(), store_from_env() if os.environ.get("STORE_CLIENT_SECRET") else None, args.dry_run)
+        if tag:
+            output("finished", tag)
+            print(f"::notice::The Store already had {tag}, so this run only published it on GitHub. To release something newer, run it again.")
+        else:
+            print("No release was left halfway.")
     elif args.command == "check":
-        store_from_env().blocking_draft()
-        print("The Store is ready for a new submission.")
+        store = store_from_env()
+        if store.has(args.version):
+            print(f"::warning::The Store already has {args.version}. This run will only publish it on GitHub.")
+        else:
+            store.check_free()
+            print("The Store is ready for a new submission.")
+    elif args.command == "publish":
+        publish(GitHub(), args.version)
+        print(f"v{args.version} is public.")
     else:
         shots = load_shots(args.shots, Path(__file__).parent / "screenshots.json")
-        status = submit(store_from_env(), args.version, args.msix, shots, Path(args.notes).read_text(encoding="utf-8"), args.dry_run)
-        print("The Store took it. Nothing was sent and its draft is deleted." if args.dry_run else f"Sent to the Store. Status: {status}.")
+        store = store_from_env()
+        try:
+            status = submit(store, args.version, args.msix, shots, Path(args.notes).read_text(encoding="utf-8"), args.dry_run)
+        except StoreUnknown:
+            raise
+        except ReleaseError:
+            output("refused", "true")
+            raise
+        print("The Store took it. Nothing was sent and its draft is deleted." if args.dry_run else f"Store: {status}.")
 
 
 if __name__ == "__main__":

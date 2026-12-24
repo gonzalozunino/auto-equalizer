@@ -24,6 +24,8 @@ class FakeStore:
     def __init__(self):
         self.calls, self.blocks, self.zip = [], {}, None
         self.pending = None
+        self.version = "0.3.0"
+        self.lose_commit = False
         self.price = "Free"
         self.statuses = ["CommitStarted", "PreProcessing"]
         self.fail_once = set()
@@ -56,7 +58,7 @@ class FakeStore:
         return {
             "id": id, "status": status, "fileUploadUrl": f"{self.url}/blob?sig=a+b%2Fc", "pricing": {"priceId": self.price},
             "targetPublishMode": "Manual", "notesForCertification": "keep me",
-            "applicationPackages": [{"id": "1", "fileName": "old.msix", "fileStatus": "Uploaded", "minimumDirectXVersion": "None", "minimumSystemRam": "Memory2GB"}],
+            "applicationPackages": [{"id": "1", "fileName": "old.msix", "version": f"{self.version}.0", "fileStatus": "Uploaded", "minimumDirectXVersion": "None", "minimumSystemRam": "Memory2GB"}],
             "listings": {"en-us": {"baseListing": {"description": "keep me too", "releaseNotes": "old", "images": [
                 {"id": "7", "fileName": "tile.png", "fileStatus": "Uploaded", "imageType": "Icon"},
                 {"id": "8", "fileName": "1.png", "fileStatus": "Uploaded", "imageType": "Screenshot"}]}}},
@@ -83,7 +85,10 @@ class FakeStore:
         if method == "POST" and not headers.get("Content-Type", "").startswith("application/json"):
             return 400, {"message": "Only JSON content is accepted"}  # What the real one answers.
         if (method, short) == ("GET", ""):
-            return 200, {"pendingApplicationSubmission": {"id": self.pending["id"]} if self.pending else None}
+            return 200, {"pendingApplicationSubmission": {"id": self.pending["id"]} if self.pending else None,
+                         "lastPublishedApplicationSubmission": {"id": "live"}}
+        if (method, short) == ("GET", "/submissions/live"):
+            return 200, self.live("live", "Published")
         if (method, short) == ("GET", "/submissions/old"):
             return 200, self.pending
         if (method, short) == ("DELETE", "/submissions/new"):
@@ -97,8 +102,10 @@ class FakeStore:
             self.saved = json.loads(body)
             return 200, self.saved
         if (method, short) == ("POST", "/submissions/new/commit"):
-            return 202, {"status": "CommitStarted"}
+            return (504, {"message": "timeout"}) if self.lose_commit else (202, {"status": "CommitStarted"})
         if (method, short) == ("GET", "/submissions/new/status"):
+            if not self.statuses:
+                return 400, {"message": "no idea"}
             status = self.statuses.pop(0)
             return 200, {"status": status, "statusDetails": {"errors": [{"code": "InvalidArchive", "details": "bad zip"}]}}
         return 404, {"message": short}
@@ -162,16 +169,54 @@ class SubmitTests(unittest.TestCase):
             self.submit(dry_run=True)
         self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
 
-    def test_replaces_its_own_unfinished_draft(self):
-        self.fake.pending = self.fake.live("old")
-        self.submit()
-        self.assertIn("DELETE /submissions/old", self.fake.calls)
+    def test_never_touches_a_draft_that_was_already_there(self):
+        for upload in (None, "https://made-by-the-api"):
+            for dry_run in (True, False):
+                self.fake.pending = {**self.fake.live("old"), "fileUploadUrl": upload}
+                self.fake.calls.clear()
+                with self.assertRaisesRegex(release.ReleaseError, "already has a draft"):
+                    self.submit(dry_run)
+                self.assertEqual({c.split()[0] for c in self.fake.calls if "token" not in c}, {"GET"})
 
-    def test_stops_at_a_draft_started_by_hand(self):
-        self.fake.pending = {**self.fake.live("old"), "fileUploadUrl": None}
-        with self.assertRaisesRegex(release.ReleaseError, "by hand"):
+    def test_a_refused_update_is_explained_and_left_alone(self):
+        self.fake.pending = self.fake.live("old", "CertificationFailed")
+        with self.assertRaisesRegex(release.ReleaseError, "CertificationFailed"):
             self.submit()
-        self.assertFalse([c for c in self.fake.calls if c.startswith(("DELETE", "PUT", "POST /sub"))])
+        self.assertIsNotNone(self.fake.pending)
+
+    def test_a_version_the_store_has_is_not_sent_twice(self):
+        self.fake.version = "0.4.0"
+        self.assertIn("not sent again", self.submit())
+        self.fake.version = "0.3.0"
+        self.fake.pending = self.fake.live("old", "Certification")
+        self.fake.pending["applicationPackages"].append({"fileName": "AutoEqualizer-0.4.0.msix", "fileStatus": "Uploaded"})
+        self.assertIn("not sent again", self.submit())
+        self.assertNotIn("POST /submissions", self.fake.calls)
+
+    def test_a_draft_or_a_refused_update_does_not_count_as_sent(self):
+        for status in ("PendingCommit", "CertificationFailed"):
+            self.fake.pending = self.fake.live("old", status)
+            self.fake.pending["applicationPackages"].append({"fileName": "AutoEqualizer-0.4.0.msix", "fileStatus": "Uploaded"})
+            self.assertFalse(self.store().has("0.4.0"))
+
+    def test_a_lost_answer_to_the_commit_is_settled_by_the_status(self):
+        self.fake.lose_commit = True
+        self.assertEqual(self.submit(), "PreProcessing")
+        self.assertNotIn("DELETE /submissions/new", self.fake.calls)
+
+    def test_a_commit_that_never_arrived_deletes_its_draft(self):
+        self.fake.lose_commit = True
+        self.fake.statuses = ["PendingCommit"] * 10
+        with self.assertRaisesRegex(release.ReleaseError, "504"):
+            self.submit()
+        self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
+
+    def test_when_nobody_knows_nothing_is_undone(self):
+        self.fake.lose_commit = True
+        self.fake.statuses = []  # Every status request fails.
+        with self.assertRaises(release.StoreUnknown):
+            self.submit()
+        self.assertNotIn("DELETE /submissions/new", self.fake.calls)
 
     def test_stops_while_the_previous_version_is_in_certification(self):
         self.fake.pending = self.fake.live("old", "Certification")
@@ -189,6 +234,7 @@ class SubmitTests(unittest.TestCase):
         self.fake.statuses = ["CommitFailed"]
         with self.assertRaisesRegex(release.ReleaseError, "InvalidArchive: bad zip"):
             self.submit()
+        self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
 
     def test_a_status_error_after_the_commit_is_not_a_failure(self):
         self.fake.fail_once = {"/submissions/new/status"}
@@ -218,6 +264,52 @@ class PlanTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as said:
             self.assertEqual(release.format_notes(["new", "x" * 1500]), "- new")
         self.assertIn("Left out", said.getvalue())
+
+
+class FakeGitHub:
+    def __init__(self, *tags):
+        self.releases = [{"id": n, "tag_name": tag} for n, tag in enumerate(tags)]
+        self.published, self.deleted = [], []
+
+    def hidden_releases(self): return self.releases
+
+    def publish(self, hidden): self.published.append(hidden["tag_name"])
+
+    def delete(self, hidden): self.deleted.append(hidden["tag_name"])
+
+
+class ResumeTests(unittest.TestCase):
+    """What the next run does with a release that a failed one left hidden."""
+
+    def resume(self, github, delivered, dry_run=False):
+        class Store:
+            def has(self, version): return version in delivered
+        with contextlib.redirect_stdout(io.StringIO()):
+            return release.resume(github, Store() if delivered is not None else None, dry_run)
+
+    def test_publishes_what_the_store_already_has(self):
+        github = FakeGitHub("v0.4.0")
+        self.assertEqual(self.resume(github, ["0.4.0"]), "v0.4.0")
+        self.assertEqual((github.published, github.deleted), (["v0.4.0"], []))
+
+    def test_starts_over_if_the_store_does_not_have_it(self):
+        for delivered in ([], None):
+            github = FakeGitHub("v0.4.0")
+            self.assertIsNone(self.resume(github, delivered))
+            self.assertEqual((github.published, github.deleted), ([], ["v0.4.0"]))
+
+    def test_a_dry_run_changes_nothing(self):
+        for delivered in ([], ["0.4.0"]):
+            github = FakeGitHub("v0.4.0")
+            self.assertIsNone(self.resume(github, delivered, dry_run=True))
+            self.assertEqual((github.published, github.deleted), ([], []))
+
+    def test_only_its_own_hidden_releases_count(self):
+        def made(tag, draft, login): return {"id": 1, "tag_name": tag, "draft": draft, "author": {"login": login}}
+        bot = "github-actions[bot]"
+        github = release.GitHub.__new__(release.GitHub)
+        github._call = lambda *_: [made("v0.4.0", True, bot), made("v0.3.0", False, bot), made("v0.5.0", True, "someone"), made("test", True, bot)]
+        self.assertEqual([r["tag_name"] for r in github.hidden_releases()], ["v0.4.0"])
 
 
 class SectionTests(unittest.TestCase):
