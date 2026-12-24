@@ -253,6 +253,14 @@ class SubmitTests(unittest.TestCase):
         self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
         self.assertEqual(outputs, "refused=true\n")
 
+    def test_stale_pending_commit_does_not_allow_cleanup(self):
+        self.fake.lose_commit = 409
+        self.fake.statuses = ["PendingCommit"]
+        error, outputs = self.run_command()
+        self.assertIsInstance(error, release.InStore)
+        self.assertNotIn("DELETE /submissions/new", self.fake.calls)
+        self.assertEqual(outputs, "")
+
     def test_an_unconfirmed_commit_is_kept(self):
         for answer, status in ((504, "PendingCommit"), (0, "PendingCommit"), (0, "CommitStarted")):
             with self.subTest(answer=answer, status=status):

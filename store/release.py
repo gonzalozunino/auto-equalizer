@@ -327,7 +327,7 @@ class Store:
                 return status
             if status in FAILED:
                 break
-            if refusal and status == "PendingCommit" and attempt >= 3:
+            if refusal and reply.get("status") == "PendingCommit" and attempt >= 3:
                 raise refusal
         raise InStore(version, status)
 
