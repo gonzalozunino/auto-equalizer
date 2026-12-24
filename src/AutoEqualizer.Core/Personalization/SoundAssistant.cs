@@ -227,7 +227,7 @@ public static class SoundAssistant
             return null;
         }
         // Reject unsupported inversions before splitting. A partial match could discard the modifier.
-        if (Regex.IsMatch(normalized, @"\b(?:isn|aren|wasn|weren|doesn|didn|don|couldn|wouldn|shouldn)['’]?t\b") ||
+        if (SoundPolarity.IsNegated(normalized) ||
             Regex.IsMatch(normalized, @"\b(?:less|too|reduce|lower|cut)(?: much)? (?:warm(?:er|th)?|body|full(?:er|ness)?|clean(?:er)?|clear(?:er)?|clarity|vocal clarity)\b") ||
             Regex.IsMatch(normalized, @"\b(?:guitars?|piano|drums?) (?:is |are |sounds? )?too (?:loud|quiet)\b"))
             return null;
@@ -271,6 +271,12 @@ public static class SoundAssistant
                     feedback = string.IsNullOrWhiteSpace(clauses[i])
                         ? "Add a change after the separator or remove it."
                         : $"I couldn't match part {i + 1} (“{clauses[i].Trim()}”). Rephrase that part or remove it.";
+                return null;
+            }
+            // Neither a phrase nor a similar meaning may turn "cut the warmth" into more warmth.
+            if (SoundPolarity.Contradicts(clauses[i], Intents[id].Label))
+            {
+                feedback = $"I couldn't tell which way to change “{clauses[i].Trim()}”. Try “more bass” or “softer highs”.";
                 return null;
             }
             // The first three pairs describe opposite changes to bass, vocals and highs.

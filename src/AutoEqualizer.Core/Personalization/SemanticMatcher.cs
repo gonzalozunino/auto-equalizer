@@ -103,11 +103,13 @@ internal sealed class SemanticMatcher
         if (masking.Success)
             return masking.Groups[1].Value is "bass" or "low end" ? "Less bass" : "Softer vocals";
 
-        bool up = Regex.IsMatch(text, @"\b(more|boost|turn (?:[a-z]+ ){1,4}up|increase|add|deeper|stronger|harder|" +
+        // "Bring it forward" and "it's too forward" have opposite meanings.
+        var cues = Regex.Replace(text, @"\btoo (?:far )?forward\b", "too loud");
+        bool up = Regex.IsMatch(cues, @"\b(more|boost|turn (?:[a-z]+ ){1,4}up|increase|add|deeper|stronger|harder|" +
             @"forward|clearer|enhance|better|bring out|too quiet|too low|too soft|distant|thin|weak|lacks?|lacking|" +
             @"missing|lost|buried|barely audible|hard to hear|dull|lifeless|easier to understand|drowned out|" +
             @"barely hear|hardly hear|barely any|feel the kick|far away|too dark|bring the words out|(?:some|needs|need) (?:oomph|thump|sparkle|air))\b");
-        bool down = Regex.IsMatch(text, @"\b(less|reduce|lower|decrease|quieter|tame|softer|tone down|turn (?:[a-z]+ ){1,4}down|too (much|loud|heavy|strong|prominent|hard|bright|sharp)|overpower\w*|overwhelming|dominat\w*|drowns?|booming|piercing|harsh|tiring|hurt\w*|" +
+        bool down = Regex.IsMatch(cues, @"\b(less|reduce|lower|decrease|quieter|tame|softer|tone down|turn (?:[a-z]+ ){1,4}down|too (much|loud|heavy|strong|prominent|hard|bright|sharp)|overpower\w*|overwhelming|dominat\w*|drowns?|booming|piercing|harsh|tiring|hurt\w*|" +
             @"all i hear is|too boomy|in my face|stings?|killing my ears|too shrill)\b");
         bool warm = Regex.IsMatch(text, @"\b(warmer|warmth|too cold|ice cold|cozy|tinny|like a tin can)\b");
         bool muddy = Regex.IsMatch(text, @"\b(muddy|muddiness|muffled|boxy|blanket (?:is )?over|blur together|like mud|underwater)\b");

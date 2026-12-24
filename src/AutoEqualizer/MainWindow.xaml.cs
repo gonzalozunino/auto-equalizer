@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using AutoEqualizer.Controls;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
 using Wpf.Ui.Controls;
@@ -35,6 +36,7 @@ public partial class MainWindow : FluentWindow
     private readonly PreviewThrottle _dnaChanges;
     private bool _syncingDna;
     private Action<IReadOnlyList<double>>? _learnOnSave;
+    private PresetDraft? _editorDraft;
     private readonly Dictionary<Genre, (Button Button, MiniCurve Curve, TextBlock Badge)> _genreTiles = new();
     private readonly double[] _draft = new double[EqBands.Count];
     private readonly List<(Slider Slider, TextBlock Value)> _sliders = [];
@@ -428,9 +430,9 @@ public partial class MainWindow : FluentWindow
     {
         _editing = null;
         _editingGenre = genre;
-        var start = _controller.EditorBasis(_state.GenrePresets.IsEdited(genre) ? null : genre, _state.GenrePresets.GainsFor(genre));
-        _learnOnSave = _controller.BeginLearningEdit(genre, start);
-        LoadSliders(start);
+        _editorDraft = _controller.Draft(genre, _state.GenrePresets.GainsFor(genre));
+        _learnOnSave = _controller.BeginLearningEdit(genre, _editorDraft.Start);
+        LoadSliders(_editorDraft.Start);
         EditorTitle.Text = $"Edit {genre.DisplayName()}";
         EditorSaveButton.Content = "Save changes";
         EditorDeleteButton.Visibility = Visibility.Collapsed;
@@ -443,20 +445,21 @@ public partial class MainWindow : FluentWindow
 
     private void RefreshReset()
     {
-        if (_editingGenre is { } genre) EditorResetButton.IsEnabled = !_draft.SequenceEqual(DefaultPresets.For(genre).Gains);
+        if (_editingGenre != null && _editorDraft != null) EditorResetButton.IsEnabled = !_draft.SequenceEqual(_editorDraft.Original);
     }
 
     private void OnEditorReset(object sender, RoutedEventArgs e)
     {
-        if (_editingGenre is not { } genre) return;
-        LoadSliders(DefaultPresets.For(genre).Gains);
+        if (_editingGenre == null || _editorDraft == null) return;
+        LoadSliders(_editorDraft.Original);
         RefreshReset();
     }
 
     private void OnAssistant(object sender, RoutedEventArgs e)
     {
         if (_dnaChanges.Cancel()) ApplyDnaControls();
-        var basis = _controller.EditorBasis(_controller.FactoryGenre, _state.Gains);
+        var draft = _controller.DraftCurrent();
+        var basis = draft.Start.ToArray();
         Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
         var dialog = new AssistantWindow(_state.GenreName, basis,
             (suggested, after) => _controller.CompareSuggestion(basis, suggested, after)) { Owner = this };
@@ -468,7 +471,7 @@ public partial class MainWindow : FluentWindow
         try
         {
             if (dialog.ShowDialog() == true && dialog.Result != null)
-                OpenEditor(null, dialog.Result, basis, source);
+                OpenEditor(null, dialog.Result, draft, source);
         }
         finally
         {
@@ -477,16 +480,16 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    private void OpenEditor(CustomPreset? preset, double[]? suggestion = null, double[]? assistantBasis = null,
+    private void OpenEditor(CustomPreset? preset, double[]? suggestion = null, PresetDraft? assistantDraft = null,
         Genre? assistantGenre = null)
     {
         _editing = preset;
         _editingGenre = null;
-        var start = assistantBasis ?? preset?.Gains ?? _controller.EditorBasis(_controller.FactoryGenre, _state.Gains);
-        Genre? source = assistantBasis != null ? assistantGenre :
+        _editorDraft = assistantDraft ?? (preset is null ? _controller.DraftCurrent() : _controller.Draft(preset.Source, preset.Gains));
+        Genre? source = assistantDraft != null ? assistantGenre :
             preset == null && _state.ActiveCustom == null ? _state.Genre : null;
-        _learnOnSave = _controller.BeginLearningEdit(source, start);
-        LoadSliders(suggestion ?? start);
+        _learnOnSave = _controller.BeginLearningEdit(source, _editorDraft.Start);
+        LoadSliders(suggestion ?? _editorDraft.Start);
 
         var isDefault = preset is { IsDefault: true };
         EditorTitle.Text = preset is null ? "New preset" : isDefault ? "Edit Default" : "Edit preset";
@@ -509,6 +512,7 @@ public partial class MainWindow : FluentWindow
     private void CloseEditor()
     {
         _learnOnSave = null;
+        _editorDraft = null;
         AssistantButton.IsEnabled = true;
         _isEditorOpen = false;
         _editing = null;
@@ -527,16 +531,17 @@ public partial class MainWindow : FluentWindow
 
     private void OnEditorSave(object sender, RoutedEventArgs e)
     {
+        var gains = _editorDraft?.ToSave(_draft) ?? _draft.ToArray();
         if (_editingGenre is { } genre)
         {
-            if (_controller.SaveGenrePreset(genre, _draft.ToArray()))
+            if (_controller.SaveGenrePreset(genre, gains))
             {
                 if (_state.GenrePresets.IsEdited(genre)) _learnOnSave?.Invoke(_draft);
                 CloseEditor();
             }
             return;
         }
-        var error = _controller.SaveCustom(_editing, EditorName.Text, _draft.ToArray());
+        var error = _controller.SaveCustom(_editing, EditorName.Text, gains, _editorDraft?.SourceToSave(_draft));
         if (error is not null)
         {
             _state.Status = error;
@@ -807,10 +812,11 @@ public partial class MainWindow : FluentWindow
     private void RefreshCalibration()
     {
         RefreshLearning();
-        RemoveProfileLink.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        RemoveProfileLink.Visibility = _state.ProfileIntensity.HasValue || _controller.ProfileLoadFailed ? Visibility.Visible : Visibility.Collapsed;
+        RemoveProfileText.Text = _controller.ProfileLoadFailed ? "Start over" : "Remove profile";
         CalibrateButton.IsEnabled = _controller.CanCalibrate;
         CalibrateButton.Content = _state.ProfileIntensity.HasValue ? "Recalibrate" : "Calibrate";
-        CalibrationInfo.Text = _controller.ProfileLoadFailed ? "Couldn’t read this profile. Reopen Settings to retry. Your file is unchanged."
+        CalibrationInfo.Text = _controller.ProfileLoadFailed ? "Couldn’t read this profile. Reopen Settings to retry, or start over to calibrate again. Your file is unchanged."
             : !_controller.CanCalibrate
             ? _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
                 ? "Set up Equalizer APO on the default output to calibrate."
@@ -828,7 +834,13 @@ public partial class MainWindow : FluentWindow
 
     private async void OnRemoveProfile(object sender, RoutedEventArgs e)
     {
-        if (_state.Output.EndpointId is not Guid id || !_state.ProfileIntensity.HasValue) return;
+        if (_state.Output.EndpointId is not Guid id) return;
+        if (_controller.ProfileLoadFailed)
+        {
+            await StartOverAsync(id);
+            return;
+        }
+        if (!_state.ProfileIntensity.HasValue) return;
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         var box = new Wpf.Ui.Controls.MessageBox
         {
@@ -840,6 +852,21 @@ public partial class MainWindow : FluentWindow
         };
         if (await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary)
             _controller.RemoveProfile(id);
+    }
+
+    private async Task StartOverAsync(Guid id)
+    {
+        var box = new Wpf.Ui.Controls.MessageBox
+        {
+            Owner = this,
+            Title = "Start over with Sound DNA?",
+            Content = $"The profile for {_state.Output.Name} can't be read. Its file is kept as a copy, and you can calibrate this output again. Learned preferences, your presets and other outputs stay unchanged.",
+            PrimaryButtonText = "Start over",
+            CloseButtonText = "Cancel",
+        };
+        if (await box.ShowDialogAsync() != Wpf.Ui.Controls.MessageBoxResult.Primary) return;
+        _controller.StartOver(id);
+        RefreshCalibration();
     }
 
     private void OnCalibrate(object sender, RoutedEventArgs e)

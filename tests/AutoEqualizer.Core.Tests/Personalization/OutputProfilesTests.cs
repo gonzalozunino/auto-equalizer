@@ -229,6 +229,59 @@ public sealed class OutputProfilesTests : IDisposable
         Assert.False(profiles.CanCalibrate);
         Assert.Throws<InvalidOperationException>(() => profiles.Begin(Flat, 0, (_, _) => true));
         Assert.Equal(json, File.ReadAllText(path));
+
+        Assert.False(profiles.StartOver(Guid.NewGuid()));
+        Assert.True(profiles.StartOver(_speakers.EndpointId!.Value));
+        Assert.Equal(json, File.ReadAllText(Assert.Single(Directory.GetFiles(_folder, "*.unreadable-*"))));
+        Assert.True(profiles.Learning.Readable);
+        using (var session = profiles.Begin(Flat, 0, (_, _) => true)) Assert.True(session.Save(Bass, 0.5));
+        profiles = new OutputProfiles(_folder);
+        Assert.True(profiles.Select(_speakers));
+        Assert.Equal(0.5, profiles.Intensity);
+    }
+
+    [Fact]
+    public void StartOverUsesAProfileThatCanBeReadAgain()
+    {
+        var profiles = new OutputProfiles(_folder);
+        profiles.Select(_speakers);
+        using (var session = profiles.Begin(Flat, 0, (_, _) => true)) Assert.True(session.Save(Bass, 0.5));
+        var path = Assert.Single(Directory.GetFiles(_folder));
+        var json = File.ReadAllText(path);
+        File.WriteAllText(path, "{");
+        profiles = new OutputProfiles(_folder);
+        Assert.False(profiles.Select(_speakers));
+        File.WriteAllText(path, json);
+        Assert.True(profiles.StartOver(_speakers.EndpointId!.Value));
+        Assert.Equal(0.5, profiles.Intensity);
+        Assert.Empty(Directory.GetFiles(_folder, "*.unreadable-*"));
+        Assert.False(profiles.StartOver(_speakers.EndpointId!.Value));
+    }
+
+    [Fact]
+    public void DamagedPreferencesDoNotBlockTheCalibration()
+    {
+        var learned = Directory.CreateTempSubdirectory("ae-learned-").FullName;
+        try
+        {
+            var file = Path.Combine(learned, $"{_speakers.EndpointId:N}.json");
+            var profiles = new OutputProfiles(_folder, learned);
+            profiles.Select(_speakers);
+            using (var session = profiles.Begin(Flat, 0, (_, _) => true)) Assert.True(session.Save(Bass, 0.5));
+            File.WriteAllText(file, "{");
+            profiles = new OutputProfiles(_folder, learned);
+            Assert.True(profiles.Select(_speakers));
+            Assert.False(profiles.Learning.Readable);
+            Assert.True(profiles.SetPlayback(false, 0.5));
+            Assert.True(profiles.SetPlayback(true, 0.2));
+            using (var session = profiles.Begin(Flat, 0, (_, _) => true)) Assert.True(session.Save(Bass, 1));
+            Assert.True(profiles.Remove(_speakers.EndpointId!.Value));
+            Assert.Equal("{", File.ReadAllText(file));
+        }
+        finally
+        {
+            Directory.Delete(learned, true);
+        }
     }
 
     [Fact]

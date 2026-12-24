@@ -94,9 +94,11 @@ scrollable content and replaces the status line while visible. A device change s
 history and invalidates pending saves. A track change hides the card.
 
 `OutputProfiles.BeginEdit` captures the starting gains and output. The editor calls the returned
-function once after a successful save. `OutputProfiles.Compose` applies preferences to untouched
-factory presets before scaling the calibration by intensity. Edited presets already contain the
-saved adjustments. Bypassing Sound DNA or setting intensity to zero pauses learning and correction.
+function once after a successful save. `OutputProfiles.Compose` applies preferences to the bands that
+are still as shipped, before scaling the calibration by intensity. An edited band already contains the
+user's change. `OutputProfiles.Draft` gives the editor the sound heard on this output, and
+`PresetDraft.ToSave` leaves the learned part out of the preset, which all outputs share. A custom
+preset remembers in `LearnedFrom` the genre it was made from when it needs that part to sound the same. Bypassing Sound DNA or setting intensity to zero pauses learning and correction.
 
 Before replacing or removing a calibration, the app saves any legacy history to the separate
 preferences file. If that write fails, it keeps the original profile.

@@ -20,6 +20,16 @@ public class MainLearningTests(WpfThread wpf)
     }
 
     [Fact]
+    public async Task Slow_reconnection_is_still_read()
+    {
+        var calls = 0;
+        var device = new OutputDevice(Guid.NewGuid(), "Emberton", OutputStatus.Registered);
+        var result = await OutputProbe.RetryAsync(
+            _ => Task.FromResult(++calls <= OutputProbe.Retries ? OutputDevice.Unknown : device), default);
+        Assert.Equal(device, result);
+    }
+
+    [Fact]
     public Task Main_window_shares_preferences_and_restores_status() => wpf.Run(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("ae-learning-");

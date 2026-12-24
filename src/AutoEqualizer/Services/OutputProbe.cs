@@ -49,13 +49,16 @@ internal static class OutputProbe
 
     public static Task<OutputDevice> ReadAsync(CancellationToken ct) => RetryAsync(ReadOnceAsync, ct);
 
+    // About three seconds in all: a Bluetooth output can be the default before Windows lets anyone read it.
+    internal const int Retries = 5;
+
     internal static async Task<OutputDevice> RetryAsync(Func<CancellationToken, Task<OutputDevice>> read, CancellationToken ct)
     {
         for (int attempt = 0; ; attempt++)
         {
             ct.ThrowIfCancellationRequested();
             var output = await read(ct);
-            if (output.Status != OutputStatus.Unknown || attempt >= 2) return output;
+            if (output.Status != OutputStatus.Unknown || attempt >= Retries) return output;
             await Task.Delay(100 << attempt, ct);
         }
     }

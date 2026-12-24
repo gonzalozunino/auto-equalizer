@@ -52,9 +52,21 @@ public sealed class OutputProfiles
         _session = null;
         try
         {
-            if (id is null) return true;
-            var path = FileFor(id.Value);
-            var entry = JsonSerializer.Deserialize<Entry>(File.ReadAllText(path), Json);
+            return id is null || Load(id.Value);
+        }
+        finally
+        {
+            Learning.Select(id, output.Name);
+            previous?.Invalidate();
+        }
+    }
+
+    private bool Load(Guid id)
+    {
+        LoadFailed = false;
+        try
+        {
+            var entry = JsonSerializer.Deserialize<Entry>(File.ReadAllText(FileFor(id)), Json);
             if (entry?.Profile is null || !(entry.Intensity >= 0 && entry.Intensity <= 1)) throw new JsonException("Invalid profile.");
             _active = entry;
             return true;
@@ -66,29 +78,75 @@ public sealed class OutputProfiles
             LoadFailed = true;
             return false;
         }
-        finally
-        {
-            Learning.Select(id, output.Name);
-            previous?.Invalidate();
-        }
     }
 
-    public EqPreset Compose(EqPreset basis, double boost, bool factoryPreset = false)
+    /// <summary>
+    /// Lets the user calibrate again when the profile can't be read. The file is renamed, never deleted, and if it turns
+    /// out to be readable by now it's used instead. False if nothing changed.
+    /// </summary>
+    public bool StartOver(Guid confirmedOutput)
+    {
+        if (!LoadFailed || _endpoint != confirmedOutput) return false;
+        if (!Learning.Readable) Learning.Select(confirmedOutput, Learning.OutputName);
+        if (Load(confirmedOutput)) return true;
+        try
+        {
+            // An older profile also held what was learned. If that part can't be read either, it stays in the copy.
+            if (Learning.Readable && !_learned.PreserveLegacy(confirmedOutput)) return false;
+            var path = FileFor(confirmedOutput);
+            File.Move(path, $"{path}.unreadable-{DateTime.UtcNow:yyyyMMddHHmmssfff}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        LoadFailed = false;
+        if (!Learning.Readable) Learning.Select(confirmedOutput, Learning.OutputName);
+        return true;
+    }
+
+    /// <param name="learned">
+    /// Adds what this output learned for the preset's genre, only to the bands that are still as shipped. An edited band
+    /// already has the user's change in it.
+    /// </param>
+    public EqPreset Compose(EqPreset basis, double boost, bool learned = false)
     {
         var entry = Enabled ? _active : null;
-        if (factoryPreset && entry is { Intensity: > 0 } && Learning.Enabled)
-            entry = entry with { Profile = _learned.Apply(entry.Profile, basis.Genre) };
-        return Compose(basis, boost, entry);
+        var gains = learned ? WithLearned(basis.Genre, basis.Gains)
+            : entry?.Profile.Apply(basis.Gains, entry.Intensity) ?? basis.Gains;
+        return EqPreset.Create(basis.Genre, LowVolumeBoost.Apply(gains, boost));
     }
 
-    // Carry only the learned delta into a draft. Playback adds the base calibration once.
-    public double[] EditorBasis(Genre? factory, IReadOnlyList<double> gains)
+    private IReadOnlyList<double> WithLearned(Genre genre, IReadOnlyList<double> gains)
     {
-        if (factory is not Genre genre || !Enabled || !Learning.Enabled || _active is not { Intensity: > 0 } entry)
-            return gains.ToArray();
-        var before = entry.Profile.Apply(gains, entry.Intensity);
-        var after = _learned.Apply(entry.Profile, genre).Apply(gains, entry.Intensity);
-        return gains.Select((g, i) => Math.Clamp(Math.Round(g + after[i] - before[i], 1), -12, 12)).ToArray();
+        if (!Enabled || _active is not { } entry) return gains;
+        var calibrated = entry.Profile.Apply(gains, entry.Intensity);
+        if (entry.Intensity == 0 || !Learning.Enabled) return calibrated;
+        var shipped = DefaultPresets.For(genre).Gains;
+        var learned = _learned.Apply(entry.Profile, genre).Apply(gains, entry.Intensity);
+        return calibrated.Select((g, i) => PresetDraft.Same(gains[i], shipped[i]) ? learned[i] : g).ToArray();
+    }
+
+    /// <summary>
+    /// Opens a preset for editing with the sound it has on this output. Presets are shared by every output, so
+    /// <see cref="PresetDraft.ToSave"/> leaves out what was only learned here.
+    /// </summary>
+    /// <param name="genre">The genre the preset comes from, or null if it has none.</param>
+    public PresetDraft Draft(Genre? genre, IReadOnlyList<double> gains)
+    {
+        if (genre is not Genre source) return new PresetDraft(null, gains, gains, gains);
+        var shipped = DefaultPresets.For(source).Gains;
+        return new PresetDraft(source, gains, Audible(source, gains), Audible(source, shipped));
+    }
+
+    // Only the learned change: playback adds the calibration to a draft.
+    private double[] Audible(Genre genre, IReadOnlyList<double> gains)
+    {
+        if (!Enabled || _active is not { } entry) return gains.ToArray();
+        var calibrated = entry.Profile.Apply(gains, entry.Intensity);
+        var learned = WithLearned(genre, gains);
+        return gains.Select((g, i) => learned[i] == calibrated[i] ? g
+            : Math.Clamp(Math.Round(g + learned[i] - calibrated[i], 1), EqPreset.MinGain, EqPreset.MaxGain)).ToArray();
     }
 
     // Only a successful save from the same editing context can teach the model.

@@ -53,8 +53,8 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
     internal int SavedChanges => _state.Changes.Length;
 
     // The original profile is about to be rewritten or removed.
-    internal bool PreserveLegacy(Guid id) => IsCurrent(id) &&
-        (!_fromProfile || File.Exists(FileFor(id)) || Store(_state));
+    // A separate file, even a damaged one, means that nothing is left to carry over.
+    internal bool PreserveLegacy(Guid id) => File.Exists(FileFor(id)) || (IsCurrent(id) && (!_fromProfile || Store(_state)));
     private bool _readable = true;
 
     /// <summary>True if this output learns from edits and uses what it learned.</summary>
@@ -241,7 +241,7 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
 
     /// <summary>
     /// The calibration plus what was learned for a genre, within the limits of a sound profile. Use it for playback and
-    /// never save it as a calibration. Only for factory presets: one the user edited already has their changes in it.
+    /// never save it as a calibration. Only for bands the user left as shipped: the others already have their changes in them.
     /// </summary>
     /// <param name="calibration">Null if the output isn't calibrated.</param>
     public SoundProfile Apply(SoundProfile? calibration, Genre genre)

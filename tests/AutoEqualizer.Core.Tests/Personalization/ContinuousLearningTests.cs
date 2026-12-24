@@ -29,7 +29,7 @@ public sealed class ContinuousLearningTests : IDisposable
         _profiles.Learning.Answer(LearningScope.AllGenres);
         _profiles.SetPlayback(true, intensity);
         var jazz = DefaultPresets.For(Genre.Jazz);
-        var draft = _profiles.EditorBasis(Genre.Jazz, jazz.Gains);
+        var draft = _profiles.Draft(Genre.Jazz, jazz.Gains).Start.ToArray();
         var before = _profiles.Compose(jazz, 0, true);
         Assert.True(draft[0] > jazz.Gains[0]);
         draft[0]++;
@@ -62,7 +62,7 @@ public sealed class ContinuousLearningTests : IDisposable
     }
 
     private double Shift(EqPreset preset) =>
-        _profiles.Compose(preset, 0, factoryPreset: true).Gains[0] - preset.Gains[0];
+        _profiles.Compose(preset, 0, learned: true).Gains[0] - preset.Gains[0];
 
     [Fact]
     public void LegacyHistorySurvivesRecalibrationBeforeFirstLearningWrite()

@@ -20,7 +20,61 @@ public class ListenerDirectionTests
     [InlineData("less vocal clarity")]
     [InlineData("the bass wasnt too loud")]
     [InlineData("the treble doesnt sound harsh")]
+    [InlineData("cut the warmth")]
+    [InlineData("take away some warmth")]
+    [InlineData("dial the warmth back")]
+    [InlineData("too cozy")]
+    [InlineData("cut the clarity")]
+    [InlineData("reduce the vocal clarity")]
+    [InlineData("reduce the darkness")]
+    [InlineData("more darkness")]
+    [InlineData("the bass hasnt been too loud")]
+    [InlineData("the bass hasn't been too loud")]
+    [InlineData("the bass aint too loud")]
+    [InlineData("the bass wont be too loud")]
+    [InlineData("the bass cant be too loud")]
+    [InlineData("the vocals havent been too loud")]
+    [InlineData("the treble hasnt been harsh")]
+    [InlineData("the vocals are hardly too loud")]
     public void NeverInvertAnUnsupportedRequest(string text) => Assert.Null(SoundAssistant.Suggest(text));
+
+    public static TheoryData<string> Reductions =>
+    [
+        "less", "reduce the", "lower the", "cut the", "remove the", "remove some of the", "take away some", "take out the",
+        "too much", "way too much", "drop the", "tame the", "tone down the", "turn down the", "pull back the", "dial back the",
+        "get rid of the", "decrease the", "ease off the", "there is too much", "i want less", "a little less",
+    ];
+
+    [Theory]
+    [MemberData(nameof(Reductions))]
+    public void AskingForLessNeverRaisesIt(string reduce)
+    {
+        string[] raising = ["More bass", "Clearer vocals", "More treble", "Warmer tone", "Less muddiness"];
+        foreach (var quality in new[]
+                 {
+                     "warmth", "body", "richness", "clarity", "sparkle", "air", "brightness", "detail", "brighter highs", "crisp highs",
+                     "treble", "bass", "deep bass", "punch", "low end", "vocals", "clear vocals", "vocal clarity", "presence", "shimmer",
+                 })
+        {
+            var description = SoundAssistant.Suggest($"{reduce} {quality}")?.Description ?? "";
+            Assert.False(raising.Any(description.Contains), $"{reduce} {quality}: {description}");
+        }
+    }
+
+    [Theory]
+    [InlineData("too forward vocals", "Softer vocals")]
+    [InlineData("the vocals are too far forward", "Softer vocals")]
+    [InlineData("too forward highs", "Softer highs")]
+    [InlineData("bring vocals forward", "Clearer vocals")]
+    [InlineData("i cant hear the bass", "More bass")]
+    [InlineData("i can't hear the vocals", "Clearer vocals")]
+    [InlineData("i cant stand the harsh treble", "Softer highs")]
+    [InlineData("too quiet bass", "More bass")]
+    [InlineData("too dark", "More treble")]
+    [InlineData("too thin", "Warmer tone")]
+    [InlineData("reduce muddiness", "Less muddiness")]
+    public void TheGuardKeepsValidComplaints(string text, string expected) =>
+        Assert.Equal(expected, SoundAssistant.Suggest(text)?.Description);
 
     [Theory]
     [InlineData("highs too soft", "More treble")]

@@ -454,7 +454,7 @@
                             <TextBlock x:Name="CalibrationInfo" FontSize="14" Foreground="{StaticResource Muted}"
                                        TextWrapping="Wrap" Margin="0,4,0,0" />
                             <TextBlock x:Name="RemoveProfileLink" Visibility="Collapsed" FontSize="14" Margin="0,6,0,0">
-                                <Hyperlink Click="OnRemoveProfile" Foreground="#FFADAB">Remove profile</Hyperlink>
+                                <Hyperlink Click="OnRemoveProfile" Foreground="#FFADAB"><Run x:Name="RemoveProfileText" Text="Remove profile" /></Hyperlink>
                             </TextBlock>
                         </StackPanel>
                     </DockPanel>

@@ -50,10 +50,13 @@ asks whether to share the preference. Ignoring or dismissing the card keeps the 
 to that genre. **All genres** shares the preference with other genres unless they have their
 own conflicting preference. Settings lets you review, change or forget each choice.
 
-Only untouched factory presets receive these adjustments. The editor and Sound Assistant include the current learned delta in the
-starting bands. Both previews and saved edits then use only the base calibration to avoid applying the delta twice. Recalibration, profile removal and switching learning off preserve the separate history.
+These adjustments apply to the bands that are still as shipped, on factory presets, edited genres and presets made from them.
+A band the user moved already has their change in it. The editor and Sound Assistant start from what is heard, with the learned
+change included. On save, untouched bands go back to their value without it, because every output shares the presets.
+Recalibration, profile removal and switching learning off preserve the separate history.
 Bypassing Sound DNA or setting intensity to zero pauses both playback correction and learning.
 **Forget all** clears learned preferences on the selected output.
+If a profile can't be read, **Start over** keeps the file as a copy and lets you calibrate again.
 
 ## Using it
 

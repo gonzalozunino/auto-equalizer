@@ -184,8 +184,10 @@ public sealed partial class AutoEqController : IDisposable
 
     private bool _selectingOutput;
     public LearningModel Learning => _profiles.Learning;
-    public Genre? FactoryGenre => _state.ActiveCustom == null && _state.PreviewGains == null &&
-        !_state.GenrePresets.IsEdited(_state.Genre) ? _state.Genre : null;
+
+    /// <summary>The genre whose learned changes apply to what is playing. A draft in the editor already includes them.</summary>
+    private Genre? LearnedGenre => _state.PreviewGains != null ? null
+        : _state.ActiveCustom is { } custom ? custom.Source : _state.Genre;
 
     public Action<IReadOnlyList<double>>? BeginLearningEdit(Genre? genre, IReadOnlyList<double> gains)
     {
@@ -197,7 +199,10 @@ public sealed partial class AutoEqController : IDisposable
         };
     }
 
-    public double[] EditorBasis(Genre? factory, IReadOnlyList<double> gains) => _profiles.EditorBasis(factory, gains);
+    public PresetDraft Draft(Genre? genre, IReadOnlyList<double> gains) => _profiles.Draft(genre, gains);
+
+    /// <summary>The sound in use, ready to edit.</summary>
+    public PresetDraft DraftCurrent() => Draft(LearnedGenre, _state.Gains);
 
     public bool CompareSuggestion(double[] basis, double[] suggested, bool after)
     {
@@ -232,6 +237,20 @@ public sealed partial class AutoEqController : IDisposable
         _state.ProfileIntensity = null;
         _state.ProfileEnabled = false;
         _state.Status = "Removed Sound DNA for this output.";
+        ApplyToApo();
+    }
+
+    /// <summary>The profile can't be read: keep its file as a copy and let the user calibrate again.</summary>
+    public void StartOver(Guid confirmedOutput)
+    {
+        if (_disposed || !_profiles.StartOver(confirmedOutput))
+        {
+            _state.Status = "Couldn't start over. Check the selected output and try again.";
+            return;
+        }
+        _state.ProfileEnabled = _profiles.Enabled;
+        _state.ProfileIntensity = _profiles.Intensity;
+        _state.Status = _profiles.Intensity.HasValue ? "Your Sound DNA profile could be read this time." : "You can calibrate this output again.";
         ApplyToApo();
     }
 
@@ -527,7 +546,7 @@ public sealed partial class AutoEqController : IDisposable
 
     /// <summary>Saves a new preset (original null) or replaces an existing one, then switches to it.
     /// Default keeps its name and doesn't turn Auto off, since Auto falls back to it.</summary>
-    public string? SaveCustom(CustomPreset? original, string name, IReadOnlyList<double> gains)
+    public string? SaveCustom(CustomPreset? original, string name, IReadOnlyList<double> gains, Genre? learnedFrom = null)
     {
         if (original is { IsDefault: true })
         {
@@ -544,7 +563,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_state.Customs.Any(p => !ReferenceEquals(p, original) && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
             return $"You already have a preset called \"{name}\".";
 
-        var preset = new CustomPreset(name, gains.ToArray());
+        var preset = new CustomPreset(name, gains.ToArray(), original?.LearnedFrom ?? learnedFrom?.ToString());
         var index = original is null ? -1 : _state.Customs.IndexOf(original);
         var next = _state.Customs.ToList();
         if (index >= 0) next[index] = preset; else next.Add(preset);
@@ -639,7 +658,7 @@ public sealed partial class AutoEqController : IDisposable
     private void ApplyToApo()
     {
         if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
-        var basis = _profiles.Compose(new EqPreset(_state.Genre, _state.Gains), _boost, FactoryGenre.HasValue);
+        var basis = _profiles.Compose(new EqPreset(LearnedGenre ?? _state.Genre, _state.Gains), _boost, LearnedGenre.HasValue);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
         var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
