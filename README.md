@@ -117,7 +117,8 @@ published.
   and the package, screenshots and notes are left in the run's artifact.
 - **If something fails:** run it again. If the Store already took the update and only GitHub was missing, that run
   publishes the GitHub release and nothing is sent twice. A draft that was already in Partner Center is never touched:
-  the release stops and says so.
+  the release stops and says so. It also stops, keeping the hidden GitHub release, if Microsoft rejects or cancels the
+  update later, or if there's no way to ask the Store: the error says what to do before running it again.
 - Don't edit in Partner Center an update this created: Microsoft then blocks it from being sent by the workflow.
 
 ## License

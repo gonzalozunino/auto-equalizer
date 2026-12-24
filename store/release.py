@@ -37,15 +37,24 @@ API = "https://manage.devcenter.microsoft.com"
 LOGIN = "https://login.microsoftonline.com"
 DASHBOARD = f"https://partner.microsoft.com/dashboard/products/{STORE_ID}/overview"
 FAILED = ("CommitFailed", "PreProcessingFailed", "CertificationFailed", "ReleaseFailed", "PublishFailed", "Canceled")
+ACCEPTED = ("PreProcessing", "Certification", "PendingPublication", "Release", "Publishing", "Published")
+SECRETS = ("STORE_TENANT_ID", "STORE_CLIENT_ID", "STORE_CLIENT_SECRET")
 BLOCK_SIZE = 4 * 1024 * 1024
 
 
 class ReleaseError(Exception):
     """Something the person releasing has to know about. Shown without a traceback."""
+    refused = False  # Whether a server answered that it won't do it, rather than failing or not answering.
 
 
-class StoreUnknown(ReleaseError):
-    """The update was sent but there's no telling whether the Store took it. Nothing may be undone."""
+class InStore(ReleaseError):
+    """The Store has the update, or may have it, and it isn't on its way to users. Nothing may be published or undone."""
+
+    def __init__(self, version, status):
+        what = f"ended as {status}" if status in FAILED else f"isn't confirmed (status: {status or 'unknown'})"
+        super().__init__(f"The Store's update to {version} {what}, so nothing was published or deleted. Look at it in {DASHBOARD}. "
+                         "Once it moves on there, or you delete it there, run the release again: it finishes this version if the "
+                         "Store took it and starts over if it's gone.")
 
 
 # ---------- Requests ----------
@@ -60,11 +69,14 @@ def send(method, url, body=None, headers=None, wait=time.sleep):
         except urllib.error.HTTPError as e:
             detail = f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:1000]}"
             retry = e.code == 429 or e.code >= 500
+            refused = 400 <= e.code < 500 and e.code != 408
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            detail, retry = str(e), True
+            detail, retry, refused = str(e), True, False
         if not retry or attempt == attempts:
             # Without the query: an upload address carries its own key there.
-            raise ReleaseError(f"{method} {url.split('?')[0]} failed. {detail}")
+            error = ReleaseError(f"{method} {url.split('?')[0]} failed. {detail}")
+            error.refused = refused
+            raise error
         wait(5 * attempt)
 
 
@@ -100,10 +112,21 @@ class GitHub:
 
 def resume(github, store, dry_run):
     """Publishes the release the Store already has, if an earlier run stopped halfway, and returns its tag.
-    Prepared releases that never reached the Store are removed: this run makes its own."""
+    One that surely never reached the Store is removed: this run makes its own. If there's no telling, it stops.
+    The store is None if there are no credentials to ask it with."""
     for hidden in github.hidden_releases():
         tag = hidden["tag_name"]
-        delivered = store is not None and store.has(tag[1:])
+        try:
+            if store is None:
+                raise ReleaseError(f"{tag} was left halfway, and without {', '.join(missing_secrets()) or 'the Store credential'} there's no way to "
+                                   "know whether the Store has it, so it was kept. Set what's missing in the repository's secrets and run the "
+                                   f"release again. If you're sure the Store never got it, delete the draft {tag} in GitHub's releases instead.")
+            delivered = store.has(tag[1:])
+        except ReleaseError as e:
+            if not dry_run:
+                raise
+            print(f"::warning::A real release would stop here. {e}")
+            continue
         if dry_run:
             print(f"{tag} was left halfway. A real release would " + ("publish it on GitHub and stop there." if delivered else "remove it and start over."))
         elif delivered:
@@ -226,13 +249,20 @@ class Store:
         return self._call("GET", f"/submissions/{found['id']}") if found else None
 
     def has(self, version):
-        """Whether this version was already sent: it's live, or on its way."""
-        pending = self._submission("pending")
-        sent = [pending] if pending and pending.get("status") not in ("PendingCommit", *FAILED) else []
-        live = self._submission("lastPublished")
-        return any(package.get("fileStatus") != "PendingDelete" and
-                   (package.get("version") == f"{version}.0" or package.get("fileName") == package_name(version))
-                   for submission in sent + ([live] if live else []) for package in submission.get("applicationPackages") or [])
+        """Whether the Store took this version: it's live, or on its way. InStore if its update is there but failed or isn't confirmed."""
+        def holds(submission):
+            return any(package.get("fileStatus") != "PendingDelete" and
+                       (package.get("version") == f"{version}.0" or package.get("fileName") == package_name(version))
+                       for package in (submission or {}).get("applicationPackages") or [])
+
+        pending = self._submission("pending")  # Before the live one: it could go live in between.
+        if holds(self._submission("lastPublished")):
+            return True
+        if not holds(pending):
+            return False
+        if pending.get("status") not in ACCEPTED:
+            raise InStore(version, pending.get("status"))
+        return True
 
     def check_free(self):
         """Raises if there's an update in progress. Never deletes it, whoever started it: there's no way to know
@@ -276,30 +306,30 @@ class Store:
             print(f"Couldn't read the status. {e}")
             return {"status": None}
 
-    def commit(self, submission_id):
-        """Sends it. StoreUnknown if there's no telling whether it arrived; any other error means the Store doesn't have it."""
-        lost = None
+    def commit(self, submission_id, version):
+        """Sends it, and returns its status once the Store accepts it. InStore if the Store has it, or may have it, without
+        accepting it. Any other error means the Store refused it."""
+        refusal = None
         try:
             self._call("POST", f"/submissions/{submission_id}/commit")
         except ReleaseError as e:
-            lost = e  # The answer can get lost after the Store took it, so the status decides.
+            refusal = e if e.refused else None  # Any other answer can get lost after the Store took it, so the status decides.
+        status = None
         for attempt in range(60):
             self._wait(15)
             reply = self._status(submission_id)
-            status = reply["status"]
+            status = reply.get("status") or status
             if status == "CommitFailed":
                 errors = (reply.get("statusDetails") or {}).get("errors") or []
                 raise ReleaseError("The Store refused the submission: "
                                    + ("; ".join(f"{e.get('code')}: {e.get('details')}" for e in errors) or "no reason given"))
-            if status not in (None, "PendingCommit", "CommitStarted"):
+            if status in ACCEPTED:
                 return status
-            if lost and status == "PendingCommit" and attempt >= 3:
-                raise lost
-            if lost and status == "CommitStarted":
-                lost = None
-        if lost or status != "CommitStarted":
-            raise StoreUnknown("The update was sent, but the Store didn't confirm it. Run the release again later: it checks first and won't send it twice.")
-        return status
+            if status in FAILED:
+                break
+            if refusal and status == "PendingCommit" and attempt >= 3:
+                raise refusal
+        raise InStore(version, status)
 
 
 def package_name(version):
@@ -375,8 +405,8 @@ def submit(store, version, msix, shots, notes, dry_run):
             return None
         sent = True
         try:
-            return store.commit(submission["id"])
-        except StoreUnknown:
+            return store.commit(submission["id"], version)
+        except InStore:
             raise
         except ReleaseError:
             sent = False
@@ -398,11 +428,14 @@ def output(name, value):
             file.write(f"{name}={value}\n")
 
 
+def missing_secrets():
+    return [name for name in SECRETS if not os.environ.get(name)]  # GitHub passes a missing one as empty.
+
+
 def store_from_env():
-    try:
-        return Store(*(os.environ[f"STORE_{name}"] for name in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET")))
-    except KeyError as e:
-        raise ReleaseError(f"{e.args[0]} isn't set.") from None
+    if missing_secrets():
+        raise ReleaseError(f"Not set: {', '.join(missing_secrets())}.")
+    return Store(*(os.environ[name] for name in SECRETS))
 
 
 def main(argv=None):
@@ -442,12 +475,12 @@ def main(argv=None):
             if found and not git("diff", "--name-only", "HEAD^1", "HEAD", "--", "tools/StoreScreenshots", "store/screenshots.json").strip():
                 print("::notice::Users will notice this, and the Store screenshots' scenes don't change. Make sure they still show the app at its best.")
     elif args.command == "resume":
-        tag = resume(GitHub(), store_from_env() if os.environ.get("STORE_CLIENT_SECRET") else None, args.dry_run)
+        tag = resume(GitHub(), None if missing_secrets() else store_from_env(), args.dry_run)
         if tag:
             output("finished", tag)
             print(f"::notice::The Store already had {tag}, so this run only published it on GitHub. To release something newer, run it again.")
         else:
-            print("No release was left halfway.")
+            print("There's no release to finish.")
     elif args.command == "check":
         store = store_from_env()
         if store.has(args.version):
@@ -463,7 +496,7 @@ def main(argv=None):
         store = store_from_env()
         try:
             status = submit(store, args.version, args.msix, shots, Path(args.notes).read_text(encoding="utf-8"), args.dry_run)
-        except StoreUnknown:
+        except InStore:
             raise
         except ReleaseError:
             output("refused", "true")

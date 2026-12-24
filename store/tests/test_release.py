@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -25,7 +26,7 @@ class FakeStore:
         self.calls, self.blocks, self.zip = [], {}, None
         self.pending = None
         self.version = "0.3.0"
-        self.lose_commit = False
+        self.lose_commit = 0  # The error it answers a commit with.
         self.price = "Free"
         self.statuses = ["CommitStarted", "PreProcessing"]
         self.fail_once = set()
@@ -102,7 +103,7 @@ class FakeStore:
             self.saved = json.loads(body)
             return 200, self.saved
         if (method, short) == ("POST", "/submissions/new/commit"):
-            return (504, {"message": "timeout"}) if self.lose_commit else (202, {"status": "CommitStarted"})
+            return (self.lose_commit, {"message": "no"}) if self.lose_commit else (202, {"status": "CommitStarted"})
         if (method, short) == ("GET", "/submissions/new/status"):
             if not self.statuses:
                 return 400, {"message": "no idea"}
@@ -193,28 +194,80 @@ class SubmitTests(unittest.TestCase):
         self.assertIn("not sent again", self.submit())
         self.assertNotIn("POST /submissions", self.fake.calls)
 
-    def test_a_draft_or_a_refused_update_does_not_count_as_sent(self):
-        for status in ("PendingCommit", "CertificationFailed"):
-            self.fake.pending = self.fake.live("old", status)
-            self.fake.pending["applicationPackages"].append({"fileName": "AutoEqualizer-0.4.0.msix", "fileStatus": "Uploaded"})
-            self.assertFalse(self.store().has("0.4.0"))
+    def run_command(self, *args):
+        """The real command line, as the workflow calls it. Returns its error and what it told the next steps."""
+        notes, outputs = self.dir / "notes.txt", self.dir / "outputs"
+        notes.write_text(NOTES)
+        outputs.write_text("")
+        store = self.store()
+        env = {"STORE_TENANT_ID": "tenant", "STORE_CLIENT_ID": "client", "STORE_CLIENT_SECRET": "secret", "GITHUB_OUTPUT": str(outputs)}
+        with mock.patch.dict(os.environ, env), mock.patch.object(release, "load_shots", lambda *_: self.shots), \
+                mock.patch.object(release, "Store", lambda *_: store):
+            try:
+                release.main(["submit", "--version", "0.4.0", "--msix", str(self.msix), "--shots", "x", "--notes", str(notes), *args])
+                return None, outputs.read_text()
+            except release.ReleaseError as e:
+                return e, outputs.read_text()
+
+    def test_a_refused_commit_is_undone(self):
+        self.fake.statuses = ["CommitStarted", "CommitFailed"]
+        error, outputs = self.run_command()
+        self.assertRegex(str(error), "refused")
+        self.assertIn("DELETE /submissions/new", self.fake.calls)
+        self.assertEqual(outputs, "refused=true\n")  # The hidden GitHub release can go.
+
+    def test_every_other_failure_stops_the_release_and_keeps_everything(self):
+        self.assertEqual(len(release.FAILED), 6)
+        for status in release.FAILED[1:]:
+            with self.subTest(status):
+                self.fake.calls.clear()
+                self.fake.statuses = ["CommitStarted", status]
+                error, outputs = self.run_command()
+                self.assertIsNotNone(error, "It would publish on GitHub")
+                self.assertIn(status, str(error))
+                self.assertNotIn("DELETE /submissions/new", self.fake.calls)
+                self.assertEqual(outputs, "")
+
+    def test_an_unknown_status_is_not_taken_as_accepted(self):
+        self.fake.statuses = ["CommitStarted", "SomethingNew"]
+        error, outputs = self.run_command()
+        self.assertIn("SomethingNew", str(error))
+        self.assertNotIn("DELETE /submissions/new", self.fake.calls)
+        self.assertEqual(outputs, "")
+
+    def test_every_good_status_is_a_success(self):
+        for status in ("PreProcessing", "Certification", "PendingPublication", "Release", "Publishing", "Published"):
+            self.fake.statuses = ["CommitStarted", status]
+            self.assertEqual(self.submit(), status)
 
     def test_a_lost_answer_to_the_commit_is_settled_by_the_status(self):
-        self.fake.lose_commit = True
+        self.fake.lose_commit = 504
         self.assertEqual(self.submit(), "PreProcessing")
         self.assertNotIn("DELETE /submissions/new", self.fake.calls)
 
-    def test_a_commit_that_never_arrived_deletes_its_draft(self):
-        self.fake.lose_commit = True
+    def test_a_rejected_commit_is_undone(self):
+        self.fake.lose_commit = 409
         self.fake.statuses = ["PendingCommit"] * 10
-        with self.assertRaisesRegex(release.ReleaseError, "504"):
-            self.submit()
+        error, outputs = self.run_command()
+        self.assertIn("409", str(error))
         self.assertEqual(self.fake.calls[-1], "DELETE /submissions/new")
+        self.assertEqual(outputs, "refused=true\n")
+
+    def test_an_unconfirmed_commit_is_kept(self):
+        for answer, status in ((504, "PendingCommit"), (0, "PendingCommit"), (0, "CommitStarted")):
+            with self.subTest(answer=answer, status=status):
+                self.fake.calls.clear()
+                self.fake.lose_commit = answer
+                self.fake.statuses = [status] * 60
+                error, outputs = self.run_command()
+                self.assertIsInstance(error, release.InStore)
+                self.assertNotIn("DELETE /submissions/new", self.fake.calls)
+                self.assertEqual(outputs, "")
 
     def test_when_nobody_knows_nothing_is_undone(self):
-        self.fake.lose_commit = True
+        self.fake.lose_commit = 504
         self.fake.statuses = []  # Every status request fails.
-        with self.assertRaises(release.StoreUnknown):
+        with self.assertRaises(release.InStore):
             self.submit()
         self.assertNotIn("DELETE /submissions/new", self.fake.calls)
 
@@ -281,28 +334,79 @@ class FakeGitHub:
 class ResumeTests(unittest.TestCase):
     """What the next run does with a release that a failed one left hidden."""
 
-    def resume(self, github, delivered, dry_run=False):
-        class Store:
-            def has(self, version): return version in delivered
+    def setUp(self):
+        self.fake = FakeStore()
+        self.addCleanup(self.fake.close)
+        self.github = FakeGitHub("v0.4.0")
+
+    def resume(self, credentials=True, dry_run=False):
+        store = release.Store("tenant", "client", "secret", api=self.fake.url, login=self.fake.url, wait=lambda _: None) if credentials else None
         with contextlib.redirect_stdout(io.StringIO()):
-            return release.resume(github, Store() if delivered is not None else None, dry_run)
+            with mock.patch.dict(os.environ, {name: "" for name in release.SECRETS}):  # How GitHub passes missing ones.
+                return release.resume(self.github, store, dry_run)
+
+    def in_the_store(self, status):
+        self.fake.pending = self.fake.live("old", status)
+        self.fake.pending["applicationPackages"].append({"fileName": "AutoEqualizer-0.4.0.msix", "fileStatus": "Uploaded"})
+
+    def assertUntouched(self):
+        self.assertEqual((self.github.published, self.github.deleted), ([], []))
+        self.assertFalse([c for c in self.fake.calls if c.startswith("DELETE")])
 
     def test_publishes_what_the_store_already_has(self):
-        github = FakeGitHub("v0.4.0")
-        self.assertEqual(self.resume(github, ["0.4.0"]), "v0.4.0")
-        self.assertEqual((github.published, github.deleted), (["v0.4.0"], []))
+        self.in_the_store("Certification")
+        self.assertEqual(self.resume(), "v0.4.0")
+        self.assertEqual((self.github.published, self.github.deleted), (["v0.4.0"], []))
 
     def test_starts_over_if_the_store_does_not_have_it(self):
-        for delivered in ([], None):
-            github = FakeGitHub("v0.4.0")
-            self.assertIsNone(self.resume(github, delivered))
-            self.assertEqual((github.published, github.deleted), ([], ["v0.4.0"]))
+        self.assertIsNone(self.resume())
+        self.assertEqual((self.github.published, self.github.deleted), ([], ["v0.4.0"]))
+
+    def test_without_credentials_it_stops_and_keeps_the_hidden_release(self):
+        with self.assertRaisesRegex(release.ReleaseError, "STORE_CLIENT_SECRET.*run the release again"):
+            self.resume(credentials=False)
+        self.assertUntouched()
+
+    def test_finishes_once_the_credentials_are_back(self):
+        self.fake.version = "0.4.0"  # Live by now.
+        with self.assertRaises(release.ReleaseError):
+            self.resume(credentials=False)
+        self.assertEqual(self.resume(), "v0.4.0")
+        self.assertEqual((self.github.published, self.github.deleted), (["v0.4.0"], []))
+
+    def test_one_missing_secret_is_enough_to_stop(self):
+        env = {name: "x" for name in release.SECRETS} | {"STORE_TENANT_ID": ""}
+        with mock.patch.dict(os.environ, env), mock.patch.object(release, "GitHub", lambda: self.github):
+            with self.assertRaisesRegex(release.ReleaseError, "without STORE_TENANT_ID there"):
+                release.main(["resume"])
+        self.assertUntouched()
+
+    def test_a_failed_update_deleted_in_partner_center_starts_over(self):
+        self.in_the_store("CertificationFailed")
+        with self.assertRaises(release.InStore):
+            self.resume()
+        self.fake.pending = None
+        self.assertIsNone(self.resume())
+        self.assertEqual(self.github.deleted, ["v0.4.0"])
+
+    def test_without_credentials_and_nothing_halfway_it_goes_on(self):
+        self.github = FakeGitHub()
+        self.assertIsNone(self.resume(credentials=False))
+
+    def test_a_failed_or_unconfirmed_update_keeps_the_hidden_release(self):
+        for status in ("PendingCommit", "CommitStarted", "SomethingNew", *release.FAILED):
+            with self.subTest(status):
+                self.in_the_store(status)
+                with self.assertRaisesRegex(release.ReleaseError, status):
+                    self.resume()
+                self.assertUntouched()
 
     def test_a_dry_run_changes_nothing(self):
-        for delivered in ([], ["0.4.0"]):
-            github = FakeGitHub("v0.4.0")
-            self.assertIsNone(self.resume(github, delivered, dry_run=True))
-            self.assertEqual((github.published, github.deleted), ([], []))
+        for status in (None, "Certification", "PendingCommit", "CertificationFailed"):
+            self.in_the_store(status) if status else None
+            self.assertIsNone(self.resume(dry_run=True))
+        self.assertIsNone(self.resume(credentials=False, dry_run=True))
+        self.assertUntouched()
 
     def test_only_its_own_hidden_releases_count(self):
         def made(tag, draft, login): return {"id": 1, "tag_name": tag, "draft": draft, "author": {"login": login}}
