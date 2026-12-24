@@ -132,7 +132,7 @@
                         <Button Style="{StaticResource Pill}" Content="Late at night" Click="OnExample" />
                         <Button Style="{StaticResource Pill}" Content="House party" Click="OnExample" />
                     </WrapPanel>
-                    <TextBlock Text="In English. Your voice and words stay on this PC." FontSize="13" Foreground="#B4B4C0" TextAlignment="Center" Margin="0,16,0,0" />
+                    <TextBlock Text="Your voice and words stay on this PC" FontSize="13" Foreground="#B4B4C0" TextAlignment="Center" Margin="0,16,0,0" />
                 </StackPanel>
 
                 <!-- The suggestion -->
