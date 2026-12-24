@@ -19,7 +19,7 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
             await d.Press(Key.Enter); // Start has the focus.
             for (var round = 1; round <= 12; round++)
             {
-                Assert.Equal($"Round {round} of 12", d.Text("RoundHeading"));
+                Assert.Equal($"Round {round} · Up to 12", d.Text("RoundHeading"));
                 await PressOn(d, "ListenA", Key.Space);
                 await d.Press(Key.Tab);
                 await PressOn(d, "ListenB", Key.Space);
@@ -59,7 +59,7 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
         }
         d.KeyUp(Key.Enter);
         await Idle();
-        Assert.Equal("Round 1 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
         Assert.Empty(d.Calls);
 
         await d.Press(Key.Enter); // A new press works.

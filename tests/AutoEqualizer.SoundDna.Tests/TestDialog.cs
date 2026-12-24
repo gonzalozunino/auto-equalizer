@@ -189,7 +189,7 @@ internal sealed class TestDialog
 
     public async Task Rounds(int count, Func<EqPreset, EqPreset, string>? vote = null)
     {
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < count && IsOpen && !Shows("ResultStep"); i++)
         {
             await Hear("A");
             var a = Auditions[^1];

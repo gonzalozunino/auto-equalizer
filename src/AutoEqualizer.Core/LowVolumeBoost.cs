@@ -55,6 +55,13 @@ public sealed class VolumeMemory
     private double _last = 1; // Unknown counts as full volume: no boost.
     private int _failures;
 
+    /// <summary>A previous output's volume says nothing about the new one.</summary>
+    public void Reset()
+    {
+        _last = 1;
+        _failures = 0;
+    }
+
     /// <summary>Takes a new reading (null if it failed) and returns the volume to use, 0 to 1.</summary>
     public double Update(double? reading)
     {

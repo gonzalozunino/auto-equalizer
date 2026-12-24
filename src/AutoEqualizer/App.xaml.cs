@@ -9,6 +9,13 @@ namespace AutoEqualizer;
 
 public partial class App : Application
 {
+    public App()
+    {
+        var english = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = english;
+        System.Globalization.CultureInfo.CurrentUICulture = english;
+    }
+
     private Mutex? _singleInstance;
     private Settings _settings = new();
     private AppState _state = new();
@@ -41,6 +48,7 @@ public partial class App : Application
             OnlineLookup = _settings.EffectiveOnlineLookup,
             OverlayOpacity = _settings.OverlayOpacity,
             LowVolumeBoost = _settings.LowVolumeBoost,
+            ShowDnaComparison = _settings.ShowDnaComparison,
             OverlayClickThrough = _settings.OverlayClickThrough,
         };
 
@@ -160,6 +168,9 @@ public partial class App : Application
             case nameof(AppState.LowVolumeBoost):
                 _settings.LowVolumeBoost = _state.LowVolumeBoost;
                 break;
+            case nameof(AppState.ShowDnaComparison):
+                _settings.ShowDnaComparison = _state.ShowDnaComparison;
+                break;
             case nameof(AppState.OnlineLookup):
                 _settings.OnlineLookup = _state.OnlineLookup;
                 break;
@@ -213,7 +224,7 @@ public partial class App : Application
     /// <summary>Signing out or shutting down doesn't go through Exit in the menu.</summary>
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        _controller?.RemoveBoost();
+        _controller?.RemoveTemporaryEffects();
         base.OnSessionEnding(e);
     }
 

@@ -47,7 +47,7 @@ public sealed class ApoService
     /// <summary>Looks for APO and, if found, makes sure config.txt loads our preset (backing up the old one once).</summary>
     public ApoState Initialize()
     {
-        ConfigDir = FindConfigDir();
+        ConfigDir = FindDirectory("ConfigPath", "config");
         if (ConfigDir is null) return State = ApoState.NotInstalled;
 
         try
@@ -63,7 +63,10 @@ public sealed class ApoService
             // Probe that we can write the preset file too.
             var presetPath = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
             if (!File.Exists(presetPath)) File.WriteAllText(presetPath, ApoConfig.RenderPreset(DefaultPresets.For(Genre.Flat)));
-            else File.SetLastWriteTimeUtc(presetPath, DateTime.UtcNow);
+            else
+            {
+                using var probe = File.Open(presetPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            }
             LastError = null;
             return State = ApoState.Ready;
         }
@@ -83,11 +86,11 @@ public sealed class ApoService
     /// Writes the preset. APO picks the change up within a moment, no restart needed. False means the file
     /// couldn't be replaced right now (APO had it open): the previous preset stays intact, so just try again.
     /// </summary>
-    public bool Apply(EqPreset preset, string? name = null)
+    public bool Apply(EqPreset preset, string? name = null, double extraCutDb = 0)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
-        var error = SafeFileWriter.Write(path, ApoConfig.RenderPreset(preset, name));
+        var error = ApoConfig.WritePreset(path, preset, name, extraCutDb);
         LastError = error?.Message;
         return error is null;
     }
@@ -121,7 +124,18 @@ public sealed class ApoService
         }
     }
 
-    private static string? FindConfigDir()
+    public static ProcessStartInfo? DeviceSelectorStartInfo()
+    {
+        var folder = FindDirectory("InstallPath", "");
+        if (folder is null) return null;
+        var path = Path.Combine(folder, "DeviceSelector.exe");
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path)) return null;
+        // Device Selector loads its own Qt plugins relative to the working directory.
+        // Do not inherit the player, Store package or shortcut's current directory.
+        return new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = folder };
+    }
+
+    private static string? FindDirectory(string valueName, string subfolder)
     {
         foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
         {
@@ -129,14 +143,14 @@ public sealed class ApoService
             {
                 using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
                 using var key = hklm.OpenSubKey(@"SOFTWARE\EqualizerAPO");
-                if (key?.GetValue("ConfigPath") is string path && Directory.Exists(path)) return path;
+                if (key?.GetValue(valueName) is string path && Directory.Exists(path)) return path;
             }
             catch (Exception)
             {
                 // Fall through to the default location.
             }
         }
-        var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "EqualizerAPO", "config");
+        var fallback = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "EqualizerAPO", subfolder);
         return Directory.Exists(fallback) ? fallback : null;
     }
 }

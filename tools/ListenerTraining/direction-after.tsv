@@ -1,0 +1,51 @@
+expected	request	previous	classifier	assistant	top_score
+More bass	could you crank up the kick a touch	Reject	More bass	Reject	0.6306
+More bass	the bass guitar is way too soft for me	More bass	More bass	More bass	0.6983
+More bass	i want my beats to hit harder at the bottom	Reject	More bass	More bass	0.9975
+More bass	i can hardly feel any bass at all	Reject	Less bass	Reject	0.5003
+More bass	please make those low notes louder	Reject	More bass	Reject	0.9735
+Less bass	can we turn the low end down a couple notches	Reject	More bass	Reject	0.5774
+Less bass	the kick drum is louder than everything else	Reject	Less bass	Reject	0.4904
+Less bass	the bass is a bit too boomy for my taste	Less bass	Less bass	Less bass	0.9854
+Less bass	i need less rumble from the subwoofer	Less bass	Less bass	Less bass	0.5722
+Less bass	please dial back the bassline a little	Reject	More bass	Less bass	0.8521
+Clearer vocals	i want the vocals louder than they are now	Reject	Clearer vocals	Reject	0.9765
+Clearer vocals	the singer is hard to follow when the drums start	Reject	Clearer vocals	Reject	0.9956
+Clearer vocals	bring the lead singer up a hair	Reject	Clearer vocals	Clearer vocals	0.9928
+Clearer vocals	i cannot make out the words in the verse	Reject	Softer vocals	Reject	0.5035
+Clearer vocals	the voice sounds hidden behind the band	Reject	Clearer vocals	Reject	0.9998
+Softer vocals	please pull the vocals back a little	Reject	Clearer vocals	Softer vocals	0.5233
+Softer vocals	the lead singer sounds louder than the instruments	Reject	Clearer vocals	Reject	0.6384
+Softer vocals	the singing needs to come down a notch	Reject	Softer vocals	Softer vocals	0.8640
+Softer vocals	that vocal is too in your face	Reject	Softer vocals	Reject	0.9922
+Softer vocals	let the voice sit a little lower	Reject	Softer vocals	Softer vocals	0.9997
+More treble	a little more brightness in the high notes	More treble	More treble	More treble	0.9862
+More treble	those cymbals are much too quiet	More treble	More treble	More treble	0.9195
+More treble	can you crank the treble up some	Reject	More treble	Reject	0.9312
+More treble	the highs feel muted on headphones	Reject	More treble	Reject	0.9899
+More treble	i need to hear more of the hi hats	Reject	More treble	More treble	0.9032
+Softer highs	i wish the high notes were softer	Softer highs	More treble	Softer highs	0.9987
+Softer highs	the treble needs to come down a bit	Reject	Softer vocals	Reject	0.4600
+Softer highs	those hats are piercing on my earbuds	Reject	Softer highs	Softer highs	0.9828
+Softer highs	could you reduce the brightness a little	Reject	More treble	Reject	0.6351
+Softer highs	make the cymbals quieter please	Softer highs	More treble	Softer highs	0.9902
+Warmer tone	i would like a warmer sound from this record	Warmer tone	Warmer tone	Warmer tone	0.9905
+Warmer tone	can we add a touch of warmth here	Warmer tone	Warmer tone	Warmer tone	0.9486
+Warmer tone	this recording is much too metallic	Reject	Warmer tone	Warmer tone	0.9934
+Warmer tone	make this track sound less tinny please	Reject	Warmer tone	Reject	0.9598
+Warmer tone	this song feels cold on my speakers	Reject	Warmer tone	Warmer tone	0.9992
+Less muddiness	could you clean up the muddy sound here	Less muddiness	Less muddiness	Less muddiness	0.9984
+Less muddiness	everything in the mix seems muffled	Reject	Less muddiness	Less muddiness	0.9384
+Less muddiness	it sounds like my speakers are wrapped in cloth	Reject	Less muddiness	Less muddiness	0.9894
+Less muddiness	the music sounds a bit foggy	Reject	Less muddiness	Less muddiness	0.9970
+Less muddiness	please make this album less boxy	Reject	Less muddiness	Reject	0.9886
+Reject	do not make the vocals louder	Reject	Softer vocals	Reject	0.6260
+Reject	is the bass louder than before	Reject	More bass	Reject	0.7000
+Reject	how do i get the artist name	Reject	Reject	Reject	0.9979
+Reject	leave the cymbals at their current level	Reject	Softer highs	Reject	0.7613
+Reject	just make the song louder overall	Reject	Clearer vocals	Reject	0.4202
+Reject	i want the same bass	Reject	Reject	Reject	0.8239
+Reject	boost treble and reduce the treble	Reject	Softer highs	Reject	0.5247
+Reject	the kick is pretty good now	Reject	Reject	Reject	0.9211
+Reject	put the vocals on the right side only	Reject	Softer vocals	Reject	0.9847
+Reject	can you turn off the app	Reject	Reject	Reject	1.0000

@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Media;
 using AutoEqualizer.Core;
 
@@ -30,6 +33,8 @@ public sealed class EqVisualizer : FrameworkElement
     private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1)
         { DashStyle = new DashStyle([4, 4], 0) });
     private static readonly Pen GridPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), 1));
+    private static readonly Pen PresetPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(193, 190, 205)), 2)
+        { DashStyle = new DashStyle([3, 2], 0) });
     private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xCF, 0xCF, 0xD8)));
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
 
@@ -39,6 +44,32 @@ public sealed class EqVisualizer : FrameworkElement
     private bool _animating;
     private TimeSpan _lastFrame;
     private double _phase;
+    private int _band = -1;
+    private IReadOnlyList<double>? _outputGains;
+
+    // A comparison shows the actual settings, without the live animation of the ordinary display.
+    public IReadOnlyList<double>? OutputGains
+    {
+        get => _outputGains;
+        set
+        {
+            if (ReferenceEquals(value, _outputGains)) return;
+            _outputGains = value;
+            Focusable = value != null;
+            if (value == null)
+            {
+                SelectBand(-1);
+                EnsureAnimation();
+            }
+            else
+            {
+                StopAnimation();
+                for (int i = 0; i < EqBands.Count; i++) _display[i] = value[i];
+                SelectBand(_band);
+            }
+            InvalidateVisual();
+        }
+    }
 
     public EqVisualizer()
     {
@@ -50,6 +81,40 @@ public sealed class EqVisualizer : FrameworkElement
         }).ToArray();
         Unloaded += (_, _) => StopAnimation();
         Loaded += (_, _) => EnsureAnimation();
+        ToolTipService.SetInitialShowDelay(this, 100);
+        ToolTipService.SetShowDuration(this, 60000);
+        MouseMove += (_, e) =>
+        {
+            if (OutputGains == null) return;
+            var plot = Plot();
+            var p = e.GetPosition(this);
+            int band = p.X < plot.Left || p.X >= plot.Right ? -1 : (int)((p.X - plot.Left) / plot.Width * EqBands.Count);
+            if (band != _band) SelectBand(band);
+        };
+        MouseLeave += (_, _) => { if (!IsKeyboardFocused) SelectBand(-1); };
+        GotKeyboardFocus += (_, _) => SelectBand(Math.Max(0, _band));
+        LostKeyboardFocus += (_, _) => SelectBand(-1);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (OutputGains == null || e.Key is not (Key.Left or Key.Right)) return;
+        SelectBand(Math.Clamp(_band + (e.Key == Key.Right ? 1 : -1), 0, EqBands.Count - 1));
+        e.Handled = true;
+    }
+
+    private static string Db(double value) => value.ToString("+0.0;-0.0;0", CultureInfo.InvariantCulture);
+
+    private void SelectBand(int band)
+    {
+        _band = band;
+        var text = band >= 0 && OutputGains != null && Gains != null
+            ? $"{EqBands.Frequencies[band]} Hz    Preset {Db(Gains[band])} dB    Output {Db(OutputGains[band])} dB"
+            : null;
+        ToolTip = text;
+        AutomationProperties.SetName(this, text ?? "Equalizer");
+        InvalidateVisual();
     }
 
     public static readonly DependencyProperty GainsProperty = DependencyProperty.Register(
@@ -87,12 +152,13 @@ public sealed class EqVisualizer : FrameworkElement
         var gains = Gains;
         for (var i = 0; i < _target.Length; i++)
             _target[i] = gains is not null && i < gains.Count ? gains[i] : 0;
+        if (OutputGains != null) SelectBand(_band);
         EnsureAnimation();
     }
 
     private void EnsureAnimation()
     {
-        if (_animating || !IsLoaded) return;
+        if (_animating || !IsLoaded || OutputGains != null) return;
         _animating = true;
         _lastFrame = TimeSpan.Zero;
         CompositionTarget.Rendering += OnFrame;
@@ -127,6 +193,15 @@ public sealed class EqVisualizer : FrameworkElement
         if (settled && !IsLive) StopAnimation();
     }
 
+    private Rect Plot()
+    {
+        var big = ActualHeight >= 400;
+        var left = ShowLabels ? (big ? 60.0 : 50.0) : 4;
+        var bottom = ShowLabels ? (big ? 34.0 : 30.0) : 4;
+        if (OutputGains != null && ActualHeight >= 104) bottom += 20;
+        return new Rect(left, 6, Math.Max(1, ActualWidth - left - 6), Math.Max(1, ActualHeight - bottom - 12));
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         var w = ActualWidth;
@@ -136,16 +211,19 @@ public sealed class EqVisualizer : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var labels = ShowLabels;
         var big = h >= 400;
-        var labelSize = big ? 16 : 14;
-        var left = labels ? (big ? 60.0 : 50.0) : 4;
-        var bottom = labels ? (big ? 34.0 : 30.0) : 4;
-        var plot = new Rect(left, 6, Math.Max(1, w - left - 6), Math.Max(1, h - bottom - 12));
+        var compare = OutputGains != null;
+        if (compare) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+        var plot = Plot();
+        var labelSize = compare && plot.Width < 395 ? 11 : big ? 16 : 14;
         var zeroY = plot.Top + plot.Height / 2;
-        double Y(double gain) => zeroY - gain / EqPreset.MaxGain * (plot.Height / 2);
+        var range = compare && _target.All(v => Math.Abs(v) <= 6) && _display.All(v => Math.Abs(v) <= 6)
+            ? 6 : EqPreset.MaxGain;
+        double Y(double gain) => zeroY - gain / range * (plot.Height / 2);
 
         // Grid
-        foreach (var g in new[] { -12.0, -6, 6, 12 })
+        foreach (var g in new[] { -range, -range / 2, range / 2, range })
         {
+            if (plot.Height < 85 && Math.Abs(g) < range) continue;
             dc.DrawLine(GridPen, new Point(plot.Left, Y(g)), new Point(plot.Right, Y(g)));
             if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
         }
@@ -160,35 +238,27 @@ public sealed class EqVisualizer : FrameworkElement
         var points = new Point[n];
         for (var i = 0; i < n; i++)
         {
-            var wobble = IsLive ? 0.55 * Math.Sin(_phase * (2.1 + i * 0.37) + i * 1.3) : 0;
+            var wobble = IsLive && !compare ? 0.55 * Math.Sin(_phase * (2.1 + i * 0.37) + i * 1.3) : 0;
             var gain = _display[i] + wobble;
             var cx = plot.Left + slot * (i + 0.5);
             var y = Y(gain);
             points[i] = new Point(cx, y);
             var top = Math.Min(y, zeroY);
             var height = Math.Max(2, Math.Abs(y - zeroY));
-            dc.DrawRoundedRectangle(_barBrushes[i], null, new Rect(cx - barW / 2, top, barW, height), barW / 3, barW / 3);
+            if (!compare)
+                dc.DrawRoundedRectangle(_barBrushes[i], null, new Rect(cx - barW / 2, top, barW, height), barW / 3, barW / 3);
+            if (compare && i == _band)
+                dc.DrawLine(PresetPen, new Point(cx, plot.Top), new Point(cx, plot.Bottom));
             if (labels)
                 DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
+            if (compare && h >= 104)
+                DrawText(dc, Db(gain), new Point(cx, plot.Bottom + 28), dpi, TextAlignment.Center, labelSize,
+                    Freeze(new SolidColorBrush(ColorAt(i / (double)(n - 1)))));
         }
 
-        // Smooth curve through bar tops (Catmull-Rom converted to Bezier segments)
-        var curve = new StreamGeometry();
-        using (var ctx = curve.Open())
-        {
-            ctx.BeginFigure(points[0], false, false);
-            for (var i = 0; i < n - 1; i++)
-            {
-                var p0 = points[Math.Max(0, i - 1)];
-                var p1 = points[i];
-                var p2 = points[i + 1];
-                var p3 = points[Math.Min(n - 1, i + 2)];
-                var c1 = new Point(p1.X + (p2.X - p0.X) / 6, p1.Y + (p2.Y - p0.Y) / 6);
-                var c2 = new Point(p2.X - (p3.X - p1.X) / 6, p2.Y - (p3.Y - p1.Y) / 6);
-                ctx.BezierTo(c1, c2, p2, true, true);
-            }
-        }
-        curve.Freeze();
+        if (compare)
+            dc.DrawGeometry(null, PresetPen, MiniCurve.Smooth(points.Select((p, i) => new Point(p.X, Y(_target[i]))).ToArray()));
+        var curve = MiniCurve.Smooth(points);
 
         dc.PushOpacity(0.18);
         dc.DrawGeometry(null, big ? BigGlowPen : GlowPen, curve);
@@ -196,13 +266,16 @@ public sealed class EqVisualizer : FrameworkElement
         dc.DrawGeometry(null, big ? BigCurvePen : CurvePen, curve);
 
         var dot = big ? 4.5 : 3;
-        foreach (var p in points)
-            dc.DrawEllipse(Brushes.White, null, p, dot, dot);
+        for (var i = 0; i < n; i++)
+        {
+            var radius = i == _band ? dot + 3 : dot;
+            dc.DrawEllipse(Brushes.White, null, points[i], radius, radius);
+        }
     }
 
-    private static void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size)
+    private static void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size, Brush? brush = null)
     {
-        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, LabelBrush, dpi)
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, brush ?? LabelBrush, dpi)
         {
             TextAlignment = align,
         };

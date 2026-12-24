@@ -33,12 +33,18 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     public double LoudnessChange =>
         10 * Math.Log10(Gains.Select((gain, i) => LoudnessShare[i] * Math.Pow(10, gain / 10)).Sum());
 
+    internal double ComparisonCut { get; private init; }
+    internal EqPreset MatchTo(EqPreset other) => this with { ComparisonCut = MatchCut(other) };
+
     /// <summary>
     /// Pre-amp in dB. Brings every preset to the same loudness so the volume doesn't jump between them,
     /// but always leaves room for the biggest boost plus <see cref="SafetyMargin"/>. Only a preset with a boost far
     /// above the rest of its bands needs that, and then it plays quieter.
     /// </summary>
-    public double Preamp => Math.Min(Headroom > 0 ? -Headroom - SafetyMargin : 0, TargetLoudness - LoudnessChange);
+    public double Preamp => Math.Min(Headroom > 0 ? -Headroom - SafetyMargin : 0, TargetLoudness - LoudnessChange) - ComparisonCut;
+
+    /// <summary>Additional attenuation for fair comparisons. Only the louder side changes.</summary>
+    public double MatchCut(EqPreset other) => Math.Max(0, LoudnessChange + Preamp - (other.LoudnessChange + other.Preamp));
 }
 
 public static class EqBands

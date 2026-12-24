@@ -49,6 +49,12 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
     private Guid? _output;
     private LearningState _state = LearningState.Off;
     private LearningState? _undo;
+    private bool _fromProfile;
+    internal int SavedChanges => _state.Changes.Length;
+
+    // The original profile is about to be rewritten or removed.
+    internal bool PreserveLegacy(Guid id) => !_fromProfile ||
+        (IsCurrent(id) && (File.Exists(FileFor(id)) || Store(_state)));
     private bool _readable = true;
 
     /// <summary>True if this output learns from edits and uses what it learned.</summary>
@@ -71,15 +77,18 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
         if (output == Guid.Empty) output = null;
         if (_output == output && _readable) return true;
         (_output, _state, _undo, _readable) = (output, LearningState.Off, null, true);
+        _fromProfile = false;
         if (output is not { } id) return true;
         try
         {
             var profile = Path.Combine(profileFolder, id.ToString("N") + ".json");
-            var loaded = File.Exists(FileFor(id)) ? LearningState.FromJson(File.ReadAllText(FileFor(id)))
+            bool separate = File.Exists(FileFor(id));
+            var loaded = separate ? LearningState.FromJson(File.ReadAllText(FileFor(id)))
                 : File.Exists(profile) ? LearningState.FromProfileFile(File.ReadAllText(profile))
                 : LearningState.Off;
             _readable = loaded is not null;
             _state = loaded ?? LearningState.Off;
+            _fromProfile = !separate && (_state.Enabled || _state.Changes.Length > 0);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -335,6 +344,7 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
         {
             return false;
         }
+        _fromProfile = false;
         (_undo, _state) = (undoable ? _state : null, next);
         return true;
     }

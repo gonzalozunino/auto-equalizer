@@ -11,6 +11,21 @@ public class SafeFileWriterTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     [Fact]
+    public void IdenticalRoundedPresetDoesNotReloadApoAndExternalEditsAreDetected()
+    {
+        var basis = DefaultPresets.For(Genre.Flat);
+        Assert.Null(ApoConfig.WritePreset(PresetPath, basis));
+        File.SetLastWriteTimeUtc(PresetPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var stamp = File.GetLastWriteTimeUtc(PresetPath);
+        var tiny = EqPreset.Create(Genre.Flat, [0.01,0,0,0,0,0,0,0,0,0]);
+        Assert.Null(ApoConfig.WritePreset(PresetPath, tiny));
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(PresetPath));
+        File.WriteAllText(PresetPath, "Changed elsewhere");
+        Assert.Null(ApoConfig.WritePreset(PresetPath, basis));
+        Assert.Equal(ApoConfig.RenderPreset(basis), File.ReadAllText(PresetPath));
+    }
+
+    [Fact]
     public void WritesNewText()
     {
         File.WriteAllText(PresetPath, "old");

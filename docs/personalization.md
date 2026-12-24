@@ -1,8 +1,61 @@
 # Personal sound profile
 
-`AutoEqualizer.Core.Personalization` turns 12 A/B choices into a gentle ten-band tone correction that can be added to
-any preset. It only does arithmetic in memory: it doesn't play, record, store or send anything, and the app doesn't
-use it yet. It learns a taste in tone. It is not a hearing test.
+`AutoEqualizer.Core.Personalization` turns 6 to 12 A/B choices into a gentle ten-band tone correction that can be added to
+any preset. The preference session runs in memory. The app's playback controller can apply a saved profile for
+the default Windows output. Open **Settings → Sound DNA → Calibrate** and choose a source.
+Leave the sample off to compare live music. For repeatable comparisons, pause other players and enable the
+four-second sample. Each A/B and Before/After button restarts the same locally synthesized passage on the
+selected output. No microphone, audio capture, player controls or external files are involved.
+
+## Playback integration
+
+`AutoEqController.RunCalibration` takes a synchronous callback that shows the modal window.
+The Settings button uses this pattern.
+
+```csharp
+_controller.RunCalibration(session =>
+{
+    var window = new SoundDnaWindow(_state.Output.Name, session.Audition, session.Compare, session.Save,
+        _state.Output.EndpointId, session.UseReference)
+        { Owner = this };
+    session.OutputChanged += window.Close;
+    try { window.ShowDialog(); }
+    finally { session.OutputChanged -= window.Close; }
+});
+```
+
+The controller suspends regular preset writes during the dialog. Live playback changes APO for each audition.
+For the built-in sample, the controller requests flat EQ once. The renderer processes each curve directly
+on the original 48 kHz samples, including preamp and comparison cut. The same EQ is never requested
+from APO and the sample renderer together. A successful config write cannot verify live APO processing.
+Before and After use a snapshot of the base preset and boost at dialog entry. Before omits any personal
+profile. After adds the candidate at the chosen intensity. Only the louder side gets extra attenuation.
+Closing restores the latest song's preset with the saved profile, even if the song changed during the dialog.
+
+Profiles live in `sound-profiles/<endpoint GUID>.json` under the app data directory. A successful save
+replaces only the selected output's file. A switch invalidates the old session before loading another profile.
+APO's preset file is global. Device selection follows the Windows default, so simultaneous playback on
+separately routed outputs does not have independent EQ. On normal exit the app restores the base preset.
+
+## Optional learning from saved edits
+
+After calibration, enable **Learn from saved presets** in Settings for each output you want to use.
+The editor compares the saved bands to the starting preset. For a Sound Assistant draft the baseline
+is the preset before the request. Only a successful preset save can contribute one observation.
+Failed saves, previews, cancellations, renames and genre resets never count. Closing a suggestion
+provides no evidence about which part you disliked. A device switch invalidates pending observations.
+
+Each output keeps up to 12 recent edits per genre. After three consistent changes, the card
+asks whether to share the preference. Ignoring or dismissing the card keeps the change local
+to that genre. **All genres** shares the preference with other genres unless they have their
+own conflicting preference. Settings lets you review, change or forget each choice.
+
+Only untouched factory presets receive these adjustments. The preset editor and saved custom or
+edited presets retain the original calibration alone, avoiding a second copy of a saved adjustment.
+The assistant's Before comparison includes applicable learning, and After previews the proposed custom
+preset. Recalibration, profile removal and switching learning off preserve the separate history.
+Bypassing Sound DNA or setting intensity to zero pauses both playback correction and learning.
+**Forget all** clears learned preferences on the selected output.
 
 ## Using it
 
@@ -54,23 +107,32 @@ The session keeps a table of 1,331 possible listeners: every combination of the 
 half-dB steps. Before any vote, "no taste in this tone" is 1.5 times as likely as all the other strengths of that tone
 together, and mild tastes are likelier than strong ones (this is a small Bayesian estimate).
 
-1. **Ask.** The average listener is the current estimate. A pair is that estimate with one tone 1.25 dB up in one
-   version and 1.25 dB down in the other. Each tone comes up four times.
+1. **Ask.** Each block covers all three tones in shuffled order. The first block starts from flat.
+   The next blocks center each question around the estimated preference, leaving room for both directions.
+   Each tone starts at 12 dB. A or B narrows only that tone to 8, 5 and finally 3 dB.
+   No difference moves halfway back toward the last distinguishable contrast. The next
+   choice bisects the interval again. For example, 12 → 8 → 10 → 9 follows a choice, a tie and a choice.
+   Two initial ties at 12 retire that tone. Three votes in the same direction retire it if at least 80%
+   of the posterior weight agrees. This threshold is a heuristic. Use IsComplete to stop and
+   MaximumRounds for the shrinking upper bound. These are nominal peak separations before preamp compensation.
+   For auditions only, bass uses weights 0.9, 1, 1, 0.5 at 31–250 Hz and treble uses 0.5, 1, 0.85
+   at 4–16 kHz. The final profile uses the original shapes above. Previews allow ±6 dB and attenuate
+   the louder side for matching. The saved correction stays within ±3 dB with a 2 dB neighbor limit.
 2. **Learn.** Listeners whose taste is closer to the chosen version become more likely, the others less. Curves are
    compared with their estimated loudness taken out, because A and B play equally loud: what the listener hears is the
    balance between bands. A 5% chance of a slip is allowed for on each side, so no single vote rules anybody out.
-3. **Adapt.** The next pair is built around the new estimate.
-
-For example, a listener who only cares about bass and always picks more of it is asked to compare these amounts at 31 Hz
-(seed 1): +1.3 or -1.3 dB, then +1.6 or -0.9, +1.8 or -0.7, and +2.2 or -0.3. One who picks more the first time and less
-the second gets +1.3 or -1.2 as the third question: the estimate moved back.
+3. **Adapt.** Subsequent blocks use the updated estimate. When every final offset is smaller than
+   0.3 dB in magnitude the dialog flags a weak result and offers the usual Save and Discard actions.
 
 **Thin evidence.** Because "no taste" starts out ahead, one vote barely moves the estimate, whichever round it falls in.
 It takes several votes that agree to build a correction, and votes that contradict each other leave it near zero.
 
-**No difference** counts as half a vote for each version, so the listeners with no clear favorite in that pair become more
-likely. Before any other vote the two versions mirror each other around flat, so twelve ties leave an estimate under
-0.001 dB, which rounds to exactly ten zeros.
+**No difference** counts as half a vote for each version. Until a tone gets a directional
+answer, ties blend evidence from the specific tone with the full curve after subtracting the bias of
+a flat listener. The likelihood scale grows with contrast so a wide probe cannot dominate a narrow
+one simply because it is wider. If every directional choice also favors flat, the result stays flat.
+A single choice cannot change the profile. The strongest evidence against flat (RMS distance difference)
+scales the correction up to full strength at 0.2 dB. An isolated 0.1 dB offset is discarded.
 
 **Position bias.** The seed decides the order of the questions and which version is A. Within each tone, the turned-up
 version is A, B, B, A or the reverse, so always answering the same letter nearly cancels out.
@@ -83,13 +145,13 @@ LUFS measurement of the song being played, and the pre-amp margin is not an abso
 
 Each listener has a hand-drawn target curve that is not a mix of the three tones above, and picks whichever version is
 closer to it. Distance is the RMS difference over the ten bands after evening out the volume of both curves. Offsets
-are for seed 1; "left" is the distance remaining compared with Flat, over 100 seeds. All sessions take 12 rounds.
+are for seed 1; "left" is the distance remaining compared with Flat, over 100 seeds. These three simulated targets took 10–11 rounds.
 
 | Listener | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k | Distance, Flat | Distance, profile | Left: average / worst |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Warm and dark | 2.0 | 2.0 | 1.3 | 0.7 | -0.2 | -0.3 | -0.5 | -0.8 | -1.2 | -1.5 | 1.60 dB | 0.43 dB | 27% / 30% |
-| Lean and bright | -2.0 | -2.0 | -1.4 | -0.7 | 0.2 | 0.3 | 0.5 | 0.8 | 1.1 | 1.4 | 1.70 dB | 0.59 dB | 34% / 37% |
-| Forward voices | -1.8 | -1.8 | -1.2 | -0.6 | 0.6 | 1.2 | 1.8 | 1.2 | 0.6 | -0.1 | 1.22 dB | 0.31 dB | 23% / 26% |
+| Warm and dark | 1.9 | 1.9 | 1.3 | 0.6 | -0.1 | -0.3 | -0.4 | -0.8 | -1.1 | -1.5 | 1.60 dB | 0.47 dB | 29% / 34% |
+| Lean and bright | -2.0 | -2.0 | -1.3 | -0.7 | 0.2 | 0.4 | 0.6 | 0.9 | 1.2 | 1.5 | 1.70 dB | 0.56 dB | 34% / 40% |
+| Forward voices | -1.5 | -1.5 | -1.0 | -0.5 | 0.6 | 1.1 | 1.7 | 1.1 | 0.5 | -0.1 | 1.22 dB | 0.28 dB | 22% / 26% |
 
 Other listeners have a taste in a single tone, and answer "No difference" when the two versions are within 0.05 dB RMS
 of being equally close to it. Each row covers both directions and 100 seeds per direction:
@@ -97,16 +159,16 @@ of being equally close to it. Each row covers both directions and 100 seeds per 
 | Taste | Bass, left on average | Presence | Treble | Sessions that ended farther than Flat |
 |---|---|---|---|---|
 | None | exactly zero | exactly zero | exactly zero | 0 of 100 |
-| 0.2 dB | 59-62% | 58% | 46-48% | 0 of 600 |
-| 0.5 dB | 47% | 37-38% | 33% | 0 of 600 |
-| 1 dB | 36-37% | 27-28% | 22% | 0 of 600 |
-| 2 dB | 30-31% | 21-22% | 15% | 0 of 600 |
+| 0.2 dB | 99-100% | 96-100% | 97-100% | 0 of 600 |
+| 0.5 dB | 55-59% | 35-38% | 34-38% | 0 of 600 |
+| 1 dB | 36-39% | 26-28% | 19-23% | 0 of 600 |
+| 2 dB | 32-33% | 25% | 15-16% | 0 of 600 |
 
 - **Worst loudness difference within a pair:** under 0.0001 dB as calculated and 0.10 dB after rounding as in
-  `RenderPreset`, over 200 seeds and seven ways of voting (16,800 pairs).
-- **One stray vote among eleven ties:** at most 0.2 dB in any band, for either answer, in any of the 12 rounds.
-- **Contradictions:** a listener who reverses every second answer to each question gets a correction of 0.16 dB RMS on
-  average, against 1.23 dB for a steady one.
+  `RenderPreset`, over 200 seeds and seven ways of voting.
+- **One stray vote among ties** leaves a neutral profile.
+- **Contradictions:** a listener who reverses every second answer to each question gets a correction of 0.09 dB RMS on
+  average, against 1.21 dB for a steady one.
 
 To see these numbers again:
 
@@ -116,18 +178,14 @@ dotnet test tests/AutoEqualizer.Core.Tests -c Release --logger "console;verbosit
 
 ## Known limits
 
-- **Random answers still give some correction:** 0.44 dB RMS on average, against 1.23 dB for steady ones. Twelve votes
+- **Random answers still give some correction:** 0.46 dB RMS on average, against 1.21 dB for steady ones. Twelve votes
   aren't enough to tell a run of lucky guesses from a mild taste. The UI should let the user compare the result and
   discard it.
 - **Small tastes and narrow ones are missed.** Three wide tones can't describe a single resonance, and strong tastes are
-  underestimated on purpose: the strongest offset learned in the tests was 2.1 dB.
-- **Very faint tastes can end slightly farther than Flat.** With a taste of 0.1 dB, 25 of 600 simulated sessions did, by
-  0.03 dB RMS at most. With listeners who notice any difference at all, 272 of 600 did, by 0.05 dB at most. Offsets are
-  in tenths of a dB, so they can't follow anything that small.
-- **Some combinations play quieter.** When a profile raises a band the preset already boosts, the pre-amp makes room for
-  it first. With learned profiles at full intensity, 35 of 297 combinations with the shipped presets were more than
-  0.2 dB quieter than the common loudness, and the worst was 1.91 dB (Electronic). With profiles at the ±3 dB limit it
-  reached 3.07 dB. Nothing gets louder. A comparison with the profile on and off can therefore be unfair in those cases.
+  underestimated on purpose.
+- **Very faint tastes can end slightly farther than Flat.** Offsets are rounded to tenths of a dB.
+- **Some combinations play quieter.** When a profile raises a band the preset already boosts, the preamp
+  makes room for it first. Before/After applies an extra cut to the louder side when necessary.
 - **The seed is reproducible on one .NET version.** .NET doesn't promise the same `Random` sequence in future versions.
   Save the profile, not the seed.
 

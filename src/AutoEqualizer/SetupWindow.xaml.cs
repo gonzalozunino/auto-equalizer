@@ -152,7 +152,8 @@ public partial class SetupWindow
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(this, $"Couldn't restart Windows: {ex.Message}", "AutoEqualizer");
+            Debug.WriteLine(ex);
+            System.Windows.MessageBox.Show(this, "Couldn't restart Windows. Restart manually to finish setup.", "AutoEqualizer");
         }
     }
 

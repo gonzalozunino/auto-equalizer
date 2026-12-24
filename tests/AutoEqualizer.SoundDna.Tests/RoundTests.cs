@@ -21,7 +21,7 @@ public class RoundTests(WpfThread wpf)
             await Idle();
 
             Assert.False(d.Shows("IntroStep"));
-            Assert.Equal("Round 1 of 12", d.Text("RoundHeading"));
+            Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
         });
         Assert.Empty(dialog.Calls);
         Assert.NotEqual(true, dialog.Result);
@@ -33,7 +33,7 @@ public class RoundTests(WpfThread wpf)
         await d.Click("StartButton");
         for (var round = 1; round <= 12; round++)
         {
-            Assert.Equal($"Round {round} of 12", d.Text("RoundHeading"));
+            Assert.Equal($"Round {round} · Up to 12", d.Text("RoundHeading"));
             Assert.Equal(round - 1, d.Find<ProgressBar>("Progress").Value);
             Assert.False(d.CanVote);
             Assert.False(d.Shows("ResultStep"));
@@ -43,12 +43,21 @@ public class RoundTests(WpfThread wpf)
             await d.Hear("B");
             var (a, b) = (d.Auditions[^2], d.Auditions[^1]);
             Assert.NotEqual(a.Gains, b.Gains);
-            await d.Click(Voters.Warm(a, b));
+            await d.Click("VoteA");
         }
         Assert.True(d.Shows("ResultStep"));
         Assert.False(d.Shows("RoundStep"));
         Assert.True(d.CanPress("SaveButton"));
         Assert.Equal(24, d.Auditions.Count);
+        Assert.Empty(d.Saves);
+    }));
+
+    [Fact]
+    public Task Six_indistinguishable_rounds_show_the_result_without_saving() => wpf.Run(() => Show(async d =>
+    {
+        await d.GoToResult(Voters.NoDifference);
+        Assert.Equal(12, d.Auditions.Count);
+        Assert.True(Assert.Single(d.Previews).Profile.IsNeutral);
         Assert.Empty(d.Saves);
     }));
 
@@ -70,7 +79,7 @@ public class RoundTests(WpfThread wpf)
         Assert.NotEqual(d.Auditions[0].Gains, d.Auditions[2].Gains);
 
         await d.Click("VoteNone");
-        Assert.Equal("Round 2 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 2 · Up to 12", d.Text("RoundHeading"));
         Assert.False(d.CanVote);
     }));
 
@@ -87,7 +96,7 @@ public class RoundTests(WpfThread wpf)
         await d.Hear(failing);
         Assert.Contains($"Couldn't play version {failing}", d.Error);
         Assert.False(d.CanVote);
-        Assert.Equal("Round 1 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
 
         d.OnAudition = () => true;
         await d.Hear(failing);
@@ -98,7 +107,7 @@ public class RoundTests(WpfThread wpf)
         Assert.Same(d.Auditions[1], d.Auditions[3]); // The retry plays what failed, not a new pair.
 
         await d.Click("VoteA");
-        Assert.Equal("Round 2 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 2 · Up to 12", d.Text("RoundHeading"));
     }));
 
     [Theory]
@@ -115,7 +124,7 @@ public class RoundTests(WpfThread wpf)
         d.Queue(vote);
         await Idle();
 
-        Assert.Equal("Round 2 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 2 · Up to 12", d.Text("RoundHeading"));
         Assert.False(d.CanVote);
         Assert.Equal(2, d.Auditions.Count);
     }));
@@ -124,7 +133,7 @@ public class RoundTests(WpfThread wpf)
     public Task A_double_click_on_the_last_vote_shows_the_result_once() => wpf.Run(() => Show(async d =>
     {
         await d.Click("StartButton");
-        await d.Rounds(PreferenceSession.TotalRounds - 1);
+        await d.Rounds(PreferenceSession.TotalRounds - 1, (_, _) => "VoteA");
         await d.Hear("A");
         await d.Hear("B");
 
@@ -145,7 +154,7 @@ public class RoundTests(WpfThread wpf)
         await Idle();
 
         Assert.False(d.CanVote);
-        Assert.Equal("Round 1 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
         Assert.All(d.Auditions, preset => Assert.Same(d.Auditions[0], preset));
     }));
 
@@ -166,7 +175,7 @@ public class RoundTests(WpfThread wpf)
         };
         await d.Hear("A");
 
-        Assert.Equal("Round 1 of 12", d.Text("RoundHeading"));
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
         Assert.Equal(3, d.Auditions.Count);
         Assert.True(d.CanVote);
     }));

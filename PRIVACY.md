@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: December 22, 2026_
+_Last updated: December 23, 2026_
 
 AutoEqualizer has no accounts, no analytics, no ads and no telemetry. It does not run any server of its own.
 This page explains the one thing it sends over the internet, and how to turn it off.
@@ -20,6 +20,22 @@ file from your computer. Apple handles these requests under its own
 The song's cover comes from the player through Windows. It is only shown on screen: it isn't downloaded, saved or
 sent anywhere.
 
+When a default output needs setup and Windows reports playback, AutoEqualizer compares the player
+name with active audio session process names on that output to decide whether to show a warning.
+This check stays on the PC, records no audio and saves no process names.
+
+## Optional local audio analysis
+
+Adaptive EQ starts off. If you turn it on for this session, Windows sends AutoEqualizer a copy of the
+default output mix through WASAPI loopback. This may include calls, notifications and other apps.
+The app computes band energy, levels and peaks in memory and discards the samples. It never opens
+the microphone, saves audio, uploads samples or uses them for training. To stop analysis, turn off
+Adaptive EQ in Settings, change outputs or quit the app from the tray. Closing the main window alone
+keeps the app running in the tray.
+
+Sound assistant requests are interpreted on this computer. The app does not log or send your text.
+Saving a suggested preset stores its name and equalizer settings.
+
 ## What is kept on your computer
 
 Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC and is never uploaded:
@@ -29,6 +45,12 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
 - `genre-presets.json`: your changes to the sound of a genre.
 - `presets.json`: your own presets, including Default.
 - `settings.json`: your preferences.
+- `sound-profiles/`: saved Sound DNA corrections, intensity and on/off state, one file per Windows playback endpoint
+  identified by its local GUID. Calibration does not record audio or store individual votes.
+- `learned-preferences/`: up to 12 recent band changes per genre, scope choices and dismissals
+  per playback endpoint. This excludes preset names, song titles and assistant text. Turning learning
+  off, recalibrating or removing a calibration keeps this data. With a profile active, use
+  **Settings → Learn from saved presets → Forget all** to clear learned preferences for that output.
 
 Uninstalling removes the app; delete that folder to remove these files too. The Microsoft Store version keeps the
 same files in its own app data folder, which Windows deletes when you uninstall it.

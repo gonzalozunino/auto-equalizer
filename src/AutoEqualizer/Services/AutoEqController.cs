@@ -1,13 +1,16 @@
+using AutoEqualizer.Core.Personalization.Learning;
 using System.ComponentModel;
 using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Personalization;
+using Windows.Media.Devices;
 
 namespace AutoEqualizer.Services;
 
 /// <summary>Glue: song changes → genre lookup → state → Equalizer APO.</summary>
-public sealed class AutoEqController : IDisposable
+public sealed partial class AutoEqController : IDisposable
 {
     private readonly AppState _state;
     private readonly Dispatcher _ui;
@@ -20,6 +23,15 @@ public sealed class AutoEqController : IDisposable
     private readonly DispatcherTimer _applyTimer;
     private readonly DispatcherTimer _volumeTimer;
     private readonly VolumeMemory _volume = new();
+    private readonly OutputProfiles _profiles;
+    private readonly LatestJob _outputCheck = new();
+    private readonly LatestJob _sessionCheck = new();
+    private readonly DispatcherTimer _sessionTimer;
+    private string _player = "";
+    private bool _watchingOutput;
+    private bool _disposed;
+    private bool _comparing;
+    private double _comparisonBoost;
     private double _boost; // How much of the low-volume boost is in use, 0 to 1.
     private CancellationTokenSource? _lookup;
     private readonly GenreChoices _choices;
@@ -28,14 +40,25 @@ public sealed class AutoEqController : IDisposable
     private TrackInfo? _currentTrack;
 
     public AutoEqController(AppState state, Dispatcher ui, Settings settings)
+        : this(state, ui, settings, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer")) { }
+
+    internal AutoEqController(AppState state, Dispatcher ui, Settings settings, string folder)
     {
         _state = state;
         _ui = ui;
+        _sessionTimer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background,
+            (_, _) => RefreshSession(), ui) { IsEnabled = false };
+        _silenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background,
+            (_, _) => ResetAdaptive(), ui) { IsEnabled = false };
         _settings = settings;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoEqualizer/0.1 (Windows desktop app)");
 
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AutoEqualizer");
+        _profiles = new OutputProfiles(Path.Combine(folder, "sound-profiles"), Path.Combine(folder, "learned-preferences"));
+        Learning.SoundChanged += (_, _) =>
+        {
+            if (!_selectingOutput) ApplyToApo();
+        };
         var cache = Path.Combine(folder, "genre-cache.json");
         _choices = new GenreChoices(Path.Combine(folder, "genre-choices.json"));
         _state.GenrePresets = new GenrePresets(Path.Combine(folder, "genre-presets.json"));
@@ -74,6 +97,15 @@ public sealed class AutoEqController : IDisposable
 
     public async Task StartAsync()
     {
+        try
+        {
+            MediaDevice.DefaultAudioRenderDeviceChanged += OnOutputChanged;
+            _watchingOutput = true;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // Settings and Check again still refresh the output on demand.
+        }
         CheckApo();
         try
         {
@@ -81,15 +113,157 @@ public sealed class AutoEqController : IDisposable
         }
         catch (Exception ex)
         {
-            _state.Status = $"Couldn't read Windows media info: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine(ex);
+            _state.Status = "Couldn't read Windows media information. Try restarting your player.";
         }
     }
 
     /// <summary>Re-checks Equalizer APO (after the user installs it or grants access) and applies the current preset.</summary>
     public void CheckApo()
     {
+        RefreshOutput();
         _state.ApoState = _apo.Initialize();
+        RefreshSession();
+        if (_state.ApoState != ApoState.Ready) _state.Adaptive = false;
         ApplyToApo();
+    }
+
+    private void OnOutputChanged(object sender, DefaultAudioRenderDeviceChangedEventArgs args)
+    {
+        if (args.Role != AudioDeviceRole.Default) return;
+        _ui.BeginInvoke(() =>
+        {
+            if (_disposed) return;
+            // Don't wait for the device name and registry check before dropping the old volume.
+            SelectOutput(OutputDevice.Unknown, resetVolume: true);
+            RefreshOutput();
+        });
+    }
+
+    public void RefreshOutput()
+    {
+        if (_disposed) return;
+        _ = _outputCheck.Start(async ct =>
+        {
+            var device = await OutputProbe.ReadAsync(ct);
+            await _ui.InvokeAsync(() =>
+            {
+                if (ct.IsCancellationRequested || _disposed) return;
+                SelectOutput(device, resetVolume: !_watchingOutput && device.EndpointId != _state.Output.EndpointId);
+            });
+        });
+    }
+
+    private void SelectOutput(OutputDevice device, bool resetVolume)
+    {
+        if (device == _state.Output && !resetVolume) return;
+        var stopAdaptive = device.EndpointId != _state.Output.EndpointId || device.Status != OutputStatus.Registered;
+        var restore = _profiles.IsCalibrating || _profiles.Intensity != null;
+        // A global APO file would otherwise keep this correction after an undetected switch.
+        _selectingOutput = true;
+        try
+        {
+            if (!_profiles.Select(_watchingOutput ? device : OutputDevice.Unknown))
+                _state.Status = "Couldn't load Sound DNA for this output. Using the base preset.";
+        }
+        finally { _selectingOutput = false; }
+        _state.PlayerOnDefaultOutput = false;
+        _state.Output = device;
+        RefreshSession();
+        _state.ProfileEnabled = _profiles.Enabled;
+        _state.ProfileIntensity = _profiles.Intensity;
+        if (resetVolume) _volume.Reset();
+        var boostChanged = resetVolume && UpdateBoost();
+        // ResetAdaptive can write a preset. It must already belong to the new endpoint.
+        if (stopAdaptive) _state.Adaptive = false;
+        if (boostChanged || restore || _profiles.Intensity != null) ApplyToApo();
+    }
+
+    public bool CanCalibrate => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready;
+
+    private bool _selectingOutput;
+    public LearningModel Learning => _profiles.Learning;
+    public Genre? FactoryGenre => _state.ActiveCustom == null && _state.PreviewGains == null &&
+        !_state.GenrePresets.IsEdited(_state.Genre) ? _state.Genre : null;
+
+    public Action<IReadOnlyList<double>>? BeginLearningEdit(Genre? genre, IReadOnlyList<double> gains)
+    {
+        if (!CanCalibrate || _profiles.BeginEdit(genre, gains) is not { } record) return null;
+        return saved =>
+        {
+            if (CanCalibrate && !record(saved))
+                _state.Status = "Preset saved. Sound DNA couldn't save this adjustment.";
+        };
+    }
+
+    public bool CompareSuggestion(double[] basis, double[] suggested, bool after, Genre? factoryGenre = null)
+    {
+        if (!CanCalibrate) return false;
+        if (!_comparing)
+        {
+            _comparisonBoost = _boost;
+            _comparing = true;
+            UpdateMonitor();
+        }
+        var original = _profiles.Compose(EqPreset.Create(factoryGenre ?? Genre.Flat, basis), _comparisonBoost, factoryGenre.HasValue);
+        var changed = _profiles.Compose(EqPreset.Create(Genre.Flat, suggested), _comparisonBoost);
+        var (play, other) = after ? (changed, original) : (original, changed);
+        return _apo.Apply(play, "Sound assistant", play.MatchCut(other));
+    }
+
+    public void EndSuggestion()
+    {
+        if (!_comparing) return;
+        _comparing = false;
+        UpdateMonitor();
+        ApplyToApo();
+    }
+
+    public void RemoveProfile(Guid confirmedOutput)
+    {
+        if (_disposed || !_profiles.Remove(confirmedOutput))
+        {
+            _state.Status = "Couldn't remove Sound DNA. Check the selected output and try again.";
+            return;
+        }
+        _state.ProfileIntensity = null;
+        _state.ProfileEnabled = false;
+        _state.Status = "Removed Sound DNA for this output.";
+        ApplyToApo();
+    }
+
+    public void SetProfilePlayback(bool enabled, double intensity)
+    {
+        if (!CanCalibrate || !_profiles.SetPlayback(enabled, intensity))
+        {
+            _state.Status = "Couldn't save Sound DNA changes. Previous settings kept.";
+            return;
+        }
+        _state.ProfileEnabled = enabled;
+        _state.ProfileIntensity = intensity;
+        ApplyToApo();
+    }
+
+    /// <summary>The host displays a modal dialog and subscribes its Close to OutputChanged.</summary>
+    public void RunCalibration(Action<OutputProfiles.Calibration> showDialog)
+    {
+        if (!CanCalibrate) return;
+        var basis = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
+        var session = _profiles.Begin(basis, _boost, (preset, cut) =>
+            !_disposed && _apo.Apply(preset, "Sound DNA", cut));
+        UpdateMonitor();
+        try
+        {
+            showDialog(session);
+        }
+        finally
+        {
+            session.Dispose();
+            UpdateMonitor();
+            _state.ProfileEnabled = _profiles.Enabled;
+            _state.ProfileIntensity = _profiles.Intensity;
+            if (!_disposed) ApplyToApo();
+        }
     }
 
     public void FixApoPermissions()
@@ -98,9 +272,39 @@ public sealed class AutoEqController : IDisposable
         else _state.Status = "Equalizer APO access wasn't granted.";
     }
 
+    private void RefreshSession()
+    {
+        if (_disposed) return;
+        var output = _state.Output;
+        var player = _player;
+        _sessionTimer.IsEnabled = _state.ApoState == ApoState.Ready && output.NeedsSetup &&
+            _state.IsPlaying && player.Length > 0 && output.EndpointId.HasValue;
+        if (!_sessionTimer.IsEnabled)
+        {
+            _sessionCheck.Cancel();
+            _state.PlayerOnDefaultOutput = false;
+            return;
+        }
+        _ = _sessionCheck.Start(async ct =>
+        {
+            bool active = OutputProbe.HasActiveSession(output.EndpointId!.Value, player);
+            await _ui.InvokeAsync(() =>
+            {
+                if (!_disposed && !ct.IsCancellationRequested && output == _state.Output && _player == player)
+                    _state.PlayerOnDefaultOutput = active;
+            });
+        });
+    }
+
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
+        if (_disposed) return;
+        if (_player != app) _state.PlayerOnDefaultOutput = false;
+        _player = app;
+        if (track?.CacheKey != _currentKey) Learning.Hide();
+        if (_state.Adaptive && (track?.CacheKey != _currentKey || !playing)) ResetAdaptive();
         _state.IsPlaying = playing;
+        RefreshSession();
         _state.HasTrack = track is not null;
         if (track is null)
         {
@@ -274,7 +478,8 @@ public sealed class AutoEqController : IDisposable
         }
         catch (Exception ex)
         {
-            _state.Status = $"Couldn't save your change: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine(ex);
+            _state.Status = "Couldn't save your change. Check disk space and folder permissions.";
             return false;
         }
     }
@@ -372,7 +577,8 @@ public sealed class AutoEqController : IDisposable
         }
         catch (Exception ex)
         {
-            _state.Status = $"Couldn't save presets: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine(ex);
+            _state.Status = SaveFailed;
             return false;
         }
     }
@@ -381,6 +587,12 @@ public sealed class AutoEqController : IDisposable
     {
         switch (e.PropertyName)
         {
+            case nameof(AppState.Adaptive):
+                UpdateMonitor();
+                break;
+            case nameof(AppState.PreviewGains):
+                if (_state.Adaptive && (_monitor != null || _state.PreviewGains == null)) UpdateMonitor();
+                break;
             case nameof(AppState.Gains):
                 _applyTimer.Stop();
                 _applyTimer.Interval = TimeSpan.FromMilliseconds(80);
@@ -394,12 +606,18 @@ public sealed class AutoEqController : IDisposable
                 break;
             case nameof(AppState.LowVolumeBoost):
                 _volumeTimer.IsEnabled = _state.LowVolumeBoost;
-                if (UpdateBoost()) ApplyToApo();
+                RefreshBoostForOutput();
                 break;
             case nameof(AppState.OnlineLookup):
                 if (_currentTrack is { } track) StartLookup(track);
                 break;
         }
+    }
+
+    private void RefreshBoostForOutput()
+    {
+        _volume.Reset();
+        if (UpdateBoost()) ApplyToApo();
     }
 
     /// <summary>Works out the low-volume boost again. True if it changed.</summary>
@@ -417,10 +635,14 @@ public sealed class AutoEqController : IDisposable
 
     private void ApplyToApo()
     {
-        if (_state.ApoState != ApoState.Ready) return;
-        var preset = EqPreset.Create(_state.Genre, LowVolumeBoost.Apply(_state.Gains, _boost));
-        if (_apo.Apply(preset, _state.GenreName))
+        if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
+        var basis = _profiles.Compose(new EqPreset(_state.Genre, _state.Gains), _boost, FactoryGenre.HasValue);
+        var preset = _correction.Apply(basis);
+        // A cut must never raise the preamp to make up for lost energy.
+        var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
+        if (_apo.Apply(preset, _state.GenreName, extraCut))
         {
+            _state.AppliedGains = _profiles.Intensity.HasValue || _state.Adaptive ? preset.Gains : null;
             _applyFailures = 0;
             if (_state.Status.StartsWith(ApoErrorPrefix, StringComparison.Ordinal))
                 _state.Status = "Equalizer APO updated."; // Don't leave a stale error on screen.
@@ -435,16 +657,17 @@ public sealed class AutoEqController : IDisposable
             return;
         }
         _applyFailures = 0;
-        _state.Status = $"{ApoErrorPrefix}{_apo.LastError}";
+        System.Diagnostics.Debug.WriteLine(_apo.LastError);
+        _state.Status = ApoErrorPrefix + "check write access in Settings.";
     }
 
     /// <summary>
-    /// Leaves the plain preset in Equalizer APO, which keeps playing it after the app closes: with nobody following the
-    /// volume, a boost meant for quiet listening would stay on when it goes up. The app adds it again if it keeps running.
+    /// Leave the plain preset in APO when the app stops following volume and output changes.
     /// </summary>
-    public void RemoveBoost()
+    public void RemoveTemporaryEffects()
     {
-        if (_boost == 0 || _state.ApoState != ApoState.Ready) return;
+        if ((_boost == 0 && !_comparing && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+            || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
         // The file can be in use for a moment. This is the last chance to write it, so wait up to half a second.
@@ -453,9 +676,17 @@ public sealed class AutoEqController : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        _silenceTimer.Stop();
+        _monitor?.Dispose();
+        _monitor = null;
+        if (_watchingOutput) MediaDevice.DefaultAudioRenderDeviceChanged -= OnOutputChanged;
+        _outputCheck.Cancel();
+        _sessionCheck.Cancel();
+        _sessionTimer.Stop();
         _volumeTimer.Stop();
         _applyTimer.Stop();
-        RemoveBoost();
+        RemoveTemporaryEffects();
         _lookup?.Cancel();
         _media.Dispose();
         _http.Dispose();

@@ -1,0 +1,51 @@
+expected	request	previous	classifier	assistant	top_score
+More bass	could the bass have a bit more growl	More bass	More bass	More bass	0.9999
+More bass	lift the bottom octave for me	Reject	Softer vocals	Reject	0.8331
+More bass	my kick drum feels weak on these earbuds	More bass	More bass	More bass	0.9878
+More bass	i want a thicker beat on this one	Reject	More bass	Reject	0.9316
+More bass	where's the low end gone	Reject	Less bass	Reject	0.5900
+Less bass	those lows are taking over my headphones	Reject	Less bass	Reject	0.7784
+Less bass	my whole couch vibrates whenever the drums come in	Reject	Less bass	Reject	0.7855
+Less bass	the sub hits way too hard for this track	Reject	Less bass	Less bass	0.8842
+Less bass	a little less bass guitar would be nice	Less bass	Less bass	Less bass	0.6147
+Less bass	please tame that low drone	Reject	More treble	Reject	0.8202
+Clearer vocals	the singer gets lost whenever the beat drops	Clearer vocals	Clearer vocals	Clearer vocals	0.9871
+Clearer vocals	i need the words to be easier to make out	Reject	Clearer vocals	Reject	0.6640
+Clearer vocals	a bit more focus on the lead voice please	Clearer vocals	Softer vocals	Clearer vocals	0.5424
+Clearer vocals	his singing is way back behind the piano	Reject	Softer vocals	Reject	0.8330
+Clearer vocals	let me hear the vocals over those drums	Reject	Clearer vocals	Clearer vocals	0.9664
+Softer vocals	can you make the vocals sit deeper in the mix	Clearer vocals	Clearer vocals	Reject	0.8567
+Softer vocals	the singer is too loud compared to the piano	Softer vocals	Softer vocals	Softer vocals	0.9939
+Softer vocals	ease off on the lead voice	Reject	Softer vocals	Reject	0.9985
+Softer vocals	the vocal is practically screaming in my ear	Reject	Softer vocals	Reject	0.9732
+Softer vocals	the voice dominates this recording	Softer vocals	Softer vocals	Softer vocals	0.9817
+More treble	boost the upper end just a hair	Reject	More treble	Reject	0.9850
+More treble	the highs seem absent on my new buds	Reject	More treble	More treble	0.9891
+More treble	the cymbals could stand to be louder	Reject	More treble	Reject	0.9881
+More treble	more sparkle on this acoustic track	More treble	More treble	More treble	0.9126
+More treble	bring out that top end detail	More treble	More treble	More treble	0.9252
+Softer highs	my ears are tired of the sharp treble	Reject	Softer highs	Softer highs	0.9826
+Softer highs	can you take the edge off those hi hats	Reject	Softer highs	Reject	0.7056
+Softer highs	the high end is harsh at night	Reject	Softer highs	Softer highs	0.9983
+Softer highs	those cymbals are so loud they distract me	Reject	More treble	Reject	0.8095
+Softer highs	i'd prefer less brightness here	Reject	Softer highs	Reject	0.9677
+Warmer tone	a warmer character would suit this piano	Warmer tone	Warmer tone	Warmer tone	0.9998
+Warmer tone	the entire thing sounds metallic on these buds	Reject	Warmer tone	Warmer tone	0.9596
+Warmer tone	give this recording some analog warmth	Warmer tone	Warmer tone	Warmer tone	0.9996
+Warmer tone	music comes out sounding thin as paper	Reject	Warmer tone	Warmer tone	0.9597
+Warmer tone	it feels like the band is playing through a telephone	Reject	Warmer tone	Reject	0.5770
+Less muddiness	can we clean up this cloudy mix	Reject	Less muddiness	Less muddiness	0.9996
+Less muddiness	the sound is kind of muddy on my desktop	Reject	Less muddiness	Less muddiness	0.9975
+Less muddiness	my music is all muffled today	Less muddiness	Less muddiness	Less muddiness	0.9553
+Less muddiness	it feels like every instrument is tangled up	Reject	Less muddiness	Reject	0.6755
+Less muddiness	the song sounds boxy on these little speakers	Reject	Less muddiness	Less muddiness	0.9580
+Reject	can you recommend a song for the gym	Reject	Reject	Reject	0.9743
+Reject	turn off all the effects	Reject	Reject	Reject	0.6088
+Reject	leave my bass right there	Reject	Reject	Reject	0.9763
+Reject	can i save this as a preset	Reject	Reject	Reject	0.9965
+Reject	i want to mute the drums	Reject	Reject	Reject	0.9718
+Reject	there's a buzzing in the cable	Reject	More treble	Reject	0.9960
+Reject	do not boost the vocals	Reject	Clearer vocals	Reject	0.7639
+Reject	make this more exciting	Reject	More treble	Reject	0.9331
+Reject	give me less and more treble at once	Less bass  ·  More treble	Softer highs	Reject	0.8397
+Reject	what is the singer's name	Reject	Reject	Reject	0.9961

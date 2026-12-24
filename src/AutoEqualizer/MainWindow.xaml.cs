@@ -8,6 +8,7 @@ using System.Windows.Shapes;
 using AutoEqualizer.Controls;
 using AutoEqualizer.Core;
 using AutoEqualizer.Services;
+using AutoEqualizer.SoundDna;
 using Wpf.Ui.Controls;
 using Button = System.Windows.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
@@ -31,6 +32,9 @@ public partial class MainWindow : FluentWindow
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
+    private readonly PreviewThrottle _dnaChanges;
+    private bool _syncingDna;
+    private Action<IReadOnlyList<double>>? _learnOnSave;
     private readonly Dictionary<Genre, (Button Button, MiniCurve Curve, TextBlock Badge)> _genreTiles = new();
     private readonly double[] _draft = new double[EqBands.Count];
     private readonly List<(Slider Slider, TextBlock Value)> _sliders = [];
@@ -51,8 +55,13 @@ public partial class MainWindow : FluentWindow
     {
         _state = state;
         _controller = controller;
+        _dnaChanges = new PreviewThrottle(ApplyDnaControls);
         DataContext = state;
         InitializeComponent();
+        PreferenceCard.Model = LearningSection.Model = _controller.Learning;
+        PreferenceCard.IsVisibleChanged += (_, _) =>
+            StatusLine.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+        Body.SizeChanged += (_, _) => UpdateSettingsHeight();
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
@@ -83,6 +92,8 @@ public partial class MainWindow : FluentWindow
         RebuildCustomTiles();
         RefreshSelection();
         RefreshApoBanner();
+        RefreshCalibration();
+        RefreshDnaControls();
 
         // Text follows Windows' "Text size" setting; wide windows switch to two columns.
         try
@@ -386,7 +397,7 @@ public partial class MainWindow : FluentWindow
         foreach (var rail in _rails) rail.Height = height;
     }
 
-    private static string FormatDb(double v) => v > 0 ? $"+{v:0}" : $"{v:0}";
+    private static string FormatDb(double v) => v.ToString("+0.#;-0.#;0");
 
     private void LoadSliders(IReadOnlyList<double> start)
     {
@@ -400,6 +411,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
     private void ShowEditorFor(bool genre)
     {
+        AssistantButton.IsEnabled = false;
         _controller.ClearUndo(); // Undo beside "Editing…" would read as undoing the edit.
         EditorName.Visibility = genre ? Visibility.Collapsed : Visibility.Visible;
         EditorResetButton.Visibility = genre ? Visibility.Visible : Visibility.Collapsed;
@@ -408,13 +420,16 @@ public partial class MainWindow : FluentWindow
         BrowsePanel.Visibility = Visibility.Collapsed;
         SettingsPanel.Visibility = Visibility.Collapsed;
         EditorPanel.Visibility = Visibility.Visible;
+        RefreshApoBanner();
     }
 
     private void OpenGenreEditor(Genre genre)
     {
         _editing = null;
         _editingGenre = genre;
-        LoadSliders(_state.GenrePresets.GainsFor(genre));
+        var start = _state.GenrePresets.GainsFor(genre);
+        _learnOnSave = _controller.BeginLearningEdit(genre, start);
+        LoadSliders(start);
         EditorTitle.Text = $"Edit {genre.DisplayName()}";
         EditorSaveButton.Content = "Save changes";
         EditorDeleteButton.Visibility = Visibility.Collapsed;
@@ -437,11 +452,41 @@ public partial class MainWindow : FluentWindow
         RefreshReset();
     }
 
-    private void OpenEditor(CustomPreset? preset)
+    private void OnAssistant(object sender, RoutedEventArgs e)
+    {
+        if (_dnaChanges.Cancel()) ApplyDnaControls();
+        var basis = _state.Gains.ToArray();
+        var factoryGenre = _controller.FactoryGenre;
+        Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
+        var dialog = new AssistantWindow(_state.GenreName, basis,
+            (suggested, after) => _controller.CompareSuggestion(basis, suggested, after, factoryGenre)) { Owner = this };
+        void OnOutputChanged(object? source, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(AppState.Output)) dialog.Close();
+        }
+        _state.PropertyChanged += OnOutputChanged;
+        try
+        {
+            if (dialog.ShowDialog() == true && dialog.Result != null)
+                OpenEditor(null, dialog.Result, basis, source);
+        }
+        finally
+        {
+            _state.PropertyChanged -= OnOutputChanged;
+            _controller.EndSuggestion();
+        }
+    }
+
+    private void OpenEditor(CustomPreset? preset, double[]? suggestion = null, double[]? assistantBasis = null,
+        Genre? assistantGenre = null)
     {
         _editing = preset;
         _editingGenre = null;
-        LoadSliders(preset?.Gains ?? _state.Gains);
+        var start = assistantBasis ?? preset?.Gains ?? _state.Gains;
+        Genre? source = assistantBasis != null ? assistantGenre :
+            preset == null && _state.ActiveCustom == null ? _state.Genre : null;
+        _learnOnSave = _controller.BeginLearningEdit(source, start);
+        LoadSliders(suggestion ?? start);
 
         var isDefault = preset is { IsDefault: true };
         EditorTitle.Text = preset is null ? "New preset" : isDefault ? "Edit Default" : "Edit preset";
@@ -463,6 +508,8 @@ public partial class MainWindow : FluentWindow
 
     private void CloseEditor()
     {
+        _learnOnSave = null;
+        AssistantButton.IsEnabled = true;
         _isEditorOpen = false;
         _editing = null;
         _editingGenre = null;
@@ -482,7 +529,11 @@ public partial class MainWindow : FluentWindow
     {
         if (_editingGenre is { } genre)
         {
-            if (_controller.SaveGenrePreset(genre, _draft.ToArray())) CloseEditor();
+            if (_controller.SaveGenrePreset(genre, _draft.ToArray()))
+            {
+                if (_state.GenrePresets.IsEdited(genre)) _learnOnSave?.Invoke(_draft);
+                CloseEditor();
+            }
             return;
         }
         var error = _controller.SaveCustom(_editing, EditorName.Text, _draft.ToArray());
@@ -491,6 +542,7 @@ public partial class MainWindow : FluentWindow
             _state.Status = error;
             return;
         }
+        _learnOnSave?.Invoke(_draft);
         CloseEditor();
     }
 
@@ -522,11 +574,15 @@ public partial class MainWindow : FluentWindow
     {
         switch (e.PropertyName)
         {
+            case nameof(AppState.PlayerOnDefaultOutput):
+                RefreshApoBanner();
+                break;
             case nameof(AppState.Genre):
             case nameof(AppState.ActiveCustom):
             case nameof(AppState.AutoMode):
             case nameof(AppState.ShowNotFound):
                 RefreshSelection();
+                if (SettingsPanel.IsVisible) RefreshLearning();
                 break;
             case nameof(AppState.GenrePresets):
                 foreach (var (genre, tile) in _genreTiles) tile.Curve.Gains = _state.GenrePresets.GainsFor(genre);
@@ -537,16 +593,42 @@ public partial class MainWindow : FluentWindow
                 GenreMenu.IsOpen = false; // It was about the previous song.
                 break;
             case nameof(AppState.ApoState):
+            case nameof(AppState.Output):
+                _dnaChanges.Cancel();
                 RefreshApoBanner();
+                RefreshCalibration();
+                RefreshDnaControls();
+                break;
+            case nameof(AppState.ProfileEnabled):
+            case nameof(AppState.ProfileIntensity):
+                RefreshCalibration();
+                RefreshDnaControls();
+                break;
+            case nameof(AppState.ShowDnaComparison):
+            case nameof(AppState.Adaptive):
+            case nameof(AppState.AppliedGains):
+                UpdateComparison();
                 break;
         }
     }
 
     private void RefreshApoBanner()
     {
-        ApoBanner.Visibility = _state.ApoNeedsAttention ? Visibility.Visible : Visibility.Collapsed;
+        var showSetup = SettingsPanel.Visibility == Visibility.Visible && _state.Output.NeedsSetup;
+        ApoBanner.Visibility = _state.ApoNeedsAttention || showSetup ? Visibility.Visible : Visibility.Collapsed;
+        ApoActionButton.Visibility = Visibility.Visible;
         switch (_state.ApoState)
         {
+            case ApoState.Ready:
+                ApoTitle.Text = _state.Output.Status == OutputStatus.EffectsDisabled
+                    ? $"Audio enhancements are off for {_state.Output.Name}"
+                    : $"Equalizer APO not detected on the default output · {_state.Output.Name}";
+                ApoMessage.Text = _state.Output.Details;
+                ApoActionButton.Content = _state.Output.Status == OutputStatus.EffectsDisabled
+                    ? "Sound settings" : "Device Selector";
+                if (_state.Output.Status == OutputStatus.NotConfigured && ApoService.DeviceSelectorStartInfo() is null)
+                    ApoActionButton.Visibility = Visibility.Collapsed;
+                break;
             case ApoState.NotInstalled:
                 ApoTitle.Text = "Install Equalizer APO to hear the changes";
                 ApoMessage.Text = "It's the free system-wide equalizer AutoEqualizer controls. During setup, tick the "
@@ -561,9 +643,46 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    private void OnApoAction(object sender, RoutedEventArgs e)
+    private async void OnApoAction(object sender, RoutedEventArgs e)
     {
-        if (StorePackage.IsPackaged)
+        if (_state.ApoState == ApoState.Ready)
+        {
+            var output = _state.Output;
+            if (!output.NeedsSetup) return;
+            ApoActionButton.IsEnabled = false;
+            try
+            {
+                if (output.Status == OutputStatus.EffectsDisabled)
+                {
+                    using var settings = System.Diagnostics.Process.Start(
+                        new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true });
+                    return;
+                }
+                var current = await OutputProbe.ReadAsync(CancellationToken.None);
+                if (current != output || _state.Output != output || _state.ApoState != ApoState.Ready)
+                {
+                    _controller.RefreshOutput();
+                    return;
+                }
+                var start = ApoService.DeviceSelectorStartInfo();
+                if (start == null) { RefreshApoBanner(); return; }
+                using var process = System.Diagnostics.Process.Start(start);
+                if (process == null) return;
+                await process.WaitForExitAsync();
+                if (_state.Output != output) return;
+                if (process.ExitCode == 0) _controller.RefreshOutput();
+                else ApoMessage.Text = "Device Selector closed with an error. Open it from the Equalizer APO installation folder.";
+            }
+            catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or System.IO.IOException)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                if (_state.Output == output)
+                    ApoMessage.Text = ex is Win32Exception { NativeErrorCode: 1223 }
+                        ? "Device setup was cancelled." : "Couldn't open device setup. Check the Equalizer APO installation.";
+            }
+            finally { ApoActionButton.IsEnabled = true; }
+        }
+        else if (StorePackage.IsPackaged)
             SetupRequested?.Invoke(this, EventArgs.Empty);
         else if (_state.ApoState == ApoState.NotInstalled)
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ApoService.DownloadUrl) { UseShellExecute = true });
@@ -571,7 +690,11 @@ public partial class MainWindow : FluentWindow
             _controller.FixApoPermissions();
     }
 
-    private void OnApoRecheck(object sender, RoutedEventArgs e) => _controller.CheckApo();
+    private void OnApoRecheck(object sender, RoutedEventArgs e)
+    {
+        if (_state.ApoState == ApoState.Ready) _controller.RefreshOutput();
+        else _controller.CheckApo();
+    }
 
     private void OnOverlayMode(object sender, RoutedEventArgs e) => _state.OverlayVisible = true;
 
@@ -629,6 +752,107 @@ public partial class MainWindow : FluentWindow
 
     // ---------- Settings ----------
 
+    private void UpdateComparison()
+    {
+        var show = _state.ShowDnaComparison && _state.ProfileIntensity.HasValue && _state.ApoState == ApoState.Ready;
+        DnaToolbar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains : null;
+    }
+
+    private void RefreshDnaControls()
+    {
+        _syncingDna = true;
+        DnaToggle.IsChecked = _state.ProfileEnabled;
+        DnaSlider.IsEnabled = _state.ProfileEnabled;
+        DnaSlider.Value = (_state.ProfileIntensity ?? 1) * 100;
+        DnaPercent.Text = $"{DnaSlider.Value:0}%";
+        _syncingDna = false;
+        UpdateComparison();
+    }
+
+    private void ApplyDnaControls()
+    {
+        _controller.SetProfilePlayback(DnaToggle.IsChecked == true, DnaSlider.Value / 100);
+        RefreshDnaControls(); // Also undo a change that couldn't be saved.
+    }
+
+    private void OnDnaIntensity(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingDna || _state.ProfileIntensity == null) return;
+        DnaPercent.Text = $"{e.NewValue:0}%";
+        _dnaChanges.Request();
+    }
+
+    private void OnDnaToggle(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingDna && _state.ProfileIntensity.HasValue) _dnaChanges.RunNow();
+    }
+
+    private void OnHideComparison(object sender, RoutedEventArgs e) => _state.ShowDnaComparison = false;
+
+    private void OnDnaToolbarSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // In two-column mode the chart can be narrower than it is in a small window.
+        var narrow = e.NewSize.Width < 510;
+        Grid.SetRow(DnaPlayback, narrow ? 1 : 0);
+        Grid.SetColumn(DnaPlayback, narrow ? 0 : 1);
+        Grid.SetColumnSpan(DnaPlayback, narrow ? 3 : 1);
+        DnaPlayback.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(12, 0, 4, 0);
+    }
+
+    private void RefreshCalibration()
+    {
+        RefreshLearning();
+        RemoveProfileLink.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        CalibrateButton.IsEnabled = _controller.CanCalibrate;
+        AdaptiveToggle.IsEnabled = _controller.CanCalibrate;
+        CalibrateButton.Content = _state.ProfileIntensity.HasValue ? "Recalibrate" : "Calibrate";
+        CalibrationInfo.Text = !_controller.CanCalibrate
+            ? _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
+                ? "Set up Equalizer APO on the default output to calibrate."
+                : "Restart AutoEqualizer to reconnect to Windows audio notifications."
+            : _state.ProfileIntensity is double intensity
+                ? $"{(_state.ProfileEnabled ? "On" : "Off")} · {intensity:P0} intensity. Recalibrating keeps learned preferences."
+                : "Compare up to 12 pairs to personalize the sound of this output.";
+    }
+
+    private void RefreshLearning()
+    {
+        LearningSection.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        LearningSection.IsEnabled = _controller.CanCalibrate;
+    }
+
+    private async void OnRemoveProfile(object sender, RoutedEventArgs e)
+    {
+        if (_state.Output.EndpointId is not Guid id || !_state.ProfileIntensity.HasValue) return;
+        if (_dnaChanges.Cancel()) ApplyDnaControls();
+        var box = new Wpf.Ui.Controls.MessageBox
+        {
+            Owner = this,
+            Title = "Remove Sound DNA?",
+            Content = $"This deletes the profile for {_state.Output.Name}. To get a new one, you'll need to calibrate again. Learned preferences stay saved for your next calibration. Your presets and other outputs stay unchanged.",
+            PrimaryButtonText = "Remove",
+            CloseButtonText = "Cancel",
+        };
+        if (await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary)
+            _controller.RemoveProfile(id);
+    }
+
+    private void OnCalibrate(object sender, RoutedEventArgs e)
+    {
+        if (_dnaChanges.Cancel()) ApplyDnaControls();
+        _controller.RunCalibration(session =>
+        {
+            var dialog = new SoundDnaWindow(_state.Output.Name, session.Audition, session.Compare, session.Save,
+                _state.Output.EndpointId, session.UseReference)
+                { Owner = this };
+            session.OutputChanged += dialog.Close;
+            try { dialog.ShowDialog(); }
+            finally { session.OutputChanged -= dialog.Close; }
+        });
+        RefreshCalibration();
+    }
+
     private void OnSettings(object sender, RoutedEventArgs e)
     {
         if (SettingsPanel.Visibility == Visibility.Visible)
@@ -638,8 +862,11 @@ public partial class MainWindow : FluentWindow
         }
         if (_isEditorOpen) CloseEditor();
         BrowsePanel.Visibility = Visibility.Collapsed;
+        RefreshCalibration();
+        _controller.RefreshOutput();
         UpdateSettingsHeight();
         SettingsPanel.Visibility = Visibility.Visible;
+        RefreshApoBanner();
     }
 
     private void OnSettingsDone(object sender, RoutedEventArgs e) => CloseSettings();
@@ -648,6 +875,7 @@ public partial class MainWindow : FluentWindow
     {
         SettingsPanel.Visibility = Visibility.Collapsed;
         BrowsePanel.Visibility = Visibility.Visible;
+        RefreshApoBanner();
     }
 
     private void OnClearCache(object sender, RoutedEventArgs e) => _controller.ClearGenreCache();
@@ -660,6 +888,7 @@ public partial class MainWindow : FluentWindow
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        if (_dnaChanges.Cancel()) ApplyDnaControls();
         // Closing the window keeps the app running in the tray.
         if (!AllowClose)
         {
