@@ -4,13 +4,17 @@ namespace AutoEqualizer.Core.Personalization;
 
 public sealed class SoundSuggestion
 {
-    internal SoundSuggestion(string description, double[] offsets)
+    internal SoundSuggestion(string description, double[] offsets, string? moment = null)
     {
+        Moment = moment;
         Description = description;
         Offsets = Array.AsReadOnly(offsets);
     }
 
     public string Description { get; }
+
+    /// <summary>What the listener is doing ("Dinner with friends"), or null for a request about the sound alone.</summary>
+    public string? Moment { get; }
     public IReadOnlyList<double> Offsets { get; }
 
     public double[] Apply(IReadOnlyList<double> basis, double intensity)
@@ -205,10 +209,47 @@ public static class SoundAssistant
     public static SoundSuggestion? Suggest(string request, out string feedback) =>
         Suggest(request, out feedback, useClassifier: true);
 
+    /// <summary>Longest request, in characters.</summary>
+    public const int MaxLength = 200;
+
     internal static SoundSuggestion? Suggest(string request, out string feedback, bool useClassifier)
     {
-        feedback = "I couldn't match that to an EQ change. Try “more bassy cleaner vocals” in English.";
-        if (string.IsNullOrWhiteSpace(request) || request.Length > 200) return null;
+        feedback = NoMatch;
+        if (string.IsNullOrWhiteSpace(request) || request.Length > MaxLength) return null;
+        var text = request.Trim().ToLowerInvariant();
+        if (Moment.Find(text) is not { } moment) return Build(Parse(request, out feedback, useClassifier));
+
+        var ids = moment.Changes.Select(label => Array.FindIndex(Intents, intent => intent.Label == label)).ToHashSet();
+        feedback = "";
+        if (!Moment.MentionsSound(text)) return Build((ids, 0), moment.Name);
+        // "The high end is harsh at night" is about the highs. The time of day adds nothing.
+        if (Moment.IsOneClause(text) && Parse(request, out feedback, useClassifier) is { } whole) return Build(whole);
+        // "Dinner, less bass" is both. What was asked for wins over what the moment would do.
+        if (Parse(moment.SoundPart(text), out feedback, useClassifier) is not { } asked) return null;
+        ids.RemoveWhere(id => id < 6 && asked.Ids.Contains(id ^ 1));
+        ids.UnionWith(asked.Ids);
+        return Build((ids, asked.BassLevel), moment.Name);
+    }
+
+    private const string NoMatch = "I couldn't match that to a sound. Which is closest?";
+
+    private static SoundSuggestion? Build((IReadOnlySet<int> Ids, int BassLevel)? request, string? moment = null)
+    {
+        if (request is not { } changes) return null;
+        var selected = changes.Ids.Order().Select(id => (id, changes.BassLevel) switch
+        {
+            (0, 1) => LightBass,
+            (0, 3) => StrongBass,
+            _ => Intents[id]
+        }).ToArray();
+        var offsets = Enumerable.Range(0, EqBands.Count)
+            .Select(b => Math.Clamp(selected.Sum(intent => intent.Curve[b]), -2, 2)).ToArray();
+        return new SoundSuggestion(string.Join("  ·  ", selected.Select(intent => intent.Label)), offsets, moment);
+    }
+
+    private static (IReadOnlySet<int> Ids, int BassLevel)? Parse(string request, out string feedback, bool useClassifier)
+    {
+        feedback = NoMatch;
         // Correct only known spelling variants. Fuzzy substitution of arbitrary
         // words could change negation, direction or the requested intensity.
         var normalized = Regex.Replace(request.ToLowerInvariant(), @"\b[a-z]+\b", m => m.Value switch
@@ -219,6 +260,7 @@ public static class SoundAssistant
             "cleener" or "clener" or "cleanr" => "cleaner",
             "cleaer" => "clearer",
             "trebble" or "trebel" => "treble",
+            "base" or "bases" => "bass",
             _ => m.Value
         });
         if (Regex.IsMatch(normalized, @"\b(plug(?:ged|ging)? in|unplug|cable|jack|crackl\w*|cutting out|dropouts?)\b"))
@@ -226,6 +268,7 @@ public static class SoundAssistant
             feedback = "Check the audio connection and output device first. EQ may not fix this.";
             return null;
         }
+        normalized = Regex.Replace(normalized, @"^please\b[,\s]*|[,\s]*\bplease[.!\s]*$", "");
         // Reject unsupported inversions before splitting. A partial match could discard the modifier.
         if (SoundPolarity.IsNegated(normalized) ||
             Regex.IsMatch(normalized, @"\b(?:less|too|reduce|lower|cut)(?: much)? (?:warm(?:er|th)?|body|full(?:er|ness)?|clean(?:er)?|clear(?:er)?|clarity|vocal clarity)\b") ||
@@ -234,6 +277,7 @@ public static class SoundAssistant
         normalized = Regex.Replace(normalized, @"\b(?:highs|treble) (?:are |is |sound |sounds )?too soft\b", "more treble");
         normalized = Regex.Replace(normalized, @"\b(?:too|less) (?:crisp(?:er)?|brighter)(?: highs)?\b", "softer highs");
         normalized = Regex.Replace(normalized, @"\b(?:too|less) deep(?:er)? bass\b", "less bass");
+        normalized = Regex.Replace(normalized, @"\bkeep (?:the |my )?(vocals?|voices?|singing|bass|highs|treble) (?:soft|low|quiet|down|gentle|off)\b", "softer $1");
         var ids = new SortedSet<int>();
         var bassLevel = 0;
         var clauses = new List<string>();
@@ -294,14 +338,6 @@ public static class SoundAssistant
             return null;
         }
         feedback = "";
-        var selected = ids.Select(id => (id, bassLevel) switch
-        {
-            (0, 1) => LightBass,
-            (0, 3) => StrongBass,
-            _ => Intents[id]
-        }).ToArray();
-        var offsets = Enumerable.Range(0, EqBands.Count)
-            .Select(b => Math.Clamp(selected.Sum(intent => intent.Curve[b]), -2, 2)).ToArray();
-        return new SoundSuggestion(string.Join("  ·  ", selected.Select(intent => intent.Label)), offsets);
+        return (ids, bassLevel);
     }
 }

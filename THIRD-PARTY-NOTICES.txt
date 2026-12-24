@@ -17,6 +17,11 @@ Microsoft.ML.Tokenizers (https://github.com/dotnet/machinelearning) - MIT Licens
 Copyright (c) Microsoft Corporation
 TaylorAI bge-micro-v2 (https://huggingface.co/TaylorAI/bge-micro-v2) - MIT License
 Quantized model and vocabulary from https://huggingface.co/SmartComponents/bge-micro-v2/tree/72908b7
+OpenAI Whisper tiny.en (https://github.com/openai/whisper) - MIT License
+Copyright (c) 2022 OpenAI
+Quantized ONNX model and vocabulary from
+https://huggingface.co/onnx-community/whisper-tiny.en/tree/794207fec2761281fe63a23a94b7e9f53a4efbc1
+(Apache License 2.0, http://www.apache.org/licenses/LICENSE-2.0)
 
 Genre data comes from Apple's iTunes Search API. AutoEqualizer is not affiliated
 with or endorsed by Apple or Spotify.

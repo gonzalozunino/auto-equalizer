@@ -1,89 +1,216 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
 using AutoEqualizer.Core.Personalization;
 
 namespace AutoEqualizer.SoundDna;
 
+/// <summary>The user says or types what they're listening for, hears the change, and keeps it for this session or as a preset.</summary>
 public partial class AssistantWindow
 {
-    private readonly double[] _basis;
-    private readonly Func<double[], bool, bool> _play;
+    private static readonly string[] Hints =
+        ["Dinner with friends, keep it soft", "More bass, clearer vocals", "Working, I need to focus", "It sounds too harsh", "House party"];
+
+    private static readonly Brush Lit = Frozen(0x4C, 0xC2, 0xFF), LitInk = Frozen(0x0B, 0x0B, 0x10),
+        Unlit = Frozen(0x3A, 0x38, 0x43), UnlitInk = Frozen(0xB4, 0xB4, 0xC0), Listening = Frozen(0xB9, 0xB9, 0xFF),
+        Quiet = Frozen(0xB4, 0xB4, 0xC0), Bright = Frozen(0xEC, 0xEB, 0xFF);
+
+    private readonly AssistantHost _host;
+    private readonly VoiceInput _voice;
     private readonly PreviewThrottle _preview;
+    private readonly DispatcherTimer _hints;
+    private int _hint;
     private SoundSuggestion? _suggestion;
-    private bool? _after;
+    private string _answered = ""; // The words the suggestion is for.
+    private bool _after;
+    private bool _comparing;
     private bool _closed;
     private int _revision;
 
-    public AssistantWindow(string preset, double[] basis, Func<double[], bool, bool> play)
+    public AssistantWindow(AssistantHost host) : this(host, new VoiceInput()) { }
+
+    internal AssistantWindow(AssistantHost host, VoiceInput voice)
     {
-        _basis = basis;
-        _play = play;
+        _host = host;
+        _voice = voice;
         _preview = new PreviewThrottle(Preview);
         InitializeComponent();
-        Height = Math.Min(Height, SystemParameters.WorkArea.Height);
-        SourceLabel.Text = $"Starting from {preset}. Requests stay on this PC. Your original preset stays untouched.";
-        Curve.Gains = basis;
-        Loaded += (_, _) => Request.Focus();
-        Request.TextChanged += (_, _) =>
+        MaxHeight = SystemParameters.WorkArea.Height;
+        Curve.Gains = host.Basis;
+        CurveNote.Text = $"Now on {host.Preset}. Dashed is without the session.";
+        Hint.Text = Hints[0];
+        ShowContext();
+        _hints = new DispatcherTimer(TimeSpan.FromSeconds(3.2), DispatcherPriority.Background, (_, _) =>
         {
-            _revision++;
-            if (_suggestion != null)
+            if (Request.Text.Length == 0) Hint.Text = Hints[_hint = (_hint + 1) % Hints.Length];
+        }, Dispatcher) { IsEnabled = SystemParameters.ClientAreaAnimation };
+        Loaded += (_, _) =>
+        {
+            if (host.Session is { } session)
             {
-                _preview.Cancel();
-                if (_after != null) _play(_basis, false);
-                _after = null;
-                _suggestion = null;
-                Result = null;
-                Controls.IsEnabled = UseButton.IsEnabled = false;
-                Curve.OutputGains = null;
-                Notice.Text = "";
+                Request.Text = session.Phrase;
+                Strength.Value = Math.Round(session.Intensity * 100);
+                Show(session.Suggestion);
             }
-            Summary.Text = "Press Suggest to see the changes.";
+            Request.Focus();
+            Request.SelectAll();
+        };
+        // It grows when there is a suggestion: keep the buttons on screen.
+        SizeChanged += (_, _) =>
+        {
+            var area = SystemParameters.WorkArea;
+            if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
         };
     }
 
-    public double[]? Result { get; private set; }
+    /// <summary>What to use, once the dialog ends with true.</summary>
+    public SoundSession? Result { get; private set; }
+
+    /// <summary>The user wants it as a preset instead of for this session.</summary>
+    public bool AsPreset { get; private set; }
+
+    private static Brush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    // ---------- Words ----------
+
+    private string Phrase => string.Join(' ', Request.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private void OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        _revision++; // An answer on its way is for the old words.
+        Hint.Visibility = Request.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowMessage(null);
+        RefreshSend();
+    }
+
+    private void RefreshSend()
+    {
+        // Lit while there is something new to send.
+        var lit = Phrase.Length > 0 && !IsListening && (_suggestion == null || Phrase != _answered);
+        SendButton.Background = lit ? Lit : Unlit;
+        SendButton.Foreground = lit ? LitInk : UnlitInk;
+    }
+
+    private void OnRequestKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            if (!Request.IsReadOnly && Request.Text.Length < Request.MaxLength) Request.SelectedText = Environment.NewLine;
+            Request.CaretIndex = Request.SelectionStart + Request.SelectionLength;
+            return;
+        }
+        OnSend(sender, e);
+    }
 
     private void OnExample(object sender, RoutedEventArgs e)
     {
-        Request.Text = ((Wpf.Ui.Controls.Button)sender).Content.ToString()!;
-        OnSuggest(sender, e);
+        StopListening(discard: true);
+        Request.Text = ((Button)sender).Content.ToString()!;
+        OnSend(sender, e);
     }
 
-    private async void OnSuggest(object sender, RoutedEventArgs e)
+    private async void OnSend(object sender, RoutedEventArgs e)
     {
-        var request = Request.Text;
+        if (IsListening)
+        {
+            StopListening();
+            return;
+        }
+        await SuggestAsync();
+    }
+
+    private async Task SuggestAsync()
+    {
+        var phrase = Phrase;
+        if (phrase.Length == 0)
+        {
+            Request.Focus();
+            return;
+        }
         var revision = ++_revision;
-        Summary.Text = "Checking your request on this PC…";
         var (suggestion, feedback) = await Task.Run(() =>
         {
-            var result = SoundAssistant.Suggest(request, out var message);
+            var result = SoundAssistant.Suggest(phrase, out var message);
             return (result, message);
         });
         if (_closed || revision != _revision) return;
-        _suggestion = suggestion;
-        if (_suggestion == null)
+        if (suggestion != null) Show(suggestion);
+        else
         {
-            Summary.Text = feedback;
-            return;
+            Clear();
+            ShowMessage(feedback);
         }
-        Summary.Text = _suggestion.Description;
-        Controls.IsEnabled = UseButton.IsEnabled = true;
-        UpdateCurve();
-        if (_after == null) Notice.Text = "Press After to listen.";
     }
 
-    private void UpdateCurve()
+    private void ShowMessage(string? text, bool microphone = false)
+    {
+        Message.Text = text ?? "";
+        Message.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        MicSettings.Visibility = microphone ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- Suggestion ----------
+
+    private void Show(SoundSuggestion suggestion)
+    {
+        _suggestion = suggestion;
+        _answered = Phrase;
+        ShowMessage(null);
+        Summary.Text = suggestion.Description;
+        Heading.FontSize = 20;
+        Heading.Margin = new Thickness(0, 0, 0, 12);
+        Start.Visibility = Visibility.Collapsed;
+        Found.Visibility = Visibility.Visible;
+        UseButton.Content = _host.Session == null ? "Use for this session" : "Update session";
+        RefreshSend();
+        UpdateCurve();
+        _after = true;
+        _preview.RunNow();
+    }
+
+    private void Clear()
+    {
+        _suggestion = null;
+        _preview.Cancel();
+        EndCompare();
+        Curve.OutputGains = null;
+        Found.Visibility = Visibility.Collapsed;
+        Start.Visibility = Visibility.Visible;
+        RefreshSend();
+    }
+
+    private void EndCompare()
+    {
+        if (!_comparing) return;
+        _comparing = false;
+        _host.EndCompare();
+    }
+
+    private double[] UpdateCurve()
     {
         Percent.Text = $"{Strength.Value:0}%";
-        Result = _suggestion!.Apply(_basis, Strength.Value / 100);
-        Curve.OutputGains = Result;
+        var gains = _suggestion!.Apply(_host.Basis, Strength.Value / 100);
+        Curve.OutputGains = gains;
+        return gains;
     }
 
     private void OnStrength(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_suggestion == null) return;
         UpdateCurve();
-        if (_after.HasValue) _preview.Request();
+        _preview.Request();
     }
 
     private void OnBefore(object sender, RoutedEventArgs e) { _after = false; _preview.RunNow(); }
@@ -91,21 +218,215 @@ public partial class AssistantWindow
 
     private void Preview()
     {
-        if (_closed || Result == null || !_after.HasValue) return;
-        Notice.Text = _play(Result, _after.Value)
-            ? _after.Value ? "Playing suggestion" : "Playing original"
+        if (_closed || _suggestion == null || IsListening) return;
+        _comparing = true;
+        Notice.Text = _host.Compare(UpdateCurve(), _after)
+            ? $"Hearing {_host.Preset} {(_after ? "with" : "without")} the session"
             : "Preview unavailable. Check the output in Settings.";
     }
 
-    private void OnUse(object sender, RoutedEventArgs e)
+    private void OnUse(object sender, RoutedEventArgs e) => Finish(asPreset: false);
+    private void OnPreset(object sender, RoutedEventArgs e) => Finish(asPreset: true);
+
+    private void Finish(bool asPreset)
     {
-        if (_suggestion != null) DialogResult = true;
+        if (_suggestion == null || IsListening) return;
+        // The words may have been edited since: the session is what was suggested and heard.
+        Result = new SoundSession(_answered, _suggestion, Strength.Value / 100);
+        AsPreset = asPreset;
+        DialogResult = true;
+    }
+
+    // ---------- Voice ----------
+
+    private static readonly TimeSpan LongestTalk = TimeSpan.FromSeconds(12), LongestSilence = TimeSpan.FromSeconds(6);
+
+    private ListeningTurn? _turn;
+    private bool IsListening => _turn != null;
+
+    private void OnMic(object sender, RoutedEventArgs e)
+    {
+        if (IsListening) StopListening();
+        else _ = ListenAsync();
+    }
+
+    /// <summary>Stops recording. What was heard is read and suggested, unless it's discarded.</summary>
+    private void StopListening(bool discard = false)
+    {
+        if (_turn is not { } turn) return;
+        turn.Stopped = true;
+        if (!discard) return;
+        turn.Cancel();
+        EndListening(turn);
+    }
+
+    /// <summary>Brings the music and the box back. Does nothing if another turn has started since.</summary>
+    private void EndListening(ListeningTurn turn)
+    {
+        if (_turn != turn) return;
+        _turn = null;
+        _host.SetListening(false);
+        if (!_closed) ShowQuiet();
+    }
+
+    private async Task ListenAsync()
+    {
+        using var turn = new ListeningTurn();
+        _turn = turn;
+        var before = Request.Text;
+        ShowMessage(null);
+        _preview.Cancel();
+        EndCompare();
+        _host.SetListening(true);
+        ShowListening("Listening. Music is turned down for a moment");
+        var problem = "";
+        IDisposable? microphone = null;
+        var reading = Task.CompletedTask;
+        try
+        {
+            reading = Task.Run(_voice.Prepare);
+            microphone = await Task.Run(() => _voice.Open(turn.Hear, () => turn.Failed = true));
+            var clock = Stopwatch.StartNew();
+            var read = 0;
+            while (!turn.Stopped && !turn.Failed && !turn.Finished && clock.Elapsed < LongestTalk && (turn.Heard || clock.Elapsed < LongestSilence))
+            {
+                await Task.Delay(60);
+                ShowLevel(turn.Level);
+                if (!reading.IsCompleted || !turn.Heard || turn.Length < read + 8000) continue;
+                // Show the words as they come. The last reading, below, is the one that counts.
+                await reading;
+                var soFar = turn.Samples();
+                read = soFar.Length;
+                reading = ReadSoFarAsync(turn, soFar);
+            }
+            var device = microphone;
+            microphone = null;
+            await Task.Run(device.Dispose);
+            turn.Token.ThrowIfCancellationRequested();
+            _host.SetListening(false);
+            await reading;
+            if (!turn.Heard) problem = turn.Failed ? "The microphone stopped. Try again, or type it." : "I didn't hear anything. Try again, or type it.";
+            else
+            {
+                ShowListening("One moment");
+                var all = turn.Samples();
+                var text = await Task.Run(() => _voice.Transcribe(all, turn.Token));
+                turn.Token.ThrowIfCancellationRequested();
+                if (text.Length == 0) problem = "I didn't catch that. Try again, or type it.";
+                else SetWords(text);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return; // Something else took over, or the window closed.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Debug.WriteLine(ex.GetType()); // Never what was said.
+            turn.Cancel();
+            problem = turn.Length > 0 ? "Voice isn't available on this PC. You can type it."
+                : ex is UnauthorizedAccessException ? "Windows is blocking the microphone." : "I couldn't open a microphone.";
+        }
+        finally
+        {
+            if (microphone != null) await Task.Run(microphone.Dispose);
+            EndListening(turn);
+        }
+        if (_closed) return;
+        if (problem.Length == 0)
+        {
+            await SuggestAsync();
+            return;
+        }
+        Request.Text = before;
+        ShowMessage(problem, microphone: turn.Length == 0);
+    }
+
+    private async Task ReadSoFarAsync(ListeningTurn turn, float[] samples)
+    {
+        var text = await Task.Run(() => _voice.Transcribe(samples, turn.Token));
+        if (text.Length > 0 && !turn.Token.IsCancellationRequested) SetWords(text);
+    }
+
+    private void SetWords(string text)
+    {
+        Request.Text = text.Length > Request.MaxLength ? text[..Request.MaxLength] : text;
+        Request.CaretIndex = Request.Text.Length;
+    }
+
+    private void ShowListening(string text)
+    {
+        Request.IsReadOnly = true;
+        Hint.Text = "Say what you're listening for";
+        Context.Text = text;
+        Context.Foreground = Bright;
+        Level.Visibility = Visibility.Visible;
+        MicButton.Background = Listening;
+        MicIcon.Visibility = Visibility.Collapsed;
+        StopIcon.Visibility = Visibility.Visible;
+        MicButton.ToolTip = "Stop listening";
+        System.Windows.Automation.AutomationProperties.SetName(MicButton, "Stop listening");
+        PresetButton.IsEnabled = UseButton.IsEnabled = Before.IsEnabled = After.IsEnabled = false;
+        RefreshSend();
+    }
+
+    private void ShowQuiet()
+    {
+        Request.IsReadOnly = false;
+        Hint.Text = Hints[_hint];
+        ShowContext();
+        Level.Visibility = Visibility.Collapsed;
+        MicButton.Background = Unlit;
+        MicIcon.Visibility = Visibility.Visible;
+        StopIcon.Visibility = Visibility.Collapsed;
+        MicButton.ToolTip = "Say it instead";
+        System.Windows.Automation.AutomationProperties.SetName(MicButton, "Say it instead");
+        PresetButton.IsEnabled = UseButton.IsEnabled = Before.IsEnabled = After.IsEnabled = true;
+        RefreshSend();
+        Request.Focus();
+    }
+
+    private void ShowContext()
+    {
+        Context.Text = _host.Track is { } track ? $"{track}, {_host.Preset}" : _host.Preset;
+        Context.Foreground = Quiet;
+    }
+
+    private static readonly double[] BarShare = [0.55, 0.9, 1, 0.75, 0.5];
+
+    private void ShowLevel(double level)
+    {
+        for (var i = 0; i < BarShare.Length; i++) ((Rectangle)Level.Children[i]).Height = 4 + 16 * level * BarShare[i];
+    }
+
+    private void OnMicSettings(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var settings = Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone") { UseShellExecute = true });
+        }
+        catch (Win32Exception ex) { Debug.WriteLine(ex); }
+    }
+
+    // ---------- Closing ----------
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled || e.Key != Key.Escape) return;
+        e.Handled = true;
+        if (IsListening) StopListening(discard: true);
+        else Close();
     }
 
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _hints.Stop();
         _preview.Cancel();
+        StopListening(discard: true);
+        // Waits for a reading in progress, so not here.
+        _ = Task.Run(_voice.Dispose);
         base.OnClosed(e);
     }
 }

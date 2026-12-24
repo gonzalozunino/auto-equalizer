@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: December 23, 2026_
+_Last updated: December 24, 2026_
 
 AutoEqualizer has no accounts, no analytics, no ads and no telemetry. It does not run any server of its own.
 This page explains the one thing it sends over the internet, and how to turn it off.
@@ -24,9 +24,16 @@ When a default output needs setup and Windows reports playback, AutoEqualizer co
 name with active audio session process names on that output to decide whether to show a warning.
 This check stays on the PC, records no audio and saves no process names.
 
-## Optional local audio analysis
+## Sound Assistant and the microphone
 
-Sound assistant requests are interpreted on this computer. The app does not log or send your text.
+Sound Assistant requests are interpreted on this computer. The app does not log or send your text. The words of a
+session are shown until it ends and are never saved to disk.
+
+The microphone is optional. It opens only when you press the microphone button in Sound Assistant and closes when you
+stop talking, press stop or close the window, after 12 seconds at most. A speech model included in the app turns the
+recording into text on this computer. The recording stays in memory, is discarded right after, and is never saved or
+sent. You can block it in **Windows Settings → Privacy & security → Microphone** and type instead.
+
 Saving a suggested preset stores its name and equalizer settings.
 
 ## What is kept on your computer

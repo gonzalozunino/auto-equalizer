@@ -9,6 +9,23 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.0" />
   </ItemGroup>
+  <!-- Whisper tiny.en, quantized: what the microphone in Sound Assistant uses. -->
+  <PropertyGroup>
+    <VoiceDir>$(BaseIntermediateOutputPath)whisper-tiny.en/</VoiceDir>
+    <VoiceSource>https://huggingface.co/onnx-community/whisper-tiny.en/resolve/794207fec2761281fe63a23a94b7e9f53a4efbc1/</VoiceSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <VoiceFile Include="onnx/encoder_model_quantized.onnx" Name="encoder.onnx" Hash="E93EC822F16A8FD264E7DE972AD17D615EA7334B75A52D54C50C2E18DD503A25" />
+    <VoiceFile Include="onnx/decoder_model_quantized.onnx" Name="decoder.onnx" Hash="2ADCD415DD1DDFDD7A5A55D303A0925612869F7B0F7B810EADA6069837128D1D" />
+    <VoiceFile Include="vocab.json" Name="vocab.json" Hash="F6BD25A65E4E63CA31360E9FB11C7E4F9A391A78385D640ACD814092DD6EEE4F" />
+    <EmbeddedResource Include="@(VoiceFile->'$(VoiceDir)%(Name)')" LogicalName="voice.%(Name)" />
+  </ItemGroup>
+  <Target Name="PrepareVoiceModel" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MakeDir Directories="$(VoiceDir)" />
+    <DownloadFile SourceUrl="$(VoiceSource)%(VoiceFile.Identity)" DestinationFolder="$(VoiceDir)" DestinationFileName="%(VoiceFile.Name)" Retries="3"
+                  Condition="!Exists('$(VoiceDir)%(VoiceFile.Name)')" />
+    <VerifyFileHash File="$(VoiceDir)%(VoiceFile.Name)" Hash="%(VoiceFile.Hash)" />
+  </Target>
   <PropertyGroup>
     <ModelDir>$(BaseIntermediateOutputPath)bge-micro-v2/</ModelDir>
     <ModelSource>https://huggingface.co/SmartComponents/bge-micro-v2/resolve/72908b7/</ModelSource>

@@ -46,6 +46,11 @@ The [local classifier](../tools/ListenerTraining/README.md) supplements the exam
 Its training set, evaluation prompts, first results and later replays are kept separately.
 The shipped app includes only the trained projection and the existing encoder.
 
+## Moments
+
+People also describe what they are doing instead of the sound. [Playback](playback.md#sound-assistant) lists the four
+moments and their changes. `MomentTests` has the expressions checked, including the ones that must be refused.
+
 ## Combining changes
 
 The assistant splits explicit separators first. For adjacent requests such as

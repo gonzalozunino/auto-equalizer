@@ -78,6 +78,10 @@ internal static class ListenerClassifier
         return raise ? "More treble" : "Softer highs";
     }
 
+    private const string ToneWords = @"\b(?:sounds?|sounding|audio|mix|music|songs?|tracks?|recording|album|tone|instruments?|guitars?|piano|drums?|" +
+        @"vocals?|voices?|singer|bass|mids?|midrange|cold\w*|thin\w*|tin|tinny|metal\w*|sterile|harsh|warm\w*|cozy|body|hollow|" +
+        @"mud\w*|box\w*|muffled|blanket|cloud\w*|fog\w*|blur\w*|smear\w*|murky|congested|underwater|clear\w*|clean(?:er)?|clarity)\b";
+
     internal static string? Match(string text, float[]? embedding, bool up, bool down)
     {
         // Do not let a close paraphrase override a refusal, question or unsupported effect.
@@ -116,6 +120,8 @@ internal static class ListenerClassifier
         {
             "Less bass" or "Softer vocals" or "Softer highs" when lower && !raise => label,
             "More bass" or "Clearer vocals" or "More treble" when raise && !lower => label,
+            // Every sentence lands near some label. "Like a rainy Tuesday" isn't about muddiness.
+            "Warmer tone" or "Less muddiness" when !Regex.IsMatch(text, ToneWords) => null,
             "Warmer tone" or "Less muddiness" when !Regex.IsMatch(text, @"\b(less warm|more muddy|less clear|colder)\b") => label,
             _ => null
         };

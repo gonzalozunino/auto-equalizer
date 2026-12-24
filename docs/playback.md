@@ -6,8 +6,9 @@
 2. Apply the enabled [Sound DNA](personalization.md) offsets for the registered default endpoint at
    its saved intensity. Disabling a profile keeps the calibration. Hiding the comparison only affects the UI.
 3. Apply the low-volume compensation if enabled.
-4. Apply any temporary Adaptive EQ cuts. Recompute the safe preamp and cap it at the level before those cuts.
-5. Write the ten bands and preamp to Equalizer APO at 0.1 dB resolution. Skip an identical rendered file.
+4. Add the Sound Assistant session, if there is one. Editing a preset leaves it out.
+5. Apply any temporary Adaptive EQ cuts. Recompute the safe preamp and cap it at the level before those cuts.
+6. Write the ten bands and preamp to Equalizer APO at 0.1 dB resolution. Skip an identical rendered file.
 
 Equalizer APO uses a shared configuration. The profile follows the Windows default multimedia output.
 Apps routed to other endpoints may have different audio paths. Registration and file access do not prove
@@ -21,10 +22,41 @@ word overlap. It rejects unknown or conflicting clauses instead of applying a pa
 It is designed for short requests, not unrestricted conversation. Examples include “more bass and
 clearer vocals”, “warmer”, “less muddy” and “reduce treble”.
 
+A moment picks from the same changes:
+
+| Moment | Changes |
+| --- | --- |
+| Dinner with friends | Softer vocals, softer highs |
+| Working | Less bass, softer vocals |
+| Late at night | Less bass, softer highs |
+| House party | More bass, more treble |
+
+These pairs are design choices, not measured preferences. Each one is a list of English expressions
+(`Moments.cs`). A change named in the same request is added, and wins over an opposite one from the moment.
+If any part about the sound isn't understood, the whole request is refused.
+
 Combined suggestions are limited to ±2 dB per band, scaled by intensity, then clamped to ±12 dB.
 The graph shows the preset before personalization. Before and After use the same snapshot, Sound DNA
 and low-volume boost. The louder preview receives extra attenuation according to the app's loudness
 estimate. A saved preset stores only the new base gains. No personal offsets are baked into the preset.
+
+## Session
+
+A session is a suggestion with its intensity, added to whatever preset plays. Auto stays on. It is kept in memory
+only and ends by hand, when the app closes or after 30 minutes without music. Closing the app writes the plain preset
+to Equalizer APO again. Saving a suggestion as a preset ends the session, so it isn't added twice.
+
+## Voice
+
+The microphone button records from the default communications microphone at 16 kHz, for 12 seconds at most. Meanwhile
+the preamp drops by 20 dB, so the Windows volume doesn't change. `SpeechEndDetector` ends the recording after about a
+second of pause. It compares each 50 ms with the quietest of the last three seconds, so steady music counts as the room.
+
+Whisper tiny.en (quantized, 41 MB) reads the recording through ONNX Runtime, which the assistant already uses. A short
+list of the assistant's own words is given to it as earlier text. That matters: on 60 synthetic recordings of 12 phrases
+(five voices, three of them Spanish voices reading English) the wrong words fell from 21% to 10%, about the same as the
+model twice its size. With music 15 dB below the voice, 48 of 60 recordings gave the same suggestion as the typed phrase.
+Most misses came from the Spanish voices. These voices are synthetic: real accents, rooms and microphones are untested.
 
 ## Adaptive EQ experiment (disabled)
 

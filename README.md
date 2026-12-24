@@ -70,9 +70,17 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   changes or Sound Assistant edits to teach Sound DNA. After three similar saves in one genre,
   choose **Only Rock** (for example) or **All genres**. Until you choose, the preference stays
   in that genre. Use **Undo** to reverse a decision or **Forget all** to clear learned preferences for this output.
-- **Sound Assistant** in the title bar accepts up to three changes in English. Try “more bassy
-  cleaner vocals” or “warmer with softer highs”. Compare Before and After, adjust intensity and choose
-  **Edit as new preset**. The original stays intact. For unfamiliar phrasing like “the singer is barely audible”,
+- **Sound Assistant** in the title bar asks what you're listening for. Type it, or press the microphone and
+  say it, in English: a moment (“dinner with friends”, “working”, “late at night”, “house party”), up to three
+  changes (“more bassy cleaner vocals”) or both (“late at night, clearer vocals”). Compare Before and After and
+  adjust intensity.
+- **Use for this session** keeps that change on top of every preset while Auto goes on changing the genre. It shows
+  under the song and in the overlay. Click it to adjust it, or **×** to end it. It also ends when you close the app
+  or after 30 minutes without music. Nothing is saved.
+  **Edit as new preset** saves it as one of your presets instead.
+- The microphone is open only while you talk, and the music is turned down meanwhile. Your voice is read on your PC by a
+  bundled speech model and never saved or sent.
+- For unfamiliar phrasing like “the singer is barely audible”,
   a bundled English model looks for the closest sound category. Direction checks select an existing curve.
   “Cleaner” reduces muddy low mids. Try “slightly more bass”, “more bassy” or “extreme bass”
   for three strengths. The strongest setting boosts a wider range of low frequencies while
@@ -106,8 +114,8 @@ On first run AutoEqualizer takes over Equalizer APO's `config.txt`; your previou
 ## Build locally
 
 Requires the .NET 10 SDK. The first build downloads the pinned bge-micro-v2 ONNX model and
-vocabulary from Hugging Face into `src/AutoEqualizer.Core/obj/bge-micro-v2/`. MSBuild verifies
-both SHA-256 hashes before embedding the files. The installed assistant works offline.
+vocabulary, and the Whisper tiny.en speech model (41 MB), from Hugging Face into `src/AutoEqualizer.Core/obj/`.
+MSBuild verifies every SHA-256 hash before embedding the files. The installed assistant works offline.
 
 ```
 dotnet test tests/AutoEqualizer.Core.Tests

@@ -461,8 +461,16 @@ public partial class MainWindow : FluentWindow
         var draft = _controller.DraftCurrent();
         var basis = draft.Start.ToArray();
         Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
-        var dialog = new AssistantWindow(_state.GenreName, basis,
-            (suggested, after) => _controller.CompareSuggestion(basis, suggested, after)) { Owner = this };
+        var dialog = new AssistantWindow(new AssistantHost
+        {
+            Preset = _state.GenreName,
+            Track = _state.HasTrack ? _state.TrackTitle : null,
+            Basis = basis,
+            Session = _state.Session,
+            Compare = (suggested, after) => _controller.CompareSuggestion(basis, suggested, after),
+            EndCompare = _controller.EndSuggestion,
+            SetListening = _controller.SetListening,
+        }) { Owner = this };
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
             if (args.PropertyName == nameof(AppState.Output)) dialog.Close();
@@ -470,15 +478,26 @@ public partial class MainWindow : FluentWindow
         _state.PropertyChanged += OnOutputChanged;
         try
         {
-            if (dialog.ShowDialog() == true && dialog.Result != null)
-                OpenEditor(null, dialog.Result, draft, source);
+            if (dialog.ShowDialog() != true || dialog.Result is not { } session) return;
+            if (!dialog.AsPreset) _controller.StartSession(session);
+            else
+            {
+                OpenEditor(null, session.Apply(basis), draft, source);
+                _endSessionOnSave = true;
+            }
         }
         finally
         {
             _state.PropertyChanged -= OnOutputChanged;
+            _controller.SetListening(false);
             _controller.EndSuggestion();
         }
     }
+
+    // A preset made from a suggestion already has it. A session on top would add it twice.
+    private bool _endSessionOnSave;
+
+    private void OnEndSession(object sender, RoutedEventArgs e) => _controller.EndSession();
 
     private void OpenEditor(CustomPreset? preset, double[]? suggestion = null, PresetDraft? assistantDraft = null,
         Genre? assistantGenre = null)
@@ -513,6 +532,7 @@ public partial class MainWindow : FluentWindow
     {
         _learnOnSave = null;
         _editorDraft = null;
+        _endSessionOnSave = false;
         AssistantButton.IsEnabled = true;
         _isEditorOpen = false;
         _editing = null;
@@ -548,6 +568,7 @@ public partial class MainWindow : FluentWindow
             return;
         }
         _learnOnSave?.Invoke(_draft);
+        if (_endSessionOnSave) _state.Session = null;
         CloseEditor();
     }
 
@@ -616,6 +637,7 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.ShowDnaComparison):
             case nameof(AppState.Adaptive):
             case nameof(AppState.AppliedGains):
+            case nameof(AppState.SessionGains):
                 UpdateComparison();
                 break;
         }
@@ -765,7 +787,11 @@ public partial class MainWindow : FluentWindow
     {
         var show = _state.ShowDnaComparison && _state.ProfileIntensity.HasValue && _state.ApoState == ApoState.Ready;
         DnaToolbar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains : null;
+        var session = _state.SessionInUse != null;
+        SessionLegend.Visibility = session && !show ? Visibility.Visible : Visibility.Collapsed;
+        // Without the comparison, only the session: the changes for this output would need explaining.
+        MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains
+            : session ? _state.SessionGains : null;
     }
 
     private void RefreshDnaControls()

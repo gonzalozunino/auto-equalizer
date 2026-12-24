@@ -1,0 +1,262 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using AutoEqualizer.Controls;
+using AutoEqualizer.Core.Personalization;
+using Button = System.Windows.Controls.Button;
+using TextBlock = System.Windows.Controls.TextBlock;
+using TextBox = System.Windows.Controls.TextBox;
+
+namespace AutoEqualizer.SoundDna.Tests;
+
+[Collection(WpfCollection.Name)]
+public class AssistantTests(WpfThread wpf)
+{
+    private static readonly double[] Rock = [3, 4, 3, 1, -1, 0, 2, 3, 3, 2];
+
+    /// <summary>A microphone and a model that do what the test says.</summary>
+    private sealed class FakeVoice : VoiceInput
+    {
+        public Action<float[]>? Hear;
+        public Action? Fail;
+        public Exception? OnOpen;
+        public string Text = "";
+        public volatile bool IsOpen;
+        public ManualResetEventSlim Ready { get; } = new(true);
+
+        public override void Prepare() { }
+
+        public override IDisposable Open(Action<float[]> heard, Action failed)
+        {
+            if (OnOpen != null) throw OnOpen;
+            (Hear, Fail, IsOpen) = (heard, failed, true);
+            return new Closing(() => IsOpen = false);
+        }
+
+        public override string Transcribe(float[] samples, CancellationToken ct)
+        {
+            Ready.Wait(ct);
+            return Text;
+        }
+
+        private sealed class Closing(Action close) : IDisposable
+        {
+            public void Dispose() => close();
+        }
+
+        /// <summary>A second of a loud tone, which counts as talking, and then a pause if asked.</summary>
+        public void Say(string text, bool pause = true)
+        {
+            Text = text;
+            Hear!(new float[8000]);
+            Hear([.. Enumerable.Range(0, 16000).Select(i => (float)Math.Sin(i * 0.4) * 0.3f)]);
+            if (pause) Hear(new float[24000]);
+        }
+    }
+
+    private sealed class Stage(FakeVoice voice, List<string> calls)
+    {
+        public required AssistantWindow Window { get; init; }
+        public FakeVoice Voice => voice;
+        public List<string> Calls => calls;
+        public bool Listening;
+        public bool? Closed;
+
+        public T Find<T>(string name) where T : FrameworkElement => Assert.IsAssignableFrom<T>(Window.FindName(name));
+        public bool Shows(string name) => Find<FrameworkElement>(name).IsVisible;
+        public string Words => Find<TextBox>("Request").Text;
+        public string Said(string name) => Find<TextBlock>(name).Text;
+
+        public async Task Click(string name)
+        {
+            Assert.True(Find<Button>(name) is { IsVisible: true, IsEnabled: true }, name);
+            TestDialog.Invoke(Find<Button>(name));
+            await TestDialog.Idle();
+        }
+
+        public Task Until(Func<bool> condition, string what) => TestDialog.Until(condition, what);
+    }
+
+    private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true) => wpf.Run(async () =>
+    {
+        Stage stage = null!;
+        var voice = new FakeVoice();
+        var calls = new List<string>();
+        var window = new AssistantWindow(new AssistantHost
+        {
+            Preset = "Rock",
+            Track = "Paper Lanterns",
+            Basis = Rock,
+            Session = session,
+            Compare = (_, after) => { calls.Add(after ? "after" : "before"); return audible; },
+            EndCompare = () => calls.Add("end"),
+            SetListening = on => { if (stage.Listening != on) calls.Add(on ? "down" : "up"); stage.Listening = on; },
+        }, voice);
+        stage = new Stage(voice, calls) { Window = window };
+        Task? running = null;
+        window.Loaded += (_, _) => running ??= Drive();
+        stage.Closed = window.ShowDialog();
+        await running!;
+        Assert.False(stage.Listening);
+        await TestDialog.Until(() => !voice.IsOpen, "the microphone to close");
+
+        async Task Drive()
+        {
+            try
+            {
+                await TestDialog.Idle();
+                await steps(stage);
+            }
+            finally
+            {
+                if (window.IsVisible) window.Close();
+            }
+        }
+    });
+
+    [Fact]
+    public async Task Typing_a_moment_starts_a_session()
+    {
+        SoundSession? result = null;
+        var preset = true;
+        await Show(async s =>
+        {
+            Assert.False(s.Shows("Found"));
+            s.Find<TextBox>("Request").Text = "Dinner with friends,\r\nkeep it soft";
+            await TestDialog.Idle();
+            Assert.False(s.Shows("Hint"));
+            // The words start where the example was.
+            var words = s.Find<TextBox>("Request");
+            var start = words.TranslatePoint(words.GetRectFromCharacterIndex(0).TopLeft, s.Find<TextBlock>("Hint"));
+            Assert.InRange(start.X, -2, 2);
+            Assert.InRange(start.Y, -2, 2);
+            TestDialog.Send(s.Window, Key.Enter, Keyboard.PreviewKeyDownEvent);
+            await s.Until(() => s.Shows("Found"), "the suggestion");
+            Assert.Equal("Softer vocals  ·  Softer highs", s.Said("Summary"));
+            Assert.Equal(["after"], s.Calls);
+            Assert.Equal([3, 4, 3, 1, -1.5, -1, 0.5, 1.5, 1, 0], s.Find<EqVisualizer>("Curve").OutputGains!);
+            await s.Click("Before");
+            Assert.Equal("Hearing Rock without the session", s.Said("Notice"));
+            s.Find<Slider>("Strength").Value = 50;
+            await s.Click("UseButton");
+            (result, preset) = (s.Window.Result, s.Window.AsPreset);
+        });
+        Assert.Equal("Dinner with friends, keep it soft", result?.Phrase);
+        Assert.Equal(0.5, result?.Intensity);
+        Assert.False(preset);
+    }
+
+    [Fact]
+    public Task An_unknown_moment_offers_the_closest_ones() => Show(async s =>
+    {
+        s.Find<TextBox>("Request").Text = "Like a rainy Tuesday";
+        await s.Click("SendButton");
+        await s.Until(() => s.Shows("Message"), "the question");
+        Assert.Contains("Which is closest?", s.Said("Message"));
+        Assert.False(s.Shows("MicSettings"));
+        var pill = TestDialog.Descendants(s.Find<StackPanel>("Start")).OfType<Button>().First();
+        TestDialog.Invoke(pill);
+        await s.Until(() => s.Shows("Found"), "the suggestion");
+        Assert.Equal("Dinner with friends", s.Words);
+        Assert.False(s.Shows("Message"));
+    });
+
+    [Fact]
+    public Task An_open_session_can_be_adjusted() => Show(async s =>
+    {
+        Assert.Equal("House party", s.Words);
+        Assert.Equal(40, s.Find<Slider>("Strength").Value);
+        Assert.Equal("Update session", s.Find<ContentControl>("UseButton").Content);
+        await s.Click("PresetButton");
+        Assert.True(s.Window.AsPreset);
+        Assert.Equal("House party", s.Window.Result!.Phrase);
+    }, new SoundSession("House party", SoundAssistant.Suggest("House party")!, 0.4));
+
+    [Fact]
+    public Task Talking_fills_the_box_and_suggests_by_itself() => Show(async s =>
+    {
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        Assert.True(s.Listening);
+        Assert.True(s.Shows("StopIcon"));
+        s.Voice.Say("Late at night", pause: false);
+        await s.Until(() => s.Words == "Late at night", "the words so far");
+        Assert.True(s.Listening);
+        s.Voice.Say("Late at night, clearer vocals");
+        await s.Until(() => s.Shows("Found"), "the suggestion");
+        Assert.Equal("Late at night, clearer vocals", s.Words);
+        Assert.Equal(["down", "up", "after"], s.Calls); // The music is back before the preview.
+        Assert.False(s.Shows("StopIcon"));
+    });
+
+    [Fact]
+    public Task Stop_uses_what_was_heard() => Show(async s =>
+    {
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        s.Voice.Say("Working", pause: false);
+        await s.Click("MicButton");
+        await s.Until(() => s.Shows("Found"), "the suggestion");
+        Assert.Equal("Working", s.Words);
+    });
+
+    [Fact]
+    public Task Esc_stops_listening_and_keeps_the_window() => Show(async s =>
+    {
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        TestDialog.Send(s.Window, Key.Escape, Keyboard.PreviewKeyDownEvent);
+        await s.Until(() => !s.Voice.IsOpen, "the microphone to close");
+        await TestDialog.Settle();
+        Assert.False(s.Listening);
+        Assert.True(s.Window.IsVisible);
+        Assert.False(s.Shows("Message"));
+    });
+
+    [Fact]
+    public Task A_moment_picked_while_listening_wins() => Show(async s =>
+    {
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        s.Voice.Ready.Reset();
+        s.Voice.Say("House party", pause: false);
+        await Task.Delay(150);
+        TestDialog.Invoke(TestDialog.Descendants(s.Find<StackPanel>("Start")).OfType<Button>().ElementAt(1));
+        await s.Until(() => s.Shows("Found"), "the suggestion");
+        s.Voice.Ready.Set();
+        await TestDialog.Settle();
+        Assert.Equal("Working", s.Words);
+        Assert.False(s.Listening);
+    });
+
+    [Fact]
+    public Task Closing_while_listening_closes_the_microphone() => Show(async s =>
+    {
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        s.Window.Close();
+    });
+
+    [Fact]
+    public Task A_blocked_microphone_says_so() => Show(async s =>
+    {
+        s.Voice.OnOpen = new UnauthorizedAccessException();
+        s.Find<TextBox>("Request").Text = "Dinner";
+        await s.Click("MicButton");
+        await s.Until(() => s.Shows("Message"), "the problem");
+        Assert.Equal("Windows is blocking the microphone.", s.Said("Message"));
+        Assert.True(s.Shows("MicSettings"));
+        Assert.Equal("Dinner", s.Words); // What was typed isn't lost.
+        Assert.False(s.Find<TextBox>("Request").IsReadOnly);
+    });
+
+    [Fact]
+    public Task An_unplugged_microphone_says_so() => Show(async s =>
+    {
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        s.Voice.Fail!();
+        await s.Until(() => s.Shows("Message"), "the problem");
+        Assert.StartsWith("The microphone stopped", s.Said("Message"));
+    });
+}

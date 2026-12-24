@@ -13,4 +13,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\AutoEqualizer.Core\AutoEqualizer.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- A synthetic voice (espeak-ng): "Dinner with friends, keep the voices soft." -->
+    <EmbeddedResource Include="Voice/dinner.wav" LogicalName="dinner.wav" />
+  </ItemGroup>
 </Project>

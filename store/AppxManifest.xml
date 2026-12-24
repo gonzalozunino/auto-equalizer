@@ -44,5 +44,7 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
+    <!-- Only while the microphone button in Sound Assistant is on. Speech is read on the PC. -->
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>
