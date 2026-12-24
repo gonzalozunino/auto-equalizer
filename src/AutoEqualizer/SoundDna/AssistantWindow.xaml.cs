@@ -40,7 +40,7 @@ public partial class AssistantWindow
         _voice = voice;
         _preview = new PreviewThrottle(Preview);
         InitializeComponent();
-        MaxHeight = SystemParameters.WorkArea.Height;
+        MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
         Curve.Gains = host.Basis;
         CurveNote.Text = $"Now on {host.Preset}. Dashed is without the session.";
         Hint.Text = Hints[0];
@@ -59,12 +59,15 @@ public partial class AssistantWindow
             }
             Request.Focus();
             Request.SelectAll();
+            if (SystemParameters.ClientAreaAnimation) PlayOpening();
         };
+        // The close button must not stick out of the round corner.
+        Body.SizeChanged += (_, e) => Body.Clip = new RectangleGeometry(new Rect(e.NewSize), Frame.CornerRadius.TopLeft, Frame.CornerRadius.TopLeft);
         // It grows when there is a suggestion: keep the buttons on screen.
         SizeChanged += (_, _) =>
         {
             var area = SystemParameters.WorkArea;
-            if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight);
+            if (Top + ActualHeight - Edge > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight + 2 * Edge) - Edge;
         };
     }
 
@@ -73,6 +76,25 @@ public partial class AssistantWindow
 
     /// <summary>The user wants it as a preset instead of for this session.</summary>
     public bool AsPreset { get; private set; }
+
+    /// <summary>Room around the window for its shadow.</summary>
+    private const double Edge = 24;
+
+    /// <summary>The color border of the box draws itself. The box can be used meanwhile.</summary>
+    internal void PlayOpening()
+    {
+        var border = Composer.BorderBrush;
+        Composer.BorderBrush = Brushes.Transparent;
+        Opening.Visibility = Visibility.Visible;
+        Opening.Play(() =>
+        {
+            Composer.BorderBrush = border;
+            Opening.Visibility = Visibility.Collapsed;
+        });
+    }
+
+    private void OnDrag(object sender, MouseButtonEventArgs e) => DragMove();
+    private void OnClose(object sender, RoutedEventArgs e) => Close();
 
     private static Brush Frozen(byte r, byte g, byte b)
     {

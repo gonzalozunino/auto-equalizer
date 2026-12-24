@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using AutoEqualizer.Controls;
 using AutoEqualizer.Core.Personalization;
 using Button = System.Windows.Controls.Button;
@@ -145,6 +147,59 @@ public class AssistantTests(WpfThread wpf)
         Assert.Equal(0.5, result?.Intensity);
         Assert.False(preset);
     }
+
+    [Fact]
+    public Task The_border_draws_itself_while_the_box_can_be_used() => Show(async s =>
+    {
+        var opening = s.Find<OpeningBorder>("Opening");
+        // It plays on its own, unless Windows has animations turned off.
+        Assert.Equal(SystemParameters.ClientAreaAnimation, opening.IsVisible);
+        await s.Until(() => !opening.IsVisible, "the first time to end");
+        var settled = s.Find<Border>("Composer").BorderBrush;
+        s.Window.PlayOpening();
+        Assert.True(opening.IsVisible);
+        s.Find<TextBox>("Request").Text = "Working";
+        await s.Click("SendButton");
+        await s.Until(() => s.Shows("Found"), "the suggestion");
+        await s.Until(() => !opening.IsVisible, "the border to settle");
+        Assert.Same(settled, s.Find<Border>("Composer").BorderBrush);
+        Assert.IsType<LinearGradientBrush>(settled);
+        s.Window.PlayOpening(); // And closing before it ends is fine.
+    });
+
+    [Fact]
+    public void The_lines_start_in_opposite_corners_and_meet()
+    {
+        var outline = new OpeningBorder.Outline(new Rect(10, 20, 300, 100), 20);
+        var bevel = 20 * (1 - Math.Sqrt(0.5));
+        Near(new Point(10 + bevel, 20 + bevel), outline.At(outline.Corner));
+        Near(new Point(310 - bevel, 120 - bevel), outline.At(outline.Corner + 0.5));
+        Near(new Point(30, 20), outline.At(0));
+        Near(new Point(30, 20), outline.At(1));
+        Near(new Point(290, 120), outline.At(0.5));
+        Near(outline.Part(0, 1).Bounds.TopLeft, outline.Whole.Bounds.TopLeft);
+        Near(outline.Part(0, 1).Bounds.BottomRight, outline.Whole.Bounds.BottomRight);
+
+        static void Near(Point expected, Point actual) => Assert.True((expected - actual).Length < 0.1, $"{expected} and {actual}");
+    }
+
+    [Fact]
+    public Task The_window_has_round_corners() => Show(async s =>
+    {
+        await s.Until(() => !s.Shows("Opening"), "the border to settle");
+        var root = Assert.IsType<Grid>(s.Window.Content);
+        var picture = new RenderTargetBitmap((int)s.Window.ActualWidth, (int)s.Window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(root);
+        byte Solid(int x, int y)
+        {
+            var pixel = new byte[4];
+            picture.CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return pixel[3];
+        }
+        int left = (int)root.Margin.Left, right = picture.PixelWidth - left - 1, bottom = picture.PixelHeight - left - 1;
+        foreach (var (x, y) in new[] { (left, left), (right, left), (left, bottom), (right, bottom) }) Assert.InRange(Solid(x, y), 0, 200);
+        foreach (var (x, y) in new[] { (left + 5, left + 5), (right - 5, left + 5), (left + 5, bottom - 5), (right - 5, bottom - 5) }) Assert.Equal(255, Solid(x, y));
+    });
 
     [Fact]
     public Task An_unknown_moment_offers_the_closest_ones() => Show(async s =>
