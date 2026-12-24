@@ -9,12 +9,6 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
-
-            <LinearGradientBrush x:Key="EqGradient" StartPoint="0,0" EndPoint="1,0">
-                <GradientStop Color="#60CDFF" Offset="0" />
-                <GradientStop Color="#8C8CFF" Offset="0.5" />
-                <GradientStop Color="#E66EDC" Offset="1" />
-            </LinearGradientBrush>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

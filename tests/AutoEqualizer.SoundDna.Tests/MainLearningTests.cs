@@ -13,8 +13,6 @@ public class MainLearningTests(WpfThread wpf)
     public Task Main_window_shares_preferences_and_restores_status() => wpf.Run(async () =>
     {
         var folder = Directory.CreateTempSubdirectory("ae-learning-");
-        var resources = System.Windows.Application.Current.Resources;
-        resources.Add("EqGradient", new System.Windows.Media.LinearGradientBrush());
         try
         {
             var state = new AppState();
@@ -46,7 +44,6 @@ public class MainLearningTests(WpfThread wpf)
         }
         finally
         {
-            resources.Remove("EqGradient");
             folder.Delete(true);
         }
     });

@@ -13,6 +13,11 @@
                  WindowCornerPreference="Round"
                  Icon="pack://application:,,,/Assets/app.ico">
     <ui:FluentWindow.Resources>
+        <LinearGradientBrush x:Key="EqGradient" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#60CDFF" Offset="0" />
+            <GradientStop Color="#8C8CFF" Offset="0.5" />
+            <GradientStop Color="#E66EDC" Offset="1" />
+        </LinearGradientBrush>
         <SolidColorBrush x:Key="CardBg" Color="#26262F" />
         <SolidColorBrush x:Key="CardBorder" Color="#34343F" />
         <SolidColorBrush x:Key="Muted" Color="#B4B4C0" />
