@@ -26,10 +26,12 @@ The graph shows the preset before personalization. Before and After use the same
 and low-volume boost. The louder preview receives extra attenuation according to the app's loudness
 estimate. A saved preset stores only the new base gains. No personal offsets are baked into the preset.
 
-## Adaptive EQ preview
+## Adaptive EQ experiment (disabled)
 
-This version uses deterministic DSP. It does not train a model on playback. Enable it explicitly for the
-current session on an APO-registered output. NAudio opens WASAPI render loopback on that endpoint only.
+The app does not expose this experiment. Before enabling it, verify whether loopback includes the applied EQ so the detector cannot undo user preferences.
+
+The experiment uses deterministic DSP. It does not train a model on playback. When testing it in development,
+NAudio opens WASAPI render loopback on the registered endpoint only.
 All applications sharing that output can affect the result. No microphone input, recording file or server
 is involved. Editing, calibration and assistant comparison pause analysis. Switching outputs disables it.
 

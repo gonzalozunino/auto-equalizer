@@ -156,7 +156,7 @@ public sealed partial class AutoEqController : IDisposable
 
     private void SelectOutput(OutputDevice device, bool resetVolume)
     {
-        if (device == _state.Output && !resetVolume) return;
+        if (device == _state.Output && !resetVolume && !_profiles.LoadFailed && _profiles.Learning.Readable) return;
         var stopAdaptive = device.EndpointId != _state.Output.EndpointId || device.Status != OutputStatus.Registered;
         var restore = _profiles.IsCalibrating || _profiles.Intensity != null;
         // A global APO file would otherwise keep this correction after an undetected switch.
@@ -179,6 +179,7 @@ public sealed partial class AutoEqController : IDisposable
         if (boostChanged || restore || _profiles.Intensity != null) ApplyToApo();
     }
 
+    public bool ProfileLoadFailed => _profiles.LoadFailed;
     public bool CanCalibrate => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready;
 
     private bool _selectingOutput;
@@ -196,7 +197,9 @@ public sealed partial class AutoEqController : IDisposable
         };
     }
 
-    public bool CompareSuggestion(double[] basis, double[] suggested, bool after, Genre? factoryGenre = null)
+    public double[] EditorBasis(Genre? factory, IReadOnlyList<double> gains) => _profiles.EditorBasis(factory, gains);
+
+    public bool CompareSuggestion(double[] basis, double[] suggested, bool after)
     {
         if (!CanCalibrate) return false;
         if (!_comparing)
@@ -205,7 +208,7 @@ public sealed partial class AutoEqController : IDisposable
             _comparing = true;
             UpdateMonitor();
         }
-        var original = _profiles.Compose(EqPreset.Create(factoryGenre ?? Genre.Flat, basis), _comparisonBoost, factoryGenre.HasValue);
+        var original = _profiles.Compose(EqPreset.Create(Genre.Flat, basis), _comparisonBoost);
         var changed = _profiles.Compose(EqPreset.Create(Genre.Flat, suggested), _comparisonBoost);
         var (play, other) = after ? (changed, original) : (original, changed);
         return _apo.Apply(play, "Sound assistant", play.MatchCut(other));
@@ -664,7 +667,7 @@ public sealed partial class AutoEqController : IDisposable
     /// <summary>
     /// Leave the plain preset in APO when the app stops following volume and output changes.
     /// </summary>
-    public void RemoveTemporaryEffects()
+    private void RemoveTemporaryEffects()
     {
         if ((_boost == 0 && !_comparing && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
@@ -676,6 +679,7 @@ public sealed partial class AutoEqController : IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
         _disposed = true;
         _silenceTimer.Stop();
         _monitor?.Dispose();

@@ -190,7 +190,8 @@ public static class SoundAssistant
         foreach (var (id, example) in Index)
         {
             var matches = example.Count(words.Contains);
-            if (matches < example.Count) continue;
+            if (matches < example.Count || words.Except(example).Any(w =>
+                w is "too" or "less" or "more" or "not" or "lower" or "increase" or "reduce" or "boost")) continue;
             var score = matches / Math.Sqrt(words.Count * example.Count);
             scores[id] = Math.Max(scores[id], score);
         }
@@ -225,6 +226,14 @@ public static class SoundAssistant
             feedback = "Check the audio connection and output device first. EQ may not fix this.";
             return null;
         }
+        // Reject unsupported inversions before splitting. A partial match could discard the modifier.
+        if (Regex.IsMatch(normalized, @"\b(?:isn|aren|wasn|weren|doesn|didn|don|couldn|wouldn|shouldn)['’]?t\b") ||
+            Regex.IsMatch(normalized, @"\b(?:less|too|reduce|lower|cut)(?: much)? (?:warm(?:er|th)?|body|full(?:er|ness)?|clean(?:er)?|clear(?:er)?|clarity|vocal clarity)\b") ||
+            Regex.IsMatch(normalized, @"\b(?:guitars?|piano|drums?) (?:is |are |sounds? )?too (?:loud|quiet)\b"))
+            return null;
+        normalized = Regex.Replace(normalized, @"\b(?:highs|treble) (?:are |is |sound |sounds )?too soft\b", "more treble");
+        normalized = Regex.Replace(normalized, @"\b(?:too|less) (?:crisp(?:er)?|brighter)(?: highs)?\b", "softer highs");
+        normalized = Regex.Replace(normalized, @"\b(?:too|less) deep(?:er)? bass\b", "less bass");
         var ids = new SortedSet<int>();
         var bassLevel = 0;
         var clauses = new List<string>();

@@ -411,6 +411,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
     private void ShowEditorFor(bool genre)
     {
+        _controller.Learning.Hide();
         AssistantButton.IsEnabled = false;
         _controller.ClearUndo(); // Undo beside "Editing…" would read as undoing the edit.
         EditorName.Visibility = genre ? Visibility.Collapsed : Visibility.Visible;
@@ -427,7 +428,7 @@ public partial class MainWindow : FluentWindow
     {
         _editing = null;
         _editingGenre = genre;
-        var start = _state.GenrePresets.GainsFor(genre);
+        var start = _controller.EditorBasis(_state.GenrePresets.IsEdited(genre) ? null : genre, _state.GenrePresets.GainsFor(genre));
         _learnOnSave = _controller.BeginLearningEdit(genre, start);
         LoadSliders(start);
         EditorTitle.Text = $"Edit {genre.DisplayName()}";
@@ -455,11 +456,10 @@ public partial class MainWindow : FluentWindow
     private void OnAssistant(object sender, RoutedEventArgs e)
     {
         if (_dnaChanges.Cancel()) ApplyDnaControls();
-        var basis = _state.Gains.ToArray();
-        var factoryGenre = _controller.FactoryGenre;
+        var basis = _controller.EditorBasis(_controller.FactoryGenre, _state.Gains);
         Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
         var dialog = new AssistantWindow(_state.GenreName, basis,
-            (suggested, after) => _controller.CompareSuggestion(basis, suggested, after, factoryGenre)) { Owner = this };
+            (suggested, after) => _controller.CompareSuggestion(basis, suggested, after)) { Owner = this };
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
             if (args.PropertyName == nameof(AppState.Output)) dialog.Close();
@@ -482,7 +482,7 @@ public partial class MainWindow : FluentWindow
     {
         _editing = preset;
         _editingGenre = null;
-        var start = assistantBasis ?? preset?.Gains ?? _state.Gains;
+        var start = assistantBasis ?? preset?.Gains ?? _controller.EditorBasis(_controller.FactoryGenre, _state.Gains);
         Genre? source = assistantBasis != null ? assistantGenre :
             preset == null && _state.ActiveCustom == null ? _state.Genre : null;
         _learnOnSave = _controller.BeginLearningEdit(source, start);
@@ -574,6 +574,10 @@ public partial class MainWindow : FluentWindow
     {
         switch (e.PropertyName)
         {
+            case nameof(AppState.CanUndo) when _state.CanUndo:
+            case nameof(AppState.Status) when _state.Status.StartsWith("Couldn", StringComparison.Ordinal):
+                _controller.Learning.Hide();
+                break;
             case nameof(AppState.PlayerOnDefaultOutput):
                 RefreshApoBanner();
                 break;
@@ -805,9 +809,9 @@ public partial class MainWindow : FluentWindow
         RefreshLearning();
         RemoveProfileLink.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
         CalibrateButton.IsEnabled = _controller.CanCalibrate;
-        AdaptiveToggle.IsEnabled = _controller.CanCalibrate;
         CalibrateButton.Content = _state.ProfileIntensity.HasValue ? "Recalibrate" : "Calibrate";
-        CalibrationInfo.Text = !_controller.CanCalibrate
+        CalibrationInfo.Text = _controller.ProfileLoadFailed ? "Couldn’t read this profile. Reopen Settings to retry. Your file is unchanged."
+            : !_controller.CanCalibrate
             ? _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
                 ? "Set up Equalizer APO on the default output to calibrate."
                 : "Restart AutoEqualizer to reconnect to Windows audio notifications."

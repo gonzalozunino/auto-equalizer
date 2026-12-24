@@ -47,7 +47,20 @@ internal static class OutputProbe
     private const string DisableSysFx = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
     private const string EffectKey = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},";
 
-    public static async Task<OutputDevice> ReadAsync(CancellationToken ct)
+    public static Task<OutputDevice> ReadAsync(CancellationToken ct) => RetryAsync(ReadOnceAsync, ct);
+
+    internal static async Task<OutputDevice> RetryAsync(Func<CancellationToken, Task<OutputDevice>> read, CancellationToken ct)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var output = await read(ct);
+            if (output.Status != OutputStatus.Unknown || attempt >= 2) return output;
+            await Task.Delay(100 << attempt, ct);
+        }
+    }
+
+    private static async Task<OutputDevice> ReadOnceAsync(CancellationToken ct)
     {
         var result = OutputDevice.Unknown;
         try

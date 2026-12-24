@@ -26,13 +26,6 @@ This check stays on the PC, records no audio and saves no process names.
 
 ## Optional local audio analysis
 
-Adaptive EQ starts off. If you turn it on for this session, Windows sends AutoEqualizer a copy of the
-default output mix through WASAPI loopback. This may include calls, notifications and other apps.
-The app computes band energy, levels and peaks in memory and discards the samples. It never opens
-the microphone, saves audio, uploads samples or uses them for training. To stop analysis, turn off
-Adaptive EQ in Settings, change outputs or quit the app from the tray. Closing the main window alone
-keeps the app running in the tray.
-
 Sound assistant requests are interpreted on this computer. The app does not log or send your text.
 Saving a suggested preset stores its name and equalizer settings.
 

@@ -29,6 +29,19 @@ public class PreferenceSessionTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ClearChoiceAfterInitialTieResumesRefinement()
+    {
+        var session = new PreferenceSession(43);
+        foreach (double contrast in new[] { 12, 12, 8, 5 })
+            for (int tone = 0; tone < 3; tone++)
+            {
+                session.NextPair();
+                Assert.Equal(contrast, session.ContrastDb);
+                session.Vote(session.CompletedRounds < 3 ? PreferenceVote.NoDifference : PreferenceVote.B);
+            }
+    }
+
+    [Fact]
     public void TiesReboundOnlyTheirOwnTone()
     {
         var session = new PreferenceSession(43);

@@ -19,6 +19,33 @@ public sealed class ContinuousLearningTests : IDisposable
         Calibrate();
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(.4)]
+    public void EditorCarriesLearnedDeltaOnce(double intensity)
+    {
+        _profiles.Learning.SetEnabled(true);
+        Edit(); Edit(); Edit();
+        _profiles.Learning.Answer(LearningScope.AllGenres);
+        _profiles.SetPlayback(true, intensity);
+        var jazz = DefaultPresets.For(Genre.Jazz);
+        var draft = _profiles.EditorBasis(Genre.Jazz, jazz.Gains);
+        var before = _profiles.Compose(jazz, 0, true);
+        Assert.True(draft[0] > jazz.Gains[0]);
+        draft[0]++;
+        Assert.Equal(1, _profiles.Compose(EqPreset.Create(Genre.Jazz, draft), 0).Gains[0] - before.Gains[0], 6);
+    }
+
+    [Fact]
+    public void PositiveIntensityChangeKeepsPendingEdit()
+    {
+        _profiles.Learning.SetEnabled(true);
+        var save = _profiles.BeginEdit(Genre.Rock, new double[10])!;
+        _profiles.SetPlayback(true, .4);
+        Assert.True(save([2,2,0,0,0,0,0,0,0,0]));
+        Assert.Equal(1, _profiles.SavedChanges);
+    }
+
     private void Calibrate()
     {
         using var session = _profiles.Begin(_rock, 0, (_, _) => true);

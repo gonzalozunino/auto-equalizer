@@ -30,7 +30,8 @@ public sealed class OutputProfiles
     public double? Intensity => _active?.Intensity;
     public bool Enabled => _active?.Enabled == true;
     public bool IsCalibrating => _session != null;
-    public bool CanCalibrate => _endpoint != null && !IsCalibrating;
+    public bool LoadFailed { get; private set; }
+    public bool CanCalibrate => !LoadFailed && _endpoint != null && !IsCalibrating;
 
     private string FileFor(Guid id) => Path.Combine(folder, id.ToString("N") + ".json");
 
@@ -39,12 +40,13 @@ public sealed class OutputProfiles
     {
         var id = output.Status == OutputStatus.Registered && output.EndpointId != Guid.Empty
             ? output.EndpointId : null;
-        if (_endpoint == id)
+        if (_endpoint == id && !LoadFailed)
         {
-            if (Learning.OutputName != output.Name) Learning.Select(id, output.Name);
+            if (!Learning.Readable || Learning.OutputName != output.Name) Learning.Select(id, output.Name);
             return true;
         }
         _endpoint = id;
+        LoadFailed = false;
         _active = null;
         var previous = _session;
         _session = null;
@@ -52,15 +54,16 @@ public sealed class OutputProfiles
         {
             if (id is null) return true;
             var path = FileFor(id.Value);
-            if (!File.Exists(path)) return true;
             var entry = JsonSerializer.Deserialize<Entry>(File.ReadAllText(path), Json);
-            if (entry?.Profile is null || !(entry.Intensity >= 0 && entry.Intensity <= 1)) return false;
+            if (entry?.Profile is null || !(entry.Intensity >= 0 && entry.Intensity <= 1)) throw new JsonException("Invalid profile.");
             _active = entry;
             return true;
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
                                    or ArgumentException or InvalidOperationException)
         {
+            LoadFailed = true;
             return false;
         }
         finally
@@ -78,6 +81,16 @@ public sealed class OutputProfiles
         return Compose(basis, boost, entry);
     }
 
+    // Carry only the learned delta into a draft. Playback adds the base calibration once.
+    public double[] EditorBasis(Genre? factory, IReadOnlyList<double> gains)
+    {
+        if (factory is not Genre genre || !Enabled || !Learning.Enabled || _active is not { Intensity: > 0 } entry)
+            return gains.ToArray();
+        var before = entry.Profile.Apply(gains, entry.Intensity);
+        var after = _learned.Apply(entry.Profile, genre).Apply(gains, entry.Intensity);
+        return gains.Select((g, i) => Math.Clamp(Math.Round(g + after[i] - before[i], 1), -12, 12)).ToArray();
+    }
+
     // Only a successful save from the same editing context can teach the model.
     public Func<IReadOnlyList<double>, bool>? BeginEdit(Genre? source, IReadOnlyList<double> gains)
     {
@@ -91,7 +104,8 @@ public sealed class OutputProfiles
         {
             if (used) return true;
             used = true;
-            if (version != _editVersion || !ReferenceEquals(entry, _active) || IsCalibrating) return true;
+            if (version != _editVersion || _endpoint != output || _active is not { Enabled: true, Intensity: > 0 } active ||
+                !ReferenceEquals(entry.Profile, active.Profile) || IsCalibrating) return true;
             return Learning.PresetSaved(output, source, before, after);
         };
     }
@@ -122,7 +136,7 @@ public sealed class OutputProfiles
 
     private bool Store(Entry entry)
     {
-        if (_endpoint is not Guid id) return false;
+        if (LoadFailed || _endpoint is not Guid id) return false;
         try
         {
             if (!_learned.PreserveLegacy(id)) return false;

@@ -50,10 +50,8 @@ asks whether to share the preference. Ignoring or dismissing the card keeps the 
 to that genre. **All genres** shares the preference with other genres unless they have their
 own conflicting preference. Settings lets you review, change or forget each choice.
 
-Only untouched factory presets receive these adjustments. The preset editor and saved custom or
-edited presets retain the original calibration alone, avoiding a second copy of a saved adjustment.
-The assistant's Before comparison includes applicable learning, and After previews the proposed custom
-preset. Recalibration, profile removal and switching learning off preserve the separate history.
+Only untouched factory presets receive these adjustments. The editor and Sound Assistant include the current learned delta in the
+starting bands. Both previews and saved edits then use only the base calibration to avoid applying the delta twice. Recalibration, profile removal and switching learning off preserve the separate history.
 Bypassing Sound DNA or setting intensity to zero pauses both playback correction and learning.
 **Forget all** clears learned preferences on the selected output.
 

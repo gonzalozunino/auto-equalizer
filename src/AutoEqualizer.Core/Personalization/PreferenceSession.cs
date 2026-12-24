@@ -88,6 +88,7 @@ public sealed class PreferenceSession
             }
             Choices++;
             Direction += direction;
+            if (Unclear >= Contrast) Unclear = null;
             Clear = Contrast;
             Contrast = Unclear is double lower
                 ? (Contrast + lower) / 2

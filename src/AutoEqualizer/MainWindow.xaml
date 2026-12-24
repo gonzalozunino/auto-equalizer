@@ -210,8 +210,6 @@
             </ui:TitleBar.Icon>
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <TextBlock Text="Adaptive EQ" Foreground="#76DECF" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"
-                               Visibility="{Binding Adaptive, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding AdaptiveStatus}" />
                     <ui:Button x:Name="AssistantButton" Margin="4,0,10,0" Padding="10,4" VerticalAlignment="Center"
                                Background="#343150" BorderBrush="#56527E" Foreground="#ECEBFF" CornerRadius="8"
                                AutomationProperties.Name="Sound Assistant" ToolTip="Suggest changes to the current preset" Click="OnAssistant">
@@ -356,7 +354,7 @@
                             <TextBlock Text="Preset" Foreground="{StaticResource Hint}" Margin="6,0,14,0" FontSize="14" />
                             <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
                             <TextBlock Text="Output" Margin="6,0,0,0" FontSize="14"
-                                       ToolTip="Final band gains including low-volume boost and Adaptive EQ, before preamp" />
+                                       ToolTip="Final band gains including low-volume boost, before preamp" />
                         </StackPanel>
                         <DockPanel x:Name="DnaPlayback" Grid.Column="1" Margin="12,0,4,0" MaxWidth="340" HorizontalAlignment="Stretch">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
@@ -469,17 +467,6 @@
                             <TextBlock Text="Show Sound DNA comparison" FontSize="15.5" FontWeight="SemiBold" />
                             <TextBlock Text="Show both curves and intensity controls when this output has a profile. Hiding them keeps your sound unchanged."
                                        Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10,0,0" />
-                    <DockPanel Margin="0,10,0,0">
-                        <ui:ToggleSwitch x:Name="AdaptiveToggle" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0"
-                                         IsChecked="{Binding Adaptive, Mode=TwoWay}" AutomationProperties.Name="Adaptive EQ for this session" />
-                        <StackPanel>
-                            <TextBlock Text="Adaptive EQ · Preview" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock Text="Soften persistent bass or bright highs by up to 2 dB. Analyzes all sound on this output locally, including calls. No microphone, recordings or uploads. Turns off on exit or output change."
-                                       TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,4,0,0" FontSize="14" />
-                            <TextBlock Text="{Binding AdaptiveStatus}" TextWrapping="Wrap" Foreground="#76DECF" Margin="0,5,0,0" FontSize="14" />
                         </StackPanel>
                     </DockPanel>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10,0,0" />

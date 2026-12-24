@@ -53,8 +53,8 @@ public sealed class LearnedPreferences(string folder, string profileFolder)
     internal int SavedChanges => _state.Changes.Length;
 
     // The original profile is about to be rewritten or removed.
-    internal bool PreserveLegacy(Guid id) => !_fromProfile ||
-        (IsCurrent(id) && (File.Exists(FileFor(id)) || Store(_state)));
+    internal bool PreserveLegacy(Guid id) => IsCurrent(id) &&
+        (!_fromProfile || File.Exists(FileFor(id)) || Store(_state));
     private bool _readable = true;
 
     /// <summary>True if this output learns from edits and uses what it learned.</summary>

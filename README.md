@@ -78,10 +78,6 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   for three strengths. The strongest setting boosts a wider range of low frequencies while
   keeping the suggested change within ±2 dB per band. Requests stay on your PC and do not train the model.
   See [listener language and examples](docs/listener-language.md).
-- **Settings → Adaptive EQ** is an optional DSP preview. It analyzes the full default output mix locally,
-  including sounds from other apps, and can temporarily reduce bass and highs by up to 2 dB.
-  It starts off, pauses during previews and stops when you switch outputs or quit from the tray.
-  See [how the processing works](docs/playback.md) and the [offline audio check](docs/audio-check.md).
 
 ## Download
 

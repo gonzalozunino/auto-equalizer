@@ -1,3 +1,4 @@
+using System.IO;
 using AutoEqualizer.Core;
 using AutoEqualizer.Services;
 using Xunit;
@@ -6,6 +7,18 @@ namespace AutoEqualizer.SoundDna.Tests;
 
 public class OutputSetupTests
 {
+    [Fact]
+    public void BusyPresetDoesNotRequestElevation()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using var reader = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            ApoService.ProbePreset(path);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData(OutputStatus.NotConfigured)]
     [InlineData(OutputStatus.EffectsDisabled)]

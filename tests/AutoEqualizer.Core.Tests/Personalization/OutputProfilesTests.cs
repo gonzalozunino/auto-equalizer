@@ -179,6 +179,22 @@ public sealed class OutputProfilesTests : IDisposable
     }
 
     [Fact]
+    public void SameEndpointRetriesAfterLockedProfile()
+    {
+        var initial = new OutputProfiles(_folder);
+        initial.Select(_speakers);
+        using (var session = initial.Begin(Flat, 0, (_, _) => true)) Assert.True(session.Save(Bass, .73));
+        var profiles = new OutputProfiles(_folder);
+        using (File.Open(Assert.Single(Directory.GetFiles(_folder)), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.False(profiles.Select(_speakers));
+            Assert.False(profiles.CanCalibrate);
+        }
+        Assert.True(profiles.Select(_speakers));
+        Assert.Equal(.73, profiles.Intensity);
+    }
+
+    [Fact]
     public void FailedDiskWriteAndDiscardLeaveSavedProfileIntact()
     {
         var profiles = new OutputProfiles(_folder);
@@ -210,6 +226,8 @@ public sealed class OutputProfilesTests : IDisposable
         File.WriteAllText(path, json);
         Assert.False(profiles.Select(_speakers));
         Assert.Null(profiles.Intensity);
+        Assert.False(profiles.CanCalibrate);
+        Assert.Throws<InvalidOperationException>(() => profiles.Begin(Flat, 0, (_, _) => true));
         Assert.Equal(json, File.ReadAllText(path));
     }
 

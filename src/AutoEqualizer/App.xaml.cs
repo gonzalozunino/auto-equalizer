@@ -224,8 +224,8 @@ public partial class App : Application
     /// <summary>Signing out or shutting down doesn't go through Exit in the menu.</summary>
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        _controller?.RemoveTemporaryEffects();
         base.OnSessionEnding(e);
+        if (!e.Cancel) _controller?.Dispose();
     }
 
     protected override void OnExit(ExitEventArgs e)

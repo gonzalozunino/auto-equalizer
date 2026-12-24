@@ -44,6 +44,18 @@ public sealed class ApoService
     public ApoSetupStep SetupStep =>
         ApoSetup.StepFor(State != ApoState.NotInstalled, State == ApoState.Ready, InstalledAtUtc, LastBootUtc);
 
+    internal static void ProbePreset(string path)
+    {
+        try
+        {
+            using var probe = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
+        {
+            // A sharing or lock violation says nothing about permissions. The normal apply loop retries.
+        }
+    }
+
     /// <summary>Looks for APO and, if found, makes sure config.txt loads our preset (backing up the old one once).</summary>
     public ApoState Initialize()
     {
@@ -63,10 +75,7 @@ public sealed class ApoService
             // Probe that we can write the preset file too.
             var presetPath = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
             if (!File.Exists(presetPath)) File.WriteAllText(presetPath, ApoConfig.RenderPreset(DefaultPresets.For(Genre.Flat)));
-            else
-            {
-                using var probe = File.Open(presetPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
-            }
+            else ProbePreset(presetPath);
             LastError = null;
             return State = ApoState.Ready;
         }
