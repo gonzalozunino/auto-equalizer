@@ -1,8 +1,8 @@
 # Learned preferences
 
 When someone keeps making the same change to a genre's preset, the app can keep it for that genre and ask, once, whether it
-should apply to all genres. This page covers the logic and the two WPF controls that show it. **Nothing in the app uses them
-yet**: see [Connecting it](#connecting-it).
+should apply to all genres. The main window and Settings share a single model for the selected output.
+See [Playback integration](#playback-integration).
 
 It replaces guessing. The [comparison in PR 17](https://github.com/gonzalozunino/auto-equalizer/pull/17) showed that the same saved
 edits can come from someone who wants more bass everywhere and from someone who wants it only in Rock. That estimator isn't used
@@ -10,7 +10,7 @@ here.
 
 ## What the user sees
 
-These are the real controls on Windows, placed in the app's window by a temporary program. The app itself doesn't show them yet.
+These Windows previews show the controls in a test host. The main window hides suggestions during calibration.
 
 | | |
 |---|---|
@@ -75,12 +75,12 @@ doesn't erase what was learned, and forgetting it doesn't touch the calibration.
 | Learning data that is invalid | Off and empty, as before |
 
 Nothing is written until the first change. From then on only the new file counts. Edits without a genre aren't carried over.
-Today's rule applies one genre's edits to all of them; that stops for people who had it on, until they say "All genres".
+Sharing across genres requires an explicit choice, even for migrated histories.
 
 If the new file is damaged or comes from a newer version, nothing is learned or applied and the file is left alone, unless the user
 chooses to forget everything.
 
-## Connecting it
+## Playback integration
 
 | | |
 |---|---|
@@ -89,41 +89,19 @@ chooses to forget everything.
 | `LearningCard` (WPF) | The question, then what happened, with Undo. Takes no room when there is nothing to say. |
 | `LearningSettings` (WPF) | The Settings section. It grows with its content, so it goes where Settings already scrolls. |
 
-The controls need only their `Model`. They never touch playback, and all the calls are made on the UI thread.
+The main window binds both controls to `AutoEqController.Learning`. The card sits below the
+scrollable content and replaces the status line while visible. A device change selects a new
+history and invalidates pending saves. A track change hides the card.
 
-```csharp
-var learned = new LearnedPreferences(Path.Combine(appData, "learned-preferences"), Path.Combine(appData, "sound-profiles"));
-var model = new LearningModel(learned);
-Card.Model = LearningSection.Model = model;
+`OutputProfiles.BeginEdit` captures the starting gains and output. The editor calls the returned
+function once after a successful save. `OutputProfiles.Compose` applies preferences to the bands that
+are still as shipped, before scaling the calibration by intensity. An edited band already contains the
+user's change. `OutputProfiles.Draft` gives the editor the sound heard on this output, and
+`PresetDraft.ToSave` leaves the learned part out of the preset, which all outputs share. A custom
+preset remembers in `LearnedFrom` the genre it was made from when it needs that part to sound the same. Bypassing Sound DNA or setting intensity to zero pauses learning and correction.
 
-model.Select(endpointId, outputName);             // On start and on every output change. null if there isn't one.
-model.PresetSaved(outputAtStart, genre, before, after); // After a save. The first and third are from when editing began.
-model.Hide();                                     // Another song started: the card goes, the question stays open.
-model.SoundChanged += (_, _) => ApplyCurrentSound(); // An answer, Undo or a switch can change what should play.
-
-// Playing an unedited factory preset. Never save this profile as a calibration.
-SoundProfile profile = learned.Apply(calibration, genre);
-```
-
-```xml
-xmlns:learning="clr-namespace:AutoEqualizer.SoundDna.Learning"
-
-<!-- MainWindow: a new Auto row under Body, not inside it. -->
-<learning:LearningCard x:Name="Card" Grid.Row="2" Margin="20,0,20,16" />
-
-<!-- In SettingsScroll, followed by a separator like the others. -->
-<learning:LearningSettings x:Name="LearningSection" Margin="0,10,0,0" />
-```
-
-- **Keep the card out of `Body`.** Body's last row is already pushed out of view when the window is small or the Equalizer APO
-  notice shows. In a row of its own the card stays in view and Body gives up the room.
-- Call `UpdateSettingsHeight` when `Body` changes size, so Settings shrinks when the card appears.
-- Hide the status line while the card is visible, and give the card Body's `LayoutTransform`, which follows Windows' text size.
-- Remove the old automatic learning (`SavedPreference.Estimate`) in the same change, or both would apply.
-- Pass only factory presets that the user hasn't edited to `Apply`. An edited one already contains their changes. So in practice
-  what they hear is mostly "All genres" reaching the genres they haven't edited.
-- Bypassing Sound DNA or setting its intensity to zero is up to the caller: don't call `PresetSaved` or `Apply` then.
-- An answer to a question from another output, or one that is out of date, changes nothing.
+Before replacing or removing a calibration, the app saves any legacy history to the separate
+preferences file. If that write fails, it keeps the original profile.
 
 ## Known limits
 

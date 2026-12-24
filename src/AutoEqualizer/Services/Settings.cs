@@ -20,6 +20,7 @@ public sealed class Settings
 
     /// <summary>Raise bass and treble a little when Windows volume is low. Off until the user turns it on.</summary>
     public bool LowVolumeBoost { get; set; }
+    public bool ShowDnaComparison { get; set; } = true;
 
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }

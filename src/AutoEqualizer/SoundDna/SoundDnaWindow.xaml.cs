@@ -23,6 +23,11 @@ public partial class SoundDnaWindow
     private readonly Func<SoundProfile, double, bool> _save;
     private readonly PreviewThrottle _preview;
 
+    private readonly Guid? _endpoint;
+    private readonly Func<Func<EqPreset, double, bool>, bool>? _useReference;
+    private ReferencePlayer? _player;
+    private bool _restart;
+    private int _listenId;
     private PreferenceSession? _session;
     private bool _heardA, _heardB;
     private SoundProfile? _profile;
@@ -36,15 +41,21 @@ public partial class SoundDnaWindow
     /// <param name="audition">Plays one version of a round. False if it couldn't.</param>
     /// <param name="compare">Plays the result: profile, intensity from 0 to 1, and true for After or false for Before.</param>
     /// <param name="save">Keeps the profile with its intensity from 0 to 1. False if it couldn't.</param>
+    /// <param name="endpoint">The specific playback device for optional sample replay.</param>
+    /// <param name="useReference">Routes both auditions and final comparisons to the sample renderer.</param>
     public SoundDnaWindow(string outputName,
         Func<EqPreset, bool> audition,
         Func<SoundProfile, double, bool, bool> compare,
-        Func<SoundProfile, double, bool> save)
+        Func<SoundProfile, double, bool> save, Guid? endpoint = null,
+        Func<Func<EqPreset, double, bool>, bool>? useReference = null)
     {
         _audition = audition;
         _compare = compare;
         _save = save;
         InitializeComponent();
+        _endpoint = endpoint;
+        _useReference = useReference;
+        UseLoop.IsEnabled = endpoint.HasValue && useReference != null;
         _preview = new PreviewThrottle(PlayResult);
 
         // A small screen at 150% has less room than the usual size.
@@ -57,7 +68,7 @@ public partial class SoundDnaWindow
             line.Text = outputName;
             line.ToolTip = outputName; // One line only, so a long name may be cut there.
         }
-        IntroRounds.Text = $"There are {PreferenceSession.TotalRounds} short rounds. In each one, listen to A and B, then choose "
+        IntroRounds.Text = $"Expect 6 to {PreferenceSession.TotalRounds} short rounds. In each one, listen to A and B, then choose "
             + "the one you prefer, or No difference if you can't tell.";
         Progress.Maximum = PreferenceSession.TotalRounds;
         Loaded += (_, _) => StartButton.Focus();
@@ -68,6 +79,18 @@ public partial class SoundDnaWindow
     private void OnStart(object sender, RoutedEventArgs e)
     {
         if (_session is not null) return;
+        if (UseLoop.IsChecked == true && _endpoint is Guid id)
+        {
+            var player = new ReferencePlayer(id, () => Dispatcher.InvokeAsync(OnPlaybackFailed));
+            if (Call(() => _useReference?.Invoke((preset, cut) =>
+                    !_closed && player.Play(preset, cut, _profile == null || _restart)) == true) != true)
+            {
+                player.Dispose();
+                if (!_closed) ShowPlayError("Couldn't prepare the sample. Check your audio output and try again.");
+                return;
+            }
+            _player = player;
+        }
         _session = new PreferenceSession(Random.Shared.Next());
         IntroStep.Visibility = StartButton.Visibility = Visibility.Collapsed;
         RoundStep.Visibility = Visibility.Visible;
@@ -77,8 +100,11 @@ public partial class SoundDnaWindow
     private void ShowRound(PreferenceSession session)
     {
         _heardA = _heardB = false;
-        RoundHeading.Text = $"Round {session.CompletedRounds + 1} of {PreferenceSession.TotalRounds}";
+        Progress.Maximum = session.MaximumRounds;
+        RoundHeading.Text = $"Round {session.CompletedRounds + 1} · Up to {session.MaximumRounds}";
         Progress.Value = session.CompletedRounds;
+        RoundTip.Text = $"{session.ContrastDb:0.#} dB contrast · {session.ListeningTip}" + (_player == null
+            ? " Switch freely as your song plays." : " Each button restarts the same sample.");
         RoundStatus.Text = "Listen to A and B first, then choose.";
         ShowPlayError(null);
         MarkRound(playing: null);
@@ -91,10 +117,25 @@ public partial class SoundDnaWindow
 
     private void OnListenB(object sender, RoutedEventArgs e) => Listen(isA: false);
 
-    private void Listen(bool isA)
+    private void OnPlaybackFailed()
+    {
+        if (_closed) return;
+        _player?.Dispose();
+        _restart = true;
+        _listenId++;
+        _readyToSave = null;
+        _heardA = _heardB = false;
+        MarkRound(null);
+        MarkResult(null);
+        ShowPlayError("Sample playback stopped. Check your output and try again.");
+    }
+
+    private async void Listen(bool isA)
     {
         if (_session is not { IsComplete: false } session) return;
         var pair = session.NextPair();
+        var request = ++_listenId;
+        _player?.Pause();
         if (Call(() => _audition(isA ? pair.A : pair.B)) is not { } played) return;
 
         var name = isA ? "A" : "B";
@@ -104,6 +145,12 @@ public partial class SoundDnaWindow
             RoundStatus.Text = _heardA && _heardB ? "Choose when you're ready." : "Listen to A and B first, then choose.";
             ShowPlayError($"Couldn't play version {name}. You're still in the same round: press Listen {name} to try again.");
             return;
+        }
+        if (_player != null)
+        {
+            RoundStatus.Text = $"Starting sample {name}…";
+            await Task.Delay(750);
+            if (_closed || request != _listenId) return;
         }
         if (isA) _heardA = true;
         else _heardB = true;
@@ -138,6 +185,8 @@ public partial class SoundDnaWindow
     {
         // Both flags go back to false for the next pair, so a second click can't vote it unheard.
         if (_calling || _session is not { IsComplete: false } session || !_heardA || !_heardB) return;
+        _listenId++;
+        _player?.Pause();
         session.Vote(vote);
         if (session.IsComplete) ShowResult(session.Finish());
         else ShowRound(session);
@@ -150,15 +199,18 @@ public partial class SoundDnaWindow
         ResultStep.Visibility = SaveButton.Visibility = Visibility.Visible;
         CancelButton.Content = "Discard";
 
-        ResultHeading.Text = profile.IsNeutral ? "No clear preference found" : "Your sound profile";
+        var subtle = profile.OffsetsDb.Max(Math.Abs) < 0.3;
+        ResultHeading.Text = subtle ? "No clear preference found" : "Your sound profile";
         ResultText.Text = profile.IsNeutral
             ? "Your answers didn't lean toward any tone, so this profile changes nothing. Before and After sound the same at any intensity."
+            : subtle ? "Your choices led to very small changes. Discard to keep your previous settings, or save this subtle profile."
             : "This is what your answers added or took away in each band. Compare it, and discard it if you don't prefer After.";
         Curve.Offsets = profile.OffsetsDb;
         ShowIntensity();
 
         Scroller.ScrollToTop();
         ResultHeading.Focus();
+        _restart = true;
         _preview.RunNow(); // The last round is still playing: switch to what the screen shows.
     }
 
@@ -169,6 +221,7 @@ public partial class SoundDnaWindow
     private void Compare(bool after)
     {
         if (_calling) return;
+        _restart = true;
         _after = after;
         _preview.RunNow();
         Announce(ResultStatus);
@@ -196,7 +249,9 @@ public partial class SoundDnaWindow
             return;
         }
         var (intensity, after) = (Intensity01, _after);
+        if (_restart) _player?.Pause();
         if (Call(() => _compare(profile, intensity, after)) is not { } played) return;
+        _restart = !played;
 
         // Any failure takes the permission back, even one of Before: the sound may no longer be under control.
         if (!played) _readyToSave = null;
@@ -263,6 +318,7 @@ public partial class SoundDnaWindow
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        _player?.Dispose();
         _preview.Cancel();
         base.OnClosed(e);
     }

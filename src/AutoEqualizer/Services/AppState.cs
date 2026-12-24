@@ -13,16 +13,24 @@ public sealed class AppState : INotifyPropertyChanged
     private string _trackTitle = "Nothing playing";
     private string _artist = "Play a song in Spotify";
     private bool _isPlaying;
+    private bool _playerOnDefaultOutput;
     private bool _autoMode = true;
     private string _status = "Ready";
     private bool _overlayVisible;
     private bool _overlayClickThrough;
     private double _overlayOpacity = 0.5;
     private bool _lowVolumeBoost;
+    private bool _adaptive;
+    private string _adaptiveStatus = "Off";
     private Genre? _detectedGenre;
     private bool _genreNotFound;
     private bool _onlineLookup = true;
     private ApoState _apoState = ApoState.NotInstalled;
+    private OutputDevice _output = OutputDevice.Unknown;
+    private double? _profileIntensity;
+    private bool _profileEnabled;
+    private bool _showDnaComparison = true;
+    private IReadOnlyList<double>? _appliedGains;
     private CustomPreset? _activeCustom;
     private IReadOnlyList<double>? _previewGains;
     private ImageSource? _cover;
@@ -151,7 +159,30 @@ public sealed class AppState : INotifyPropertyChanged
         }
     }
 
-    public bool ApoNeedsAttention => _apoState != ApoState.Ready;
+    public OutputDevice Output
+    {
+        get => _output;
+        set
+        {
+            if (Set(ref _output, value)) OnPropertyChanged(nameof(ApoNeedsAttention));
+        }
+    }
+
+    public bool PlayerOnDefaultOutput
+    {
+        get => _playerOnDefaultOutput;
+        set
+        {
+            if (Set(ref _playerOnDefaultOutput, value)) OnPropertyChanged(nameof(ApoNeedsAttention));
+        }
+    }
+
+    public bool ApoNeedsAttention => _apoState != ApoState.Ready || (Output.NeedsSetup && PlayerOnDefaultOutput);
+
+    public double? ProfileIntensity { get => _profileIntensity; set => Set(ref _profileIntensity, value); }
+    public bool ProfileEnabled { get => _profileEnabled; set => Set(ref _profileEnabled, value); }
+    public bool ShowDnaComparison { get => _showDnaComparison; set => Set(ref _showDnaComparison, value); }
+    public IReadOnlyList<double>? AppliedGains { get => _appliedGains; set => Set(ref _appliedGains, value); }
 
     /// <summary>Overlay mode: the whole app shrinks to a small always-on-top panel.</summary>
     public bool OverlayVisible { get => _overlayVisible; set => Set(ref _overlayVisible, value); }
@@ -161,6 +192,8 @@ public sealed class AppState : INotifyPropertyChanged
 
     /// <summary>Raise bass and treble a little when Windows volume is low.</summary>
     public bool LowVolumeBoost { get => _lowVolumeBoost; set => Set(ref _lowVolumeBoost, value); }
+    public bool Adaptive { get => _adaptive; set => Set(ref _adaptive, value); }
+    public string AdaptiveStatus { get => _adaptiveStatus; set => Set(ref _adaptiveStatus, value); }
 
     public double OverlayOpacity
     {

@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -61,7 +61,7 @@ jobs:
           name: AutoEqualizer-Setup
           path: dist/AutoEqualizer-Setup.exe
 
-      # Catches a broken scene in the pull request instead of on release day.
+      # Check Store scenes on main before the next manual release.
       - name: Take the Store screenshots
         shell: pwsh
         run: ./store/take-screenshots.ps1 -Out shots

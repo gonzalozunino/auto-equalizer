@@ -64,6 +64,18 @@ public class LowVolumeBoostTests
 public class VolumeMemoryTests
 {
     [Fact]
+    public void NewOutputDoesNotInheritBoostWhileWindowsReconnects()
+    {
+        var volume = new VolumeMemory();
+        Assert.Equal(1, LowVolumeBoost.AmountFor(volume.Update(0.1)));
+        Assert.Equal(1, LowVolumeBoost.AmountFor(volume.Update(null)));
+        volume.Reset();
+        Assert.Equal(0, LowVolumeBoost.AmountFor(volume.Update(null)));
+        Assert.Equal(0.5, LowVolumeBoost.AmountFor(volume.Update(0.35)));
+        Assert.Equal(0.5, LowVolumeBoost.AmountFor(volume.Update(null)));
+    }
+
+    [Fact]
     public void AFailedReadKeepsTheLastVolume()
     {
         var volume = new VolumeMemory();

@@ -1,0 +1,282 @@
+using AutoEqualizer.Core.Personalization.Learning;
+using System.Text.Json;
+
+namespace AutoEqualizer.Core.Personalization;
+
+/// <summary>One local file per Windows endpoint. A broken file cannot affect another output.</summary>
+public sealed class OutputProfiles
+{
+    private readonly string folder;
+    private readonly LearnedPreferences _learned;
+    private int _editVersion;
+    public LearningModel Learning { get; }
+    internal int SavedChanges => _learned.SavedChanges;
+
+    public OutputProfiles(string directory, string? learningFolder = null)
+    {
+        folder = directory;
+        _learned = new LearnedPreferences(learningFolder ?? Path.Combine(folder, "learned-preferences"), folder);
+        Learning = new LearningModel(_learned);
+        Learning.SoundChanged += (_, _) => _editVersion++;
+    }
+
+    // Profiles saved before the bypass switch was added are enabled by default.
+    private sealed record Entry(SoundProfile Profile, double Intensity, bool Enabled = true);
+    private static readonly JsonSerializerOptions Json = new() { RespectRequiredConstructorParameters = true };
+    private Entry? _active;
+    private Guid? _endpoint;
+    private Calibration? _session;
+
+    public double? Intensity => _active?.Intensity;
+    public bool Enabled => _active?.Enabled == true;
+    public bool IsCalibrating => _session != null;
+    public bool LoadFailed { get; private set; }
+    public bool CanCalibrate => !LoadFailed && _endpoint != null && !IsCalibrating;
+
+    private string FileFor(Guid id) => Path.Combine(folder, id.ToString("N") + ".json");
+
+    /// <summary>Returns false for unreadable data. Never carry a correction over to an unverified output.</summary>
+    public bool Select(OutputDevice output)
+    {
+        var id = output.Status == OutputStatus.Registered && output.EndpointId != Guid.Empty
+            ? output.EndpointId : null;
+        if (_endpoint == id && !LoadFailed)
+        {
+            if (!Learning.Readable || Learning.OutputName != output.Name) Learning.Select(id, output.Name);
+            return true;
+        }
+        _endpoint = id;
+        LoadFailed = false;
+        _active = null;
+        var previous = _session;
+        _session = null;
+        try
+        {
+            return id is null || Load(id.Value);
+        }
+        finally
+        {
+            Learning.Select(id, output.Name);
+            previous?.Invalidate();
+        }
+    }
+
+    private bool Load(Guid id)
+    {
+        LoadFailed = false;
+        try
+        {
+            var entry = JsonSerializer.Deserialize<Entry>(File.ReadAllText(FileFor(id)), Json);
+            if (entry?.Profile is null || !(entry.Intensity >= 0 && entry.Intensity <= 1)) throw new JsonException("Invalid profile.");
+            _active = entry;
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+                                   or ArgumentException or InvalidOperationException)
+        {
+            LoadFailed = true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Lets the user calibrate again when the profile can't be read. The file is renamed, never deleted, and if it turns
+    /// out to be readable by now it's used instead. False if nothing changed.
+    /// </summary>
+    public bool StartOver(Guid confirmedOutput)
+    {
+        if (!LoadFailed || _endpoint != confirmedOutput) return false;
+        if (!Learning.Readable) Learning.Select(confirmedOutput, Learning.OutputName);
+        if (Load(confirmedOutput)) return true;
+        try
+        {
+            // An older profile also held what was learned. If that part can't be read either, it stays in the copy.
+            if (Learning.Readable && !_learned.PreserveLegacy(confirmedOutput)) return false;
+            var path = FileFor(confirmedOutput);
+            File.Move(path, $"{path}.unreadable-{DateTime.UtcNow:yyyyMMddHHmmssfff}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        LoadFailed = false;
+        if (!Learning.Readable) Learning.Select(confirmedOutput, Learning.OutputName);
+        return true;
+    }
+
+    /// <param name="learned">
+    /// Adds what this output learned for the preset's genre, only to the bands that are still as shipped. An edited band
+    /// already has the user's change in it.
+    /// </param>
+    public EqPreset Compose(EqPreset basis, double boost, bool learned = false)
+    {
+        var entry = Enabled ? _active : null;
+        var gains = learned ? WithLearned(basis.Genre, basis.Gains)
+            : entry?.Profile.Apply(basis.Gains, entry.Intensity) ?? basis.Gains;
+        return EqPreset.Create(basis.Genre, LowVolumeBoost.Apply(gains, boost));
+    }
+
+    private IReadOnlyList<double> WithLearned(Genre genre, IReadOnlyList<double> gains)
+    {
+        if (!Enabled || _active is not { } entry) return gains;
+        var calibrated = entry.Profile.Apply(gains, entry.Intensity);
+        if (entry.Intensity == 0 || !Learning.Enabled) return calibrated;
+        var shipped = DefaultPresets.For(genre).Gains;
+        var learned = _learned.Apply(entry.Profile, genre).Apply(gains, entry.Intensity);
+        return calibrated.Select((g, i) => PresetDraft.Same(gains[i], shipped[i]) ? learned[i] : g).ToArray();
+    }
+
+    /// <summary>
+    /// Opens a preset for editing with the sound it has on this output. Presets are shared by every output, so
+    /// <see cref="PresetDraft.ToSave"/> leaves out what was only learned here.
+    /// </summary>
+    /// <param name="genre">The genre the preset comes from, or null if it has none.</param>
+    public PresetDraft Draft(Genre? genre, IReadOnlyList<double> gains)
+    {
+        if (genre is not Genre source) return new PresetDraft(null, gains, gains, gains);
+        var shipped = DefaultPresets.For(source).Gains;
+        return new PresetDraft(source, gains, Audible(source, gains), Audible(source, shipped));
+    }
+
+    // Only the learned change: playback adds the calibration to a draft.
+    private double[] Audible(Genre genre, IReadOnlyList<double> gains)
+    {
+        if (!Enabled || _active is not { } entry) return gains.ToArray();
+        var calibrated = entry.Profile.Apply(gains, entry.Intensity);
+        var learned = WithLearned(genre, gains);
+        return gains.Select((g, i) => learned[i] == calibrated[i] ? g
+            : Math.Clamp(Math.Round(g + learned[i] - calibrated[i], 1), EqPreset.MinGain, EqPreset.MaxGain)).ToArray();
+    }
+
+    // Only a successful save from the same editing context can teach the model.
+    public Func<IReadOnlyList<double>, bool>? BeginEdit(Genre? source, IReadOnlyList<double> gains)
+    {
+        if (source is null || _endpoint is not Guid output || !Learning.Enabled ||
+            _active is not { Enabled: true, Intensity: > 0 } entry || IsCalibrating)
+            return null;
+        var before = gains.ToArray();
+        var version = _editVersion;
+        bool used = false;
+        return after =>
+        {
+            if (used) return true;
+            used = true;
+            if (version != _editVersion || _endpoint != output || _active is not { Enabled: true, Intensity: > 0 } active ||
+                !ReferenceEquals(entry.Profile, active.Profile) || IsCalibrating) return true;
+            return Learning.PresetSaved(output, source, before, after);
+        };
+    }
+
+    public bool SetPlayback(bool enabled, double intensity)
+    {
+        if (_active is null || IsCalibrating || !(intensity >= 0 && intensity <= 1)) return false;
+        var entry = _active with { Enabled = enabled, Intensity = intensity };
+        return entry == _active || Store(entry);
+    }
+
+    public bool Remove(Guid confirmedOutput)
+    {
+        if (_active is null || IsCalibrating || _endpoint != confirmedOutput) return false;
+        try
+        {
+            if (!_learned.PreserveLegacy(confirmedOutput)) return false;
+            File.Delete(FileFor(confirmedOutput));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        _active = null;
+        Learning.Hide();
+        return true;
+    }
+
+    private bool Store(Entry entry)
+    {
+        if (LoadFailed || _endpoint is not Guid id) return false;
+        try
+        {
+            if (!_learned.PreserveLegacy(id)) return false;
+            Directory.CreateDirectory(folder);
+            if (SafeFileWriter.Write(FileFor(id), JsonSerializer.Serialize(entry)) != null) return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        _active = entry;
+        if (!entry.Enabled || entry.Intensity == 0 || IsCalibrating) Learning.Hide();
+        return true;
+    }
+
+    private static EqPreset Compose(EqPreset basis, double boost, Entry? entry)
+    {
+        var gains = entry?.Profile.Apply(basis.Gains, entry.Intensity) ?? basis.Gains;
+        return EqPreset.Create(basis.Genre, LowVolumeBoost.Apply(gains, boost));
+    }
+
+    public Calibration Begin(EqPreset basis, double boost, Func<EqPreset, double, bool> preview)
+    {
+        if (!CanCalibrate) throw new InvalidOperationException("Select a registered output first.");
+        return _session = new Calibration(this, EqPreset.Create(basis.Genre, basis.Gains.ToArray()), boost, preview);
+    }
+
+    /// <summary>Only callbacks from the current modal window can play or save. Dispose on every close path.</summary>
+    public sealed class Calibration : IDisposable
+    {
+        private readonly OutputProfiles _owner;
+        private readonly EqPreset _basis;
+        private readonly double _boost;
+        private Func<EqPreset, double, bool> _preview;
+        private bool _local;
+        private bool _saved;
+        internal Calibration(OutputProfiles owner, EqPreset basis, double boost, Func<EqPreset, double, bool> preview)
+        {
+            (_owner, _basis, _boost, _preview) = (owner, basis, boost, preview);
+        }
+
+        public event Action? OutputChanged;
+        internal void Invalidate() => OutputChanged?.Invoke();
+        private bool Current => !_saved && _owner._session == this;
+
+        // Hold system EQ flat for the whole reference session. Only the in-memory
+        // renderer receives the changing curves, including the final comparison.
+        public bool UseReference(Func<EqPreset, double, bool> render)
+        {
+            ArgumentNullException.ThrowIfNull(render);
+            if (!Current || _local || !_preview(DefaultPresets.For(Genre.Flat), 0) || !Current) return false;
+            _preview = render;
+            _local = true;
+            return true;
+        }
+
+        // The engine already loudness-matched these pairs. No existing EQ or boost on top.
+        public bool Audition(EqPreset preset) => Current && _preview(preset, 0);
+
+        public bool Compare(SoundProfile profile, double intensity, bool after)
+        {
+            if (!Current) return false;
+            var original = Compose(_basis, _boost, null);
+            var corrected = Compose(_basis, _boost, new Entry(profile, intensity));
+            var selected = after ? corrected : original;
+            var other = after ? original : corrected;
+            // Attenuate only the louder side. Never spend the headroom reserved for peaks.
+            return _preview(selected, selected.MatchCut(other));
+        }
+
+        public bool Save(SoundProfile profile, double intensity)
+        {
+            if (!Current || profile is null || !(intensity >= 0 && intensity <= 1))
+                return false;
+            if (!_owner.Store(new Entry(profile, intensity))) return false;
+            _saved = true;
+            return true;
+        }
+
+        public void Dispose()
+        {
+            if (_owner._session == this) _owner._session = null;
+        }
+    }
+}

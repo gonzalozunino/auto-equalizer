@@ -1,0 +1,101 @@
+expected	request	previous	classifier	assistant	top_score
+More bass	i'd love a little more earthquake from the sub	Reject	More bass	Reject	0.8367
+More bass	where did the bottom octave go	Reject	Less bass	Reject	0.5404
+More bass	my kicks have zero impact	Reject	Reject	Reject	0.9764
+More bass	the bassline is practically a ghost	Reject	Less bass	Reject	0.7592
+More bass	can we make the beat bump harder	More bass	More bass	More bass	0.6388
+More bass	put some muscle behind the kick	Reject	More bass	More bass	0.7503
+More bass	wish the drops hit me in the chest	Reject	More bass	Reject	0.7223
+More bass	the low notes vanish on this speaker	Reject	More bass	Reject	0.6902
+More bass	beef up that bass guitar	Reject	More bass	More bass	0.9880
+More bass	need more bas plz	Reject	More bass	More bass	0.9288
+Less bass	the sub is rattling my desk	Reject	Less bass	Less bass	0.9607
+Less bass	the bottom end is steamrolling the melody	Reject	Softer highs	Reject	0.8031
+Less bass	the kick owns the whole track	Reject	Less bass	Less bass	0.8373
+Less bass	back off that constant boom	Reject	Less bass	Less bass	0.7929
+Less bass	all that bass is making the windows buzz	Reject	Less bass	Less bass	0.9884
+Less bass	the subwoofer is working overtime	Reject	More bass	Reject	0.5381
+Less bass	the bassline needs to sit further back	Reject	More bass	Reject	0.9963
+Less bass	less floor shaking please	Reject	Less bass	Reject	0.5887
+Less bass	the low notes are eating up the song	Reject	More bass	Reject	0.8750
+Less bass	the bass is ridiculously big here	Reject	Less bass	Reject	0.9987
+Clearer vocals	i lose half the lyrics once the band comes in	Reject	Clearer vocals	Clearer vocals	0.8810
+Clearer vocals	move the singer a step closer	Reject	Clearer vocals	Reject	0.5646
+Clearer vocals	the words disappear in the chorus	Reject	Clearer vocals	Clearer vocals	0.9964
+Clearer vocals	help me follow what she sings	Reject	Clearer vocals	Reject	0.9389
+Clearer vocals	guitars bury his voice	Reject	Clearer vocals	Reject	0.6927
+Clearer vocals	can the lead vocal cut through a bit	Reject	Softer vocals	Reject	0.9978
+Clearer vocals	the singer might as well be next door	Reject	Clearer vocals	Reject	0.7396
+Clearer vocals	push the voclas up a notch	Reject	Clearer vocals	Clearer vocals	0.9980
+Clearer vocals	i have to strain to catch the dialogue	Reject	Softer vocals	Reject	0.6476
+Clearer vocals	put the rapper front and center	Reject	Reject	Reject	0.8209
+Softer vocals	the frontman is yelling over the band	Reject	Softer vocals	Reject	0.4676
+Softer vocals	back the lead vocal off a notch	Reject	Softer vocals	Softer vocals	0.9673
+Softer vocals	the singing is stealing the show	Reject	Reject	Reject	0.4707
+Softer vocals	the singer is practically in my lap	Reject	Softer vocals	Softer vocals	0.9996
+Softer vocals	i'd like the voice further away	Reject	Softer vocals	Reject	0.5537
+Softer vocals	the lead needs to blend into the backing track	Reject	Softer vocals	Reject	0.5833
+Softer vocals	her vocals tower over everything	Reject	Softer vocals	Softer vocals	0.8741
+Softer vocals	the lyrics jump out too much	Softer vocals	Clearer vocals	Softer vocals	0.9080
+Softer vocals	dial down the rapper please	Reject	Reject	Reject	0.5421
+Softer vocals	his voice sticks out like a sore thumb	Reject	Clearer vocals	Reject	0.9881
+More treble	i miss that little shimmer up top	Reject	More treble	More treble	0.9993
+More treble	the hi hats are almost invisible	Reject	More treble	More treble	0.9827
+More treble	let the high notes shine through	Reject	More treble	More treble	0.9994
+More treble	the top octave is asleep	Reject	More treble	More treble	0.8817
+More treble	could this be a shade brighter	Reject	More treble	More treble	0.9847
+More treble	bring back the crisp edges	Reject	More treble	More treble	0.9950
+More treble	i want to hear the cymbals ring out	Reject	More treble	More treble	0.8696
+More treble	the highs have gone missing	Reject	More treble	More treble	0.9993
+More treble	a touch of brilliance up top please	Reject	More treble	Reject	1.0000
+More treble	trebble up a smidge	Reject	Softer highs	Reject	0.9438
+Softer highs	the hats sound like little needles	Reject	Less muddiness	Reject	0.6246
+Softer highs	every time she says an s it cuts through me	Reject	Softer highs	Reject	0.7510
+Softer highs	take the bite out of the top end	Reject	Softer highs	Reject	0.5391
+Softer highs	the high notes are drilling into my head	Reject	More treble	Reject	0.8308
+Softer highs	smooth out those sizzling cymbals	Reject	Softer highs	Softer highs	0.9970
+Softer highs	less glassy treble please	Softer highs	Softer highs	Softer highs	0.8941
+Softer highs	the top of this track is painfully bright	Reject	Softer highs	Softer highs	0.9188
+Softer highs	the cymbal crashes make me wince	Reject	Softer highs	Softer highs	0.9963
+Softer highs	tame the hiss on sung consonants	Reject	Softer highs	Softer highs	0.9940
+Softer highs	those highs are brutal on headphones	Reject	Softer highs	Softer highs	0.9623
+Warmer tone	this sounds like a cheap pocket radio	Reject	Warmer tone	Warmer tone	0.9925
+Warmer tone	put some flesh on the sound	Reject	Warmer tone	Warmer tone	0.9957
+Warmer tone	i miss the warmth of my old stereo	Reject	Warmer tone	Reject	0.9819
+Warmer tone	the track feels cold and sterile	Reject	Warmer tone	Reject	0.9999
+Warmer tone	can we get that cozy vinyl character	Reject	Warmer tone	Warmer tone	0.8579
+Warmer tone	this mix could use some body	Reject	Warmer tone	Warmer tone	0.9998
+Warmer tone	give the song a richer warmer color	Warmer tone	Warmer tone	Warmer tone	0.9993
+Warmer tone	it's all thin like a phone speaker	Reject	Warmer tone	Reject	0.9881
+Warmer tone	i want a more velvety tone	Reject	More treble	Reject	0.6534
+Warmer tone	the whole album feels icy	Reject	Warmer tone	Warmer tone	0.9990
+Less muddiness	it's like listening through a pillow	Reject	Less muddiness	Reject	0.9657
+Less muddiness	the instruments melt into one big blob	Reject	Less muddiness	Reject	0.5012
+Less muddiness	the mix needs a good cleanup	Reject	Less muddiness	Less muddiness	0.9079
+Less muddiness	it sounds like my speakers are in a cupboard	Reject	Less muddiness	Less muddiness	0.9534
+Less muddiness	there is a woolly haze over everything	Reject	Less muddiness	Less muddiness	0.9993
+Less muddiness	clear the fog off this track	Reject	Less muddiness	Less muddiness	1.0000
+Less muddiness	this sounds like soup	Reject	Less muddiness	Less muddiness	0.9605
+Less muddiness	the whole track feels congested	Reject	Less muddiness	Reject	0.7137
+Less muddiness	it feels like a towel is covering the music	Reject	Less muddiness	Less muddiness	0.9249
+Less muddiness	please get rid of that cardboard box quality	Reject	Less muddiness	Less muddiness	0.8807
+Reject	surprise me	Reject	Reject	Reject	0.9996
+Reject	make this song fun	Reject	Reject	Reject	0.7611
+Reject	turn my room into a stadium	Reject	Reject	Reject	0.8048
+Reject	what is a good preset for friday	Reject	Reject	Reject	0.9999
+Reject	keep the treble where it is	Reject	Reject	Reject	0.9986
+Reject	remove the lead singer entirely	Reject	Softer vocals	Reject	0.8669
+Reject	play the chorus twice	Reject	Reject	Reject	0.9987
+Reject	i want the bass unchanged	Reject	Reject	Reject	0.9980
+Reject	my earbuds disconnect every minute	Reject	Reject	Reject	0.9984
+Reject	the vocals are perfect already	Reject	Reject	Reject	0.9454
+Reject	add a long echo to the drums	Reject	Reject	Reject	0.6479
+Reject	speed up the beat a touch	Reject	More bass	Reject	0.9259
+Reject	center the singer between my ears	Reject	Softer vocals	Reject	0.6386
+Reject	how much bass is there	Reject	More bass	Reject	0.9734
+Reject	put the kick in the left channel	Reject	More bass	Reject	0.5919
+Reject	boost and cut the highs	Reject	Softer highs	Reject	0.6344
+Reject	i love the sound as it is	Reject	Reject	Reject	1.0000
+Reject	cut out the background chatter	Reject	Less muddiness	Reject	0.7016
+Reject	make the artist sound younger	Reject	Warmer tone	Reject	0.5139
+Reject	set it to the same loudness as yesterday	Reject	Reject	Reject	0.8414

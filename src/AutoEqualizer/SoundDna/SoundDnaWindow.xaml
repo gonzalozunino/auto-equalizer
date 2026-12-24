@@ -111,17 +111,18 @@
                 <StackPanel x:Name="IntroStep">
                     <TextBlock x:Name="IntroHeading" Style="{StaticResource Heading}" Text="Find the sound you like" />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,8,0,0"
-                               Text="Compare two versions of your music at a time and pick the one you prefer. Your answers become a gentle tone correction for this output:" />
+                               Text="Compare two versions of the same music at a time and pick the one you prefer. Your answers become a gentle tone correction for this output:" />
                     <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                         <TextBlock x:Name="IntroOutput" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                     </Border>
-                    <TextBlock Style="{StaticResource Subheading}" Margin="0,20,0,0" Text="Play some music first" />
+                    <TextBlock Style="{StaticResource Subheading}" Margin="0,20,0,0" Text="Choose what to hear" />
+                    <CheckBox x:Name="UseLoop" Content="Replay the same 4-second sample for A and B" Margin="0,6,0,0" />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
-                               Text="Music should already be playing on this output. Pick a song you know well, set a comfortable volume, and keep both the same during the test." />
+                               Text="Pause other music if you use the sample. Otherwise, play a song you know on this output. Keep the volume comfortable and steady." />
                     <TextBlock Style="{StaticResource Subheading}" Margin="0,16,0,0" Text="How it works" />
                     <TextBlock x:Name="IntroRounds" Style="{StaticResource BodyText}" Margin="0,4,0,0" />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,10,0,0"
-                               Text="It learns your taste in tone; it isn't a hearing test. You can stop at any time, and nothing is saved until you choose to at the end." />
+                               Text="If you can’t tell, choose No difference. We’ll try a wider contrast when possible and skip rounds once your answers are clear. Only Save replaces your profile." />
                 </StackPanel>
 
                 <!-- One round -->
@@ -132,7 +133,7 @@
 
                     <TextBlock Style="{StaticResource Subheading}" Margin="0,24,0,0" Text="1. Listen to both versions" />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,4,0,0"
-                               Text="Switch between them as often as you like. The difference can be small." />
+                               x:Name="RoundTip" />
                     <UniformGrid Columns="2" Margin="-6,12,-6,0">
                         <Button x:Name="ListenA" Style="{StaticResource ListenButton}" Margin="6,0" Click="OnListenA">
                             <StackPanel>

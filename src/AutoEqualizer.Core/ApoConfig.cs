@@ -10,13 +10,30 @@ public static class ApoConfig
     public const string BackupFileName = "config.before-autoequalizer.txt";
     public const string IncludeLine = "Include: " + PresetFileName;
 
-    /// <summary>The preset file: a pre-amp cut (same loudness for every preset, no clipping) and a graphic EQ.</summary>
-    public static string RenderPreset(EqPreset preset, string? name = null)
+    /// <summary>APO reloads filters on file changes. Skip identical updates, including slider moves
+    /// that quantize to the same tenths of a dB. Always check the file in case it was edited externally.</summary>
+    public static Exception? WritePreset(string path, EqPreset preset, string? name = null, double extraCutDb = 0)
     {
+        var text = RenderPreset(preset, name, extraCutDb);
+        try
+        {
+            if (File.Exists(path) && File.ReadAllText(path) == text) return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The reader can be busy even when atomic replacement is available.
+        }
+        return SafeFileWriter.Write(path, text);
+    }
+
+    /// <summary>The preset file: a pre-amp cut (same loudness for every preset, no clipping) and a graphic EQ.</summary>
+    public static string RenderPreset(EqPreset preset, string? name = null, double extraCutDb = 0)
+    {
+        if (!double.IsFinite(extraCutDb) || extraCutDb < 0) throw new ArgumentOutOfRangeException(nameof(extraCutDb));
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
         sb.AppendLine($"# Written by AutoEqualizer. Preset: {name ?? preset.Genre.DisplayName()}. Changes here are overwritten.");
-        sb.AppendLine(string.Create(inv, $"Preamp: {preset.Preamp:0.0} dB"));
+        sb.AppendLine(string.Create(inv, $"Preamp: {preset.Preamp - extraCutDb:0.0} dB"));
         var bands = EqBands.Frequencies.Select((hz, i) => string.Create(inv, $"{hz} {preset.Gains[i]:0.0}"));
         sb.AppendLine("GraphicEQ: " + string.Join("; ", bands));
         return sb.ToString();

@@ -18,7 +18,12 @@ internal sealed class PreviewThrottle
     public PreviewThrottle(Action action)
     {
         _action = action;
-        _timer.Tick += (_, _) => Request();
+        _timer.Tick += (_, _) =>
+        {
+            // WPF can tick just before the deadline. Re-arm for the remainder, not another full interval.
+            _timer.Stop();
+            Request();
+        };
     }
 
     public void Request()
@@ -40,7 +45,7 @@ internal sealed class PreviewThrottle
     {
         if (_timer.IsEnabled) return;
         var wait = Interval - _sinceLast.Elapsed;
-        _timer.Interval = wait > TimeSpan.Zero ? wait : Interval;
+        _timer.Interval = wait > TimeSpan.Zero ? TimeSpan.FromMilliseconds(Math.Ceiling(wait.TotalMilliseconds)) : Interval;
         _timer.Start();
     }
 

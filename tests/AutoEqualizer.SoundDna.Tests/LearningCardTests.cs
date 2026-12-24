@@ -135,8 +135,11 @@ public class LearningCardTests(WpfThread wpf)
             Assert.False(d.Previews[^1].After);
             await d.Click("AfterButton");
             d.Slider.Focus();
+            await TestDialog.Idle();
+            Assert.True(d.Slider.IsKeyboardFocused);
             await d.Press(Key.Left);
-            await TestDialog.Settle();
+            Assert.Equal(99, d.Slider.Value);
+            await TestDialog.Until(() => d.Previews[^1].Intensity == 0.99, "intensity preview after left arrow");
             Assert.Equal(0.99, d.Previews[^1].Intensity);
             Assert.NotNull(h.Model.Suggestion); // Comparing answers nothing.
 

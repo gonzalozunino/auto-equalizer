@@ -14,11 +14,14 @@
   <ItemGroup>
     <PackageReference Include="WPF-UI" Version="4.3.0" />
     <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="AutoEqualizer.SoundDna.Tests" />
     <ProjectReference Include="..\AutoEqualizer.Core\AutoEqualizer.Core.csproj" />
   </ItemGroup>
 </Project>

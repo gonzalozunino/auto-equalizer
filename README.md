@@ -51,6 +51,33 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   can't be renamed or deleted.
 - The **gear** in the title bar opens **Settings**: turn the online genre lookup on or off, open the privacy
   policy, or clear the genres remembered on this PC.
+- **Default audio output** in Settings shows which Windows playback device is selected and whether Equalizer APO
+  is registered for it. The main screen shows a device setup warning only when the current player
+  has an active Windows audio session on that output. For remote playback or an unrecognized player,
+  you can still open **Settings**. If setup is needed, open **Device Selector** or **Sound settings** from
+  the banner, make the change and click **Check again**. When Windows reports a switch, the low-volume boost
+  waits for a volume reading from the new output before adding bass and treble. Detection reads
+  Windows settings locally without recording sound. A player routed to a different output may use other effects.
+- **Settings → Sound DNA → Calibrate** lets you compare up to 12 pairs while a familiar song plays.
+  Compare **Before** and **After**, adjust intensity and save for this Windows output. Switching outputs
+  cancels an unfinished test. Recalibrate whenever you like and discard to keep your previous profile.
+- With a saved profile the main EQ compares the dashed **Preset** with the colored **Output** before
+  preamp, including any low-volume boost. Hover a band for both values. The **DNA** switch bypasses
+  the correction without losing the intensity saved for this output. The **×** hides the comparison
+  without changing playback. Restore it under **Settings → Show Sound DNA comparison**.
+  **Remove profile** asks before deleting the calibration for the selected output.
+- **Settings → Learn from saved presets** appears after calibration and starts off. Save your manual
+  changes or Sound Assistant edits to teach Sound DNA. After three similar saves in one genre,
+  choose **Only Rock** (for example) or **All genres**. Until you choose, the preference stays
+  in that genre. Use **Undo** to reverse a decision or **Forget all** to clear learned preferences for this output.
+- **Sound Assistant** in the title bar accepts up to three changes in English. Try “more bassy
+  cleaner vocals” or “warmer with softer highs”. Compare Before and After, adjust intensity and choose
+  **Edit as new preset**. The original stays intact. For unfamiliar phrasing like “the singer is barely audible”,
+  a bundled English model looks for the closest sound category. Direction checks select an existing curve.
+  “Cleaner” reduces muddy low mids. Try “slightly more bass”, “more bassy” or “extreme bass”
+  for three strengths. The strongest setting boosts a wider range of low frequencies while
+  keeping the suggested change within ±2 dB per band. Requests stay on your PC and do not train the model.
+  See [listener language and examples](docs/listener-language.md).
 
 ## Download
 
@@ -78,7 +105,9 @@ On first run AutoEqualizer takes over Equalizer APO's `config.txt`; your previou
 
 ## Build locally
 
-Requires the .NET 10 SDK.
+Requires the .NET 10 SDK. The first build downloads the pinned bge-micro-v2 ONNX model and
+vocabulary from Hugging Face into `src/AutoEqualizer.Core/obj/bge-micro-v2/`. MSBuild verifies
+both SHA-256 hashes before embedding the files. The installed assistant works offline.
 
 ```
 dotnet test tests/AutoEqualizer.Core.Tests
@@ -109,7 +138,7 @@ Store, where it goes live by itself once certified. If a step fails before the S
 published.
 
 - **Notes:** taken from the "What's new" section of the pull requests merged since the last release, if they change
-  something in `src`. A check asks for that section. A change without it is announced with its commit's title. If nothing
+  something in `src`. The section is optional. A change without it is announced with its commit's title. If nothing
   users would notice has changed, the release stops.
 - **Screenshots:** the scenes are in `tools/StoreScreenshots`, their order and captions in `store/screenshots.json`.
 - **Store credential:** the repository secrets `STORE_TENANT_ID`, `STORE_CLIENT_ID` and `STORE_CLIENT_SECRET`, from a

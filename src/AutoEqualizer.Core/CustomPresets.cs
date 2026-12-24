@@ -1,10 +1,18 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AutoEqualizer.Core;
 
 /// <summary>A preset the user made. Gains in dB, one per <see cref="EqBands.Frequencies"/>.</summary>
-public sealed record CustomPreset(string Name, double[] Gains)
+/// <param name="LearnedFrom">
+/// Name of the genre it was made from, if an output's learned changes should keep applying to the bands left as shipped.
+/// Text, so that a genre this version doesn't know can't lose the whole file.
+/// </param>
+public sealed record CustomPreset(string Name, double[] Gains, string? LearnedFrom = null)
 {
+    [JsonIgnore]
+    public Genre? Source => Enum.TryParse<Genre>(LearnedFrom, out var genre) && Enum.IsDefined(genre) ? genre : null;
+
     /// <summary>Name of the built-in preset used whenever no genre is found. It can be edited but not renamed or deleted.</summary>
     public const string DefaultName = "Default";
 

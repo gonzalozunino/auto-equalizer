@@ -25,6 +25,29 @@ public class CustomPresetTests
     }
 
     [Fact]
+    public void KeepsTheSourceGenreAndLoadsPresetsWithoutOne()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"ae-presets-{Guid.NewGuid()}.json");
+        try
+        {
+            var store = new CustomPresetStore(path);
+            store.Save([new CustomPreset("Night", new double[10], "Jazz")]);
+            Assert.Equal(Genre.Jazz, store.Load()[1].Source);
+
+            File.WriteAllText(path, """
+                [{"Name":"Old","Gains":[0,0,0,0,0,0,0,0,0,0],"IsDefault":false},
+                 {"Name":"Newer","Gains":[0,0,0,0,0,0,0,0,0,0],"LearnedFrom":"Unheard"}]
+                """);
+            Assert.Equal(["Default", "Old", "Newer"], store.Load().Select(p => p.Name));
+            Assert.All(store.Load(), p => Assert.Null(p.Source));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void IgnoresBrokenEntriesAndClamps()
     {
         var path = Path.Combine(Path.GetTempPath(), $"ae-presets-{Guid.NewGuid()}.json");

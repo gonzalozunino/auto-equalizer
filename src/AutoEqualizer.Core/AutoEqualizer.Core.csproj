@@ -5,4 +5,27 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>AutoEqualizer.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.0" />
+  </ItemGroup>
+  <PropertyGroup>
+    <ModelDir>$(BaseIntermediateOutputPath)bge-micro-v2/</ModelDir>
+    <ModelSource>https://huggingface.co/SmartComponents/bge-micro-v2/resolve/72908b7/</ModelSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Personalization/ListenerWeights.json" LogicalName="assistant.weights" />
+    <InternalsVisibleTo Include="ListenerTraining" />
+    <EmbeddedResource Include="$(ModelDir)model_quantized.onnx" LogicalName="assistant.onnx" />
+    <EmbeddedResource Include="$(ModelDir)vocab.txt" LogicalName="assistant.vocab" />
+  </ItemGroup>
+  <Target Name="PrepareAssistantModel" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MakeDir Directories="$(ModelDir)" />
+    <DownloadFile SourceUrl="$(ModelSource)onnx/model_quantized.onnx" DestinationFolder="$(ModelDir)"
+                  Condition="!Exists('$(ModelDir)model_quantized.onnx')" />
+    <DownloadFile SourceUrl="$(ModelSource)vocab.txt" DestinationFolder="$(ModelDir)"
+                  Condition="!Exists('$(ModelDir)vocab.txt')" />
+    <VerifyFileHash File="$(ModelDir)model_quantized.onnx" Hash="ED65E36025AA94CB74207DAB863C85452919EC0AB7DF3512092932AA22C9A33A" />
+    <VerifyFileHash File="$(ModelDir)vocab.txt" Hash="07ECED375CEC144D27C900241F3E339478DEC958F92FDDBC551F295C992038A3" />
+  </Target>
 </Project>

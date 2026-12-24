@@ -8,6 +8,85 @@ public class PreferenceSessionTests(ITestOutputHelper output)
     private static PreferenceVote ByIndex(int round) => (PreferenceVote)(round * 7 % 3);
 
     [Fact]
+    public void StrongConsistentAnswersCanFinishEarlyWithoutTies()
+    {
+        double[] target = [3, 2.5, 2, 1, 0, 0, 0, -0.5, -1.5, -2];
+        var session = new PreferenceSession(42);
+        int ceiling = session.MaximumRounds;
+        while (!session.IsComplete)
+        {
+            var pair = session.NextPair();
+            var vote = Simulation.Prefer(pair, p => -Simulation.Distance(p.Gains, target));
+            Assert.NotEqual(PreferenceVote.NoDifference, vote);
+            session.Vote(vote);
+            Assert.InRange(session.MaximumRounds, session.CompletedRounds, ceiling);
+            ceiling = session.MaximumRounds;
+        }
+        Assert.InRange(session.CompletedRounds, 9, 11);
+        Assert.Equal(session.CompletedRounds, ceiling);
+        Assert.False(session.Finish().IsNeutral);
+        Assert.Throws<InvalidOperationException>(() => session.NextPair());
+    }
+
+    [Fact]
+    public void ClearChoiceAfterInitialTieResumesRefinement()
+    {
+        var session = new PreferenceSession(43);
+        foreach (double contrast in new[] { 12, 12, 8, 5 })
+            for (int tone = 0; tone < 3; tone++)
+            {
+                session.NextPair();
+                Assert.Equal(contrast, session.ContrastDb);
+                session.Vote(session.CompletedRounds < 3 ? PreferenceVote.NoDifference : PreferenceVote.B);
+            }
+    }
+
+    [Fact]
+    public void TiesReboundOnlyTheirOwnTone()
+    {
+        var session = new PreferenceSession(43);
+        double[][] expected = [[12, 12], [12, 8, 10, 9], [12, 8, 5, 3]];
+        int[] visits = new int[3];
+        while (!session.IsComplete)
+        {
+            var pair = session.NextPair();
+            var delta = pair.A.Gains.Zip(pair.B.Gains, (a, b) => Math.Abs(a - b)).ToArray();
+            int tone = delta[2] > 1 ? 0 : delta[6] > 1 ? 1 : 2;
+            int block = visits[tone]++;
+            Assert.Equal(expected[tone][block], session.ContrastDb);
+            Assert.InRange(Math.Abs(delta.Max() - session.ContrastDb), 0, 0.11);
+            Assert.Same(pair, session.NextPair());
+            bool tie = tone == 0 || (tone == 1 && block == 1);
+            session.Vote(tie ? PreferenceVote.NoDifference : PreferenceVote.B);
+        }
+        Assert.Equal(new[] { 2, 4, 4 }, visits);
+        Assert.Equal(0, session.ContrastDb);
+    }
+
+    [Fact]
+    public void StartsWithBroadContrastsAndRefinesEachTone()
+    {
+        var session = new PreferenceSession(37);
+        foreach (double span in new[] { 12, 8, 5, 3 })
+        {
+            var bands = new List<int>();
+            for (int i = 0; i < 3; i++)
+            {
+                var pair = session.NextPair();
+                var delta = pair.A.Gains.Zip(pair.B.Gains, (a, b) => Math.Abs(a - b)).ToArray();
+                var peak = new[] { 2, 6, 8 }.MaxBy(b => delta[b]);
+                Assert.InRange(delta[peak], span - 0.11, span + 0.11);
+                Assert.NotEmpty(session.ListeningTip);
+                bands.Add(peak);
+                session.Vote(PreferenceVote.A);
+            }
+            Assert.Equal(new[] { 2, 6, 8 }, bands.Order());
+        }
+        Assert.True(session.IsComplete);
+        Assert.Empty(session.ListeningTip);
+    }
+
+    [Fact]
     public void TakesEightToTwelveRounds()
     {
         Assert.InRange(PreferenceSession.TotalRounds, 8, 12);
@@ -107,7 +186,7 @@ public class PreferenceSessionTests(ITestOutputHelper output)
         var alone = Simulation.Run(7, (_, round) => ByIndex(round)).Profile;
         var session = new PreferenceSession(7);
         var other = new PreferenceSession(7);
-        for (var round = 0; round < PreferenceSession.TotalRounds; round++)
+        for (var round = 0; !session.IsComplete; round++)
         {
             session.NextPair();
             other.NextPair();
@@ -145,12 +224,16 @@ public class PreferenceSessionTests(ITestOutputHelper output)
     public void TheNextPairFollowsTheVotes()
     {
         // The same question comes back in a later block, moved towards what was chosen.
-        var rounds = PreferenceSession.TotalRounds;
         var likesBass = Simulation.Run(9, (pair, _) => Simulation.Prefer(pair, p => p.Gains[0])).Pairs;
         var dislikesBass = Simulation.Run(9, (pair, _) => Simulation.Prefer(pair, p => -p.Gains[0])).Pairs;
         Assert.Equal(likesBass[0].A.Gains, dislikesBass[0].A.Gains);
-        Assert.True(likesBass[rounds - 1].A.Gains[0] > 1);
-        Assert.True(dislikesBass[rounds - 1].A.Gains[0] < -1);
+        static double LastBassCenter(List<PreferencePair> pairs)
+        {
+            var last = pairs.Last(p => p.A.Gains[0] != p.B.Gains[0]);
+            return (last.A.Gains[0] + last.B.Gains[0]) / 2;
+        }
+        Assert.True(LastBassCenter(likesBass) > 0);
+        Assert.True(LastBassCenter(dislikesBass) < 0);
     }
 
     /// <summary>What Equalizer APO reads: gains and pre-amp rounded to tenths by <see cref="ApoConfig.RenderPreset"/>.</summary>
@@ -188,8 +271,8 @@ public class PreferenceSessionTests(ITestOutputHelper output)
                     Assert.True(pair.A.Gains.Zip(pair.B.Gains, (a, b) => Math.Abs(a - b)).Max() >= 1.9, "A and B are too alike");
                     foreach (var option in new[] { pair.A, pair.B })
                     {
-                        Assert.All(option.Gains, g => Assert.InRange(g, -3, 3));
-                        AssertSmooth(option.Gains);
+                        Assert.All(option.Gains, g => Assert.InRange(g, -6, 6));
+                        AssertSmooth(option.Gains, 4);
                         Assert.True(option.Preamp + option.Headroom <= (option.Headroom > 0 ? -EqPreset.SafetyMargin : 0) + 1e-9);
                     }
                     worst = Math.Max(worst, Math.Abs(pair.A.LoudnessChange + pair.A.Preamp - pair.B.LoudnessChange - pair.B.Preamp));
@@ -204,8 +287,8 @@ public class PreferenceSessionTests(ITestOutputHelper output)
         output.WriteLine($"Worst loudness difference in a pair: {worst:0.0000} dB exact, {worstRendered:0.0000} dB as rendered");
     }
 
-    private static void AssertSmooth(IReadOnlyList<double> gains)
+    private static void AssertSmooth(IReadOnlyList<double> gains, double limit = 2)
     {
-        for (var i = 1; i < gains.Count; i++) Assert.InRange(Math.Abs(gains[i] - gains[i - 1]), 0, 2 + 1e-9);
+        for (var i = 1; i < gains.Count; i++) Assert.InRange(Math.Abs(gains[i] - gains[i - 1]), 0, limit + 1e-9);
     }
 }
