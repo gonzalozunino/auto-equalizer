@@ -134,6 +134,12 @@ static class Program
         await Shoot("14-settings-calibrated");
         await CloseSettings();
         await Shoot("15-main-with-sound-dna");
+        _window.Width = 680; _window.Height = 640;
+        await Shoot("15b-main-small");
+        _window.WindowState = WindowState.Maximized;
+        await Shoot("15c-main-maximized");
+        _window.WindowState = WindowState.Normal; _window.Width = 800; _window.Height = 800;
+        await Settle();
     }
 
     private static async Task DnaControls()
