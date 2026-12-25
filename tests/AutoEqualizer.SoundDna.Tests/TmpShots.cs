@@ -36,9 +36,10 @@ public class TmpShots(WpfThread wpf)
         }
         Button[] L() => [.. w.WhyPanel.Lines.Children.Cast<Button>()];
         w.Show(); c.StartSession(new("Dinner with friends, keep it soft", SoundAssistant.Suggest("Dinner with friends")!, 1));
-        await Task.Delay(400); Shot("1-closed");
+        await Task.Delay(400); Shot("1-closed"); Why.WhyPanel.Animates = () => true;
         TestDialog.Invoke(w.SongButton);
-        for (var i = 0; i < 9; i++) { await Task.Delay(180); if (i is 0 or 3 or 4) Shot("2-opening-" + i); }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 5; i++) { while (clock.ElapsedMilliseconds < 150 + i * 450) await Task.Delay(10); Shot("2-opening-" + i); }
         await Task.Delay(900); Shot("3-open");
         TestDialog.Invoke(L()[2]); await Task.Delay(500); Shot("4-session");
         c.GetType().GetField("_boost", F)!.SetValue(c, .5); state.Genre = Genre.Acoustic; await Task.Delay(500); Shot("5-five");
@@ -47,6 +48,6 @@ public class TmpShots(WpfThread wpf)
         w.Width = 800; w.Height = 800; TestDialog.Invoke(w.WhyPanel.DoneButton);
         c.GetType().GetField("_boost", F)!.SetValue(c, 0.0); state.Session = null; profiles.SetPlayback(false, 1); state.ProfileEnabled = false; state.ProfileIntensity = null;
         await Task.Delay(300); TestDialog.Invoke(w.SongButton); await Task.Delay(500); Shot("8-one");
-        w.Close();
+        w.Close(); Why.WhyPanel.Animates = () => SystemParameters.ClientAreaAnimation;
     });
 }
