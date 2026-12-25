@@ -1,0 +1,70 @@
+name: Temporary usage check
+
+# Temporary: uses the app built from this commit and prints its screenshots. Not for main.
+on:
+  push:
+    branches: [claude/project-thread-9vse68]
+
+permissions:
+  contents: read
+
+jobs:
+  use:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the check
+        if: always()
+        run: dotnet build tools/UsageCheck -c Release -o check
+      - name: Use the app
+        if: always()
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue | Out-Null
+          # A folder where Equalizer APO would read its settings. APO itself needs speakers, and there are none here.
+          $apo = "$env:RUNNER_TEMP\apo\config"; New-Item $apo -ItemType Directory -Force | Out-Null
+          New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | New-ItemProperty -Name ConfigPath -Value $apo | Out-Null
+          & check/AutoEqualizer.SoundDna.Tests.exe shots $apo flows
+          Write-Output "flows part: $LASTEXITCODE failed"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Errors in the event log
+        if: always()
+        shell: pwsh
+        run: Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime','Application Error'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+      - name: Print the screenshots
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem shots/*.png) {
+            $s = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))
+            [Console]::WriteLine("IMG-BEGIN $($f.Name)")
+            for ($i = 0; $i -lt $s.Length; $i += 8000) { [Console]::WriteLine("IMG " + $s.Substring($i, [Math]::Min(8000, $s.Length - $i))) }
+            [Console]::WriteLine("IMG-END")
+          }
+
+  docs:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build tmp-harness -c Release -v q -nologo -o out
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue | Out-Null
+          ./out/Harness.exe; "exit $LASTEXITCODE"
+      - shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem shots/*.png) {
+            $s = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f))
+            [Console]::WriteLine("IMG-BEGIN $($f.Name)")
+            for ($i = 0; $i -lt $s.Length; $i += 8000) { [Console]::WriteLine("IMG " + $s.Substring($i, [Math]::Min(8000, $s.Length - $i))) }
+            [Console]::WriteLine("IMG-END")
+          }
