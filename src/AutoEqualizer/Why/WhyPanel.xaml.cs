@@ -19,6 +19,7 @@ public partial class WhyPanel : UserControl
     internal static readonly TimeSpan StepTime = TimeSpan.FromSeconds(0.5);
     /// <summary>Follows the Windows setting. The tests change it, because their Windows has animations off.</summary>
     internal static Func<bool> Animates { get; set; } = () => SystemParameters.ClientAreaAnimation;
+    private const double LineHeight = 60;
     private static readonly TimeSpan GrowTime = TimeSpan.FromSeconds(0.35);
     private static readonly TimeSpan MoveTime = TimeSpan.FromSeconds(0.22);
 
@@ -102,6 +103,7 @@ public partial class WhyPanel : UserControl
         _hovered = null;
         Lines.Children.Clear();
         _lines.Clear();
+        Lines.MinHeight = _rows.Count * LineHeight; // The graph keeps its size while the lines come in.
         for (var i = 0; i < (_step < 0 ? _rows.Count : _step + 1); i++) AddLine(i);
         RefreshNote();
     }
@@ -210,7 +212,7 @@ public partial class WhyPanel : UserControl
             if (count > 1)
                 mark.Children.Add(new Rectangle
                 {
-                    Width = 2, Fill = Rail, Height = index == 0 || index == count - 1 ? 30 : 60,
+                    Width = 2, Fill = Rail, Height = index == 0 || index == count - 1 ? LineHeight / 2 : LineHeight,
                     VerticalAlignment = index == 0 ? VerticalAlignment.Bottom : VerticalAlignment.Top,
                 });
             mark.Children.Add(_disc);
@@ -227,7 +229,7 @@ public partial class WhyPanel : UserControl
             content.Children.Add(_curve);
             content.Children.Add(_effect);
             content.Children.Add(text);
-            Button = new Button { Style = style, Content = content };
+            Button = new Button { Style = style, Height = LineHeight, Content = content };
         }
 
         public void Show(WhyRow row, double range)

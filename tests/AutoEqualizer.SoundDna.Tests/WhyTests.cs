@@ -88,10 +88,13 @@ public class WhyTests(WpfThread wpf)
             TestDialog.Invoke(window.SongButton);
             await TestDialog.Idle();
             Assert.Single(Lines(window));
+            var graph = window.MainEq.ActualHeight;
             Assert.Equal("Rock preset", window.WhyAfter.Text);
             await TestDialog.Until(() => Lines(window).Length == 2, "the session");
             Assert.Equal("With your session", window.WhyAfter.Text);
             await TestDialog.Until(() => Lines(window).Length == 3, "the result");
+            await TestDialog.Idle();
+            Assert.Equal(graph, window.MainEq.ActualHeight); // It doesn't jump with each line.
             Assert.Equal("What you hear", window.WhyAfter.Text);
             TestDialog.Invoke(window.SongButton);
             await TestDialog.Idle();
