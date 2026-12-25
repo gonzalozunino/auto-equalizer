@@ -30,7 +30,7 @@ public class TmpShots(WpfThread wpf)
         {
             var root = (FrameworkElement)VisualTreeHelper.GetChild(w, 0);
             var v = new DrawingVisual();
-            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w.Background, null, new Rect(root.RenderSize)); dc.DrawRectangle(new VisualBrush(root), null, new Rect(root.RenderSize)); }
+            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w.Background, null, new Rect(root.RenderSize)); dc.DrawRectangle(new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(root.RenderSize) }, null, new Rect(root.RenderSize)); }
             var b = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); b.Render(v);
             var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(dir, name + ".png")); e.Save(f);
         }
