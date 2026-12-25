@@ -198,6 +198,7 @@
         </Style>
         <!-- The song itself: opens the explanation of its sound. The arrow's direction is set from code. -->
         <Style x:Key="SongButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalAlignment" Value="Left" />

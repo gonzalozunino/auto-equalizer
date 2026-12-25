@@ -42,6 +42,7 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 | `KeyboardAndLayoutTests` | The whole flow with the keyboard, holding Enter, a long output name in the smallest window |
 | `LearningCardTests` | Every answer and its Undo, no focus taken, keyboard, held Enter, failed saves, use beside the intensity slider and Before/After |
 | `LearningSettingsTests` | Amounts, scope, forgetting, switching off, damaged data, no output, failed saves |
+| `WhyTests` | The song opens and closes the view, lines one by one, the chosen line kept when the genre changes, Settings and the editor taking its place, reasons, three window sizes |
 
 Both also check that nothing is cut or overlaps at three widths, laid out for 100%, 125% and 150% scaling.
 

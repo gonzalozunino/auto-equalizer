@@ -49,6 +49,7 @@ public class WhyTests(WpfThread wpf)
     public Task The_song_opens_and_closes_it() => Run(async (state, controller, window) =>
     {
         controller.StartSession(Dinner);
+        Assert.Equal(window.Foreground.ToString(), window.SongButton.Foreground.ToString()); // Buttons are black on their own.
         await Open(window, 3);
         Assert.True(window.WhyPanel.IsVisible);
         Assert.False(window.BrowsePanel.IsVisible);

@@ -46,6 +46,19 @@ A session is a suggestion with its intensity, added to whatever preset plays. Au
 only and ends by hand, when the app closes or after 30 minutes without music. Closing the app writes the plain preset
 to Equalizer APO again. Saving a suggestion as a preset ends the session, so it isn't added twice.
 
+## Why it sounds this way
+
+Clicking the song lists what shapes its sound: the preset, My Sound, the low-volume compensation and the session, in the
+order of the signal path. Layers that aren't in use don't show. `OutputProfiles.Stack` works them out, and
+Equalizer APO gets the last layer's gains, so the list can't disagree with what plays.
+
+The graph shows one line at a time, dashed before it and solid after it. The last line, "What you hear", compares with the
+original song (0 dB). The words come from the average change in three groups of bands: 31 to 125 Hz, 1 and 2 kHz, and 8 and 16 kHz. Under
+0.4 dB nothing is said, and under 1.25 dB it's "a little". A session uses the assistant's own description.
+
+On opening, a line is added every 0.5 seconds and the curve grows with it. With Windows animations off, everything shows at once.
+The view only explains. It doesn't change the sound, and the preamp isn't part of it.
+
 ## Voice
 
 The microphone button records from the default communications microphone at 16 kHz, for 12 seconds at most. Meanwhile
