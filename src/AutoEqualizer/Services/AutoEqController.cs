@@ -36,6 +36,7 @@ public sealed partial class AutoEqController : IDisposable
     private double _comparisonBoost;
     private double _boost; // How much of the low-volume boost is in use, 0 to 1.
     private CancellationTokenSource? _lookup;
+    private bool _lookingUp;
     private readonly GenreChoices _choices;
     private Action? _undo;
     private string? _currentKey;
@@ -84,7 +85,9 @@ public sealed partial class AutoEqController : IDisposable
         // One quick read a second, and only while the low-volume boost is on.
         _volumeTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
         {
+            var volume = Volume;
             if (UpdateBoost()) ApplyToApo();
+            else if (Volume != volume) LayersChanged?.Invoke(this, EventArgs.Empty);
         }, ui) { IsEnabled = _state.LowVolumeBoost };
         UpdateBoost();
 
@@ -402,6 +405,7 @@ public sealed partial class AutoEqController : IDisposable
     private void StartLookup(TrackInfo track)
     {
         _lookup?.Cancel();
+        _lookingUp = false;
         if (_choices.For(track) is { } choice)
         {
             // The user already said what this is: nothing to look up.
@@ -437,6 +441,7 @@ public sealed partial class AutoEqController : IDisposable
 
     private async Task LookUpAsync(TrackInfo track, CancellationToken ct)
     {
+        _lookingUp = true;
         _state.Status = "Finding genre…";
         GenreResult result;
         try
@@ -449,6 +454,7 @@ public sealed partial class AutoEqController : IDisposable
         }
         if (ct.IsCancellationRequested) return;
 
+        _lookingUp = false;
         _state.DetectedGenre = result.Genre;
         _state.GenreNotFound = result.Genre is null;
         _state.Status = !_state.AutoMode ? AutoOffStatus : result.Genre is null
@@ -700,10 +706,40 @@ public sealed partial class AutoEqController : IDisposable
     /// <summary>Works out the low-volume boost again. True if it changed.</summary>
     private bool UpdateBoost()
     {
-        var boost = _state.LowVolumeBoost ? LowVolumeBoost.AmountFor(_volume.Update(SystemVolume.Read())) : 0;
+        if (_state.LowVolumeBoost) Volume = _volume.Update(SystemVolume.Read());
+        var boost = _state.LowVolumeBoost ? LowVolumeBoost.AmountFor(Volume) : 0;
         if (boost == _boost) return false;
         _boost = boost;
         return true;
+    }
+
+    /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
+    public IReadOnlyList<SoundLayer> Layers() => _profiles.Stack(
+        new EqPreset(LearnedGenre ?? _state.Genre, _state.Gains), _boost, LearnedGenre.HasValue, _state.SessionInUse);
+
+    /// <summary><see cref="Layers"/> or <see cref="Volume"/> may be different now.</summary>
+    public event EventHandler? LayersChanged;
+
+    /// <summary>Windows volume, from 0 to 1. Only read while the low-volume boost is on.</summary>
+    public double Volume { get; private set; } = 1;
+
+    /// <summary>Why the preset in use is the one playing.</summary>
+    public string PresetReason
+    {
+        get
+        {
+            var edited = _state.ActiveCustom is null && _state.GenrePresets.IsEdited(_state.Genre) ? ", with your edits" : "";
+            if (!_state.AutoMode) return "Picked by you. Auto is off" + edited;
+            if (!_state.HasTrack) return "Nothing is playing";
+            if (_lookingUp) return "Finding this song's genre…";
+            if (_state.GenreNotFound) return _state.OnlineLookup ? "No genre found on iTunes" : "Online lookup is off";
+            return CurrentChoice switch
+            {
+                { Scope: ChoiceScope.Song } => "You chose this genre for the song",
+                { Scope: ChoiceScope.Artist } => "You chose this genre for the artist",
+                _ => "Genre found on iTunes",
+            } + edited;
+        }
     }
 
     private const string ApoErrorPrefix = "Couldn't update Equalizer APO: ";
@@ -712,10 +748,10 @@ public sealed partial class AutoEqController : IDisposable
 
     private void ApplyToApo()
     {
-        if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
-        var basis = _profiles.Compose(new EqPreset(LearnedGenre ?? _state.Genre, _state.Gains), _boost, LearnedGenre.HasValue);
-        // After the changes learned here, which only fit the bands that a preset leaves alone.
-        if (_state.SessionInUse is { } session) basis = basis with { Gains = session.Apply(basis.Gains) };
+        if (_disposed) return;
+        LayersChanged?.Invoke(this, EventArgs.Empty);
+        if (_comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
+        var basis = new EqPreset(_state.Genre, Layers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
         var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);

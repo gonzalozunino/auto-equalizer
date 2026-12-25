@@ -117,6 +117,21 @@ public sealed class OutputProfiles
         return EqPreset.Create(basis.Genre, LowVolumeBoost.Apply(gains, boost));
     }
 
+    /// <summary>
+    /// Everything that shapes the sound on this output, in the order it's applied, starting with the preset. Layers that
+    /// aren't in use are left out. The last one's <see cref="SoundLayer.After"/> is what plays.
+    /// </summary>
+    public IReadOnlyList<SoundLayer> Stack(EqPreset preset, double boost, bool learned, SoundSession? session)
+    {
+        var layers = new List<SoundLayer> { new(SoundLayerKind.Preset, DefaultPresets.For(Genre.Flat).Gains, preset.Gains) };
+        void Add(SoundLayerKind kind, IReadOnlyList<double> after) => layers.Add(new(kind, layers[^1].After, after));
+        if (Enabled && Intensity > 0) Add(SoundLayerKind.MySound, Compose(preset, 0, learned).Gains);
+        if (boost > 0) Add(SoundLayerKind.LowVolume, Compose(preset, boost, learned).Gains);
+        // After the changes learned here, which only fit the bands that a preset leaves alone.
+        if (session != null) Add(SoundLayerKind.Session, session.Apply(layers[^1].After));
+        return layers;
+    }
+
     private IReadOnlyList<double> WithLearned(Genre genre, IReadOnlyList<double> gains)
     {
         if (!Enabled || _active is not { } entry) return gains;

@@ -4,6 +4,7 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:learning="clr-namespace:AutoEqualizer.SoundDna.Learning"
                  xmlns:controls="clr-namespace:AutoEqualizer.Controls"
+                 xmlns:why="clr-namespace:AutoEqualizer.Why"
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  Title="AutoEqualizer"
                  Width="800" Height="800" MinWidth="680" MinHeight="640"
@@ -195,6 +196,25 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The song itself: opens the explanation of its sound. The arrow's direction is set from code. -->
+        <Style x:Key="SongButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="6" BorderThickness="2" BorderBrush="Transparent" Margin="-6,-2" Padding="4,0">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#B4B4FF" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="ChipButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -284,10 +304,36 @@
                             </Style>
                         </Border.Style>
                     </Border>
+                    <!-- The cover opens the same view as the title, which is the one the keyboard reaches. -->
+                    <Button x:Name="CoverButton" Width="76" Height="76" Margin="0,0,16,0" Focusable="False" Cursor="Hand" Click="OnWhy"
+                            AutomationProperties.Name="Album cover">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Hover" CornerRadius="10" Background="Transparent" />
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Background" Value="#1FFFFFFF" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding TrackTitle}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding Artist}" FontSize="15.5" Margin="0,2,0,0" Foreground="{StaticResource Muted}"
-                                   TextTrimming="CharacterEllipsis" />
+                        <Button x:Name="SongButton" Style="{StaticResource SongButton}" Margin="0,0,12,0" Click="OnWhy"
+                                AutomationProperties.Name="{Binding TrackTitle, StringFormat='{}{0}. Why it sounds this way'}">
+                            <StackPanel>
+                                <Grid HorizontalAlignment="Left">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding TrackTitle}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <Path x:Name="SongArrow" Grid.Column="1" Data="M1,1 L6,6 L11,1" Stroke="#B4B4FF" StrokeThickness="1.8" Margin="9,4,1,0"
+                                          VerticalAlignment="Center" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          RenderTransformOrigin="0.5,0.5" Visibility="{Binding IsEnabled, ElementName=SongButton, Converter={StaticResource BoolToVisibility}}" />
+                                </Grid>
+                                <TextBlock Text="{Binding Artist}" FontSize="15.5" Margin="0,2,0,0" Foreground="{StaticResource Muted}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Button>
                         <!-- What Sound Assistant adds until it ends -->
                         <Border x:Name="SessionChip" Height="28" Margin="0,5,12,0" CornerRadius="14" Background="#343150" BorderBrush="#6A65A0"
                                 BorderThickness="1" HorizontalAlignment="Left" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
@@ -417,6 +463,16 @@
                             <TextBlock Text="With your session" Margin="6,0,14,0" FontSize="14" />
                         </StackPanel>
                     </DockPanel>
+                    <!-- What the graph shows while the sound is being explained -->
+                    <DockPanel x:Name="WhyLegend" DockPanel.Dock="Top" Margin="2,0,2,8" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                            <Line X2="22" Stroke="#C1BECD" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                            <TextBlock x:Name="WhyBefore" Foreground="{StaticResource Hint}" Margin="6,0,14,0" FontSize="14" />
+                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
+                            <TextBlock x:Name="WhyAfter" Margin="6,0,14,0" FontSize="14" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock x:Name="WhyEffect" FontSize="14" Foreground="#B9B9FF" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
                     <controls:EqVisualizer x:Name="MainEq" Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" />
                 </DockPanel>
             </Border>
@@ -432,6 +488,8 @@
                 <TextBlock Text="Your presets" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,8" />
                 <UniformGrid x:Name="CustomGrid" Columns="5" />
             </StackPanel>
+
+            <why:WhyPanel x:Name="WhyPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed" />
 
             <!-- Preset editor -->
             <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
