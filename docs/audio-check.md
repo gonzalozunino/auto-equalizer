@@ -26,4 +26,4 @@ full-scale output sample or a reported peak at or above 0 dBFS. These are engine
 for the generated signals. They do not establish audibility or true-peak safety for arbitrary music.
 
 Benchmark bypasses the physical playback path. Validate device routing, Bluetooth, preset transitions
-and live Sound DNA comparisons separately. A pass only covers the configuration loaded for that run.
+and live My Sound comparisons separately. A pass only covers the configuration loaded for that run.

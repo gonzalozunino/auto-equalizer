@@ -43,11 +43,11 @@ public class ResultTests(WpfThread wpf)
 
         await d.Click("BeforeButton");
         Assert.False(d.Previews[^1].After);
-        Assert.Contains("Playing Before", d.Text("ResultStatus"));
+        Assert.Contains("Playing Original", d.Text("ResultStatus"));
 
         await d.Click("AfterButton");
         Assert.True(d.Previews[^1].After);
-        Assert.Contains("Playing After", d.Text("ResultStatus"));
+        Assert.Contains("Playing My Sound", d.Text("ResultStatus"));
 
         Assert.Equal(3, d.Previews.Count);
         Assert.All(d.Previews, preview =>
@@ -59,21 +59,21 @@ public class ResultTests(WpfThread wpf)
     }));
 
     [Theory]
-    [InlineData("Before")]
-    [InlineData("After")]
-    public Task A_failed_preview_shows_an_error_until_a_retry_works(string which) => wpf.Run(() => Show(async d =>
+    [InlineData("BeforeButton", "Original")]
+    [InlineData("AfterButton", "My Sound")]
+    public Task A_failed_preview_shows_an_error_until_a_retry_works(string button, string name) => wpf.Run(() => Show(async d =>
     {
         await d.GoToResult();
         d.OnCompare = () => false;
-        await d.Click(which + "Button");
-        Assert.Contains($"Couldn't play {which}", d.Error);
+        await d.Click(button);
+        Assert.Contains($"Couldn't play {name}", d.Error);
         Assert.DoesNotContain("Playing", d.Text("ResultStatus"));
 
         d.OnCompare = () => true;
-        await d.Click(which + "Button");
+        await d.Click(button);
         Assert.Equal("", d.Error);
-        Assert.Contains($"Playing {which}", d.Text("ResultStatus"));
-        Assert.Equal(which == "After", d.Previews[^1].After);
+        Assert.Contains($"Playing {name}", d.Text("ResultStatus"));
+        Assert.Equal(button == "AfterButton", d.Previews[^1].After);
     }));
 
     [Fact]

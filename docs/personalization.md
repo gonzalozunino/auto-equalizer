@@ -2,9 +2,9 @@
 
 `AutoEqualizer.Core.Personalization` turns 6 to 12 A/B choices into a gentle ten-band tone correction that can be added to
 any preset. The preference session runs in memory. The app's playback controller can apply a saved profile for
-the default Windows output. Open **Settings → Sound DNA → Calibrate** and choose a source.
+the default Windows output. Open **Settings → My Sound → Calibrate** and choose a source.
 Leave the sample off to compare live music. For repeatable comparisons, pause other players and enable the
-four-second sample. Each A/B and Before/After button restarts the same locally synthesized passage on the
+four-second sample. Each A/B and Original/My Sound button restarts the same locally synthesized passage on the
 selected output. No microphone, audio capture, player controls or external files are involved.
 
 ## Playback integration
@@ -28,8 +28,8 @@ The controller suspends regular preset writes during the dialog. Live playback c
 For the built-in sample, the controller requests flat EQ once. The renderer processes each curve directly
 on the original 48 kHz samples, including preamp and comparison cut. The same EQ is never requested
 from APO and the sample renderer together. A successful config write cannot verify live APO processing.
-Before and After use a snapshot of the base preset and boost at dialog entry. Before omits any personal
-profile. After adds the candidate at the chosen intensity. Only the louder side gets extra attenuation.
+Original and My Sound use a snapshot of the base preset and boost at dialog entry. Original omits any personal
+profile. My Sound adds the candidate at the chosen intensity. Only the louder side gets extra attenuation.
 Closing restores the latest song's preset with the saved profile, even if the song changed during the dialog.
 
 Profiles live in `sound-profiles/<endpoint GUID>.json` under the app data directory. A successful save
@@ -54,7 +54,7 @@ These adjustments apply to the bands that are still as shipped, on factory prese
 A band the user moved already has their change in it. The editor and Sound Assistant start from what is heard, with the learned
 change included. On save, untouched bands go back to their value without it, because every output shares the presets.
 Recalibration, profile removal and switching learning off preserve the separate history.
-Bypassing Sound DNA or setting intensity to zero pauses both playback correction and learning.
+Bypassing My Sound or setting intensity to zero pauses both playback correction and learning.
 **Forget all** clears learned preferences on the selected output.
 If a profile can't be read, **Start over** keeps the file as a copy and lets you calibrate again.
 
@@ -186,7 +186,7 @@ dotnet test tests/AutoEqualizer.Core.Tests -c Release --logger "console;verbosit
   underestimated on purpose.
 - **Very faint tastes can end slightly farther than Flat.** Offsets are rounded to tenths of a dB.
 - **Some combinations play quieter.** When a profile raises a band the preset already boosts, the preamp
-  makes room for it first. Before/After applies an extra cut to the louder side when necessary.
+  makes room for it first. Original/My Sound applies an extra cut to the louder side when necessary.
 - **The seed is reproducible on one .NET version.** .NET doesn't promise the same `Random` sequence in future versions.
   Save the profile, not the seed.
 

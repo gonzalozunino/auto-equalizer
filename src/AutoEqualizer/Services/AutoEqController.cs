@@ -164,7 +164,7 @@ public sealed partial class AutoEqController : IDisposable
         try
         {
             if (!_profiles.Select(_watchingOutput ? device : OutputDevice.Unknown))
-                _state.Status = "Couldn't load Sound DNA for this output. Using the base preset.";
+                _state.Status = "Couldn't load My Sound for this output. Using the base preset.";
         }
         finally { _selectingOutput = false; }
         _state.PlayerOnDefaultOutput = false;
@@ -195,7 +195,7 @@ public sealed partial class AutoEqController : IDisposable
         return saved =>
         {
             if (CanCalibrate && !record(saved))
-                _state.Status = "Preset saved. Sound DNA couldn't save this adjustment.";
+                _state.Status = "Preset saved. My Sound couldn't save this adjustment.";
         };
     }
 
@@ -231,12 +231,12 @@ public sealed partial class AutoEqController : IDisposable
     {
         if (_disposed || !_profiles.Remove(confirmedOutput))
         {
-            _state.Status = "Couldn't remove Sound DNA. Check the selected output and try again.";
+            _state.Status = "Couldn't remove My Sound. Check the selected output and try again.";
             return;
         }
         _state.ProfileIntensity = null;
         _state.ProfileEnabled = false;
-        _state.Status = "Removed Sound DNA for this output.";
+        _state.Status = "Removed My Sound for this output.";
         ApplyToApo();
     }
 
@@ -250,7 +250,7 @@ public sealed partial class AutoEqController : IDisposable
         }
         _state.ProfileEnabled = _profiles.Enabled;
         _state.ProfileIntensity = _profiles.Intensity;
-        _state.Status = _profiles.Intensity.HasValue ? "Your Sound DNA profile could be read this time." : "You can calibrate this output again.";
+        _state.Status = _profiles.Intensity.HasValue ? "My Sound could be read this time." : "You can calibrate this output again.";
         ApplyToApo();
     }
 
@@ -258,7 +258,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         if (!CanCalibrate || !_profiles.SetPlayback(enabled, intensity))
         {
-            _state.Status = "Couldn't save Sound DNA changes. Previous settings kept.";
+            _state.Status = "Couldn't save My Sound changes. Previous settings kept.";
             return;
         }
         _state.ProfileEnabled = enabled;
@@ -272,7 +272,7 @@ public sealed partial class AutoEqController : IDisposable
         if (!CanCalibrate) return;
         var basis = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
         var session = _profiles.Begin(basis, _boost, (preset, cut) =>
-            !_disposed && _apo.Apply(preset, "Sound DNA", cut));
+            !_disposed && _apo.Apply(preset, "My Sound", cut));
         UpdateMonitor();
         try
         {

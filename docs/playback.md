@@ -3,7 +3,7 @@
 ## Signal path
 
 1. Select the genre, a custom preset or the current editor draft.
-2. Apply the enabled [Sound DNA](personalization.md) offsets for the registered default endpoint at
+2. Apply the enabled [My Sound](personalization.md) offsets for the registered default endpoint at
    its saved intensity. Disabling a profile keeps the calibration. Hiding the comparison only affects the UI.
 3. Apply the low-volume compensation if enabled.
 4. Apply any temporary Adaptive EQ cuts. Recompute the safe preamp and cap it at the level before those cuts.
@@ -22,7 +22,7 @@ It is designed for short requests, not unrestricted conversation. Examples inclu
 clearer vocals”, “warmer”, “less muddy” and “reduce treble”.
 
 Combined suggestions are limited to ±2 dB per band, scaled by intensity, then clamped to ±12 dB.
-The graph shows the preset before personalization. Before and After use the same snapshot, Sound DNA
+The graph shows the preset before personalization. Before and After use the same snapshot, My Sound
 and low-volume boost. The louder preview receives extra attenuation according to the app's loudness
 estimate. A saved preset stores only the new base gains. No personal offsets are baked into the preset.
 

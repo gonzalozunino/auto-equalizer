@@ -845,7 +845,7 @@ public partial class MainWindow : FluentWindow
         var box = new Wpf.Ui.Controls.MessageBox
         {
             Owner = this,
-            Title = "Remove Sound DNA?",
+            Title = "Remove My Sound?",
             Content = $"This deletes the profile for {_state.Output.Name}. To get a new one, you'll need to calibrate again. Learned preferences stay saved for your next calibration. Your presets and other outputs stay unchanged.",
             PrimaryButtonText = "Remove",
             CloseButtonText = "Cancel",
@@ -859,7 +859,7 @@ public partial class MainWindow : FluentWindow
         var box = new Wpf.Ui.Controls.MessageBox
         {
             Owner = this,
-            Title = "Start over with Sound DNA?",
+            Title = "Start over with My Sound?",
             Content = $"The profile for {_state.Output.Name} can't be read. Its file is kept as a copy, and you can calibrate this output again. Learned preferences, your presets and other outputs stay unchanged.",
             PrimaryButtonText = "Start over",
             CloseButtonText = "Cancel",

@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Focusable="False" Visibility="Collapsed" Foreground="White"
-             AutomationProperties.Name="Sound DNA suggestion">
+             AutomationProperties.Name="My Sound suggestion">
     <UserControl.Resources>
         <ResourceDictionary Source="LearningStyles.xaml" />
     </UserControl.Resources>

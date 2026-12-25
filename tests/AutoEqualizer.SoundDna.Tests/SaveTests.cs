@@ -6,7 +6,7 @@ namespace AutoEqualizer.SoundDna.Tests;
 public class SaveTests(WpfThread wpf)
 {
     private const string NotSaved = "Couldn't save your profile";
-    private const string NotPlayed = "wasn't saved, because After couldn't be played";
+    private const string NotPlayed = "wasn't saved, because My Sound couldn't be played";
 
     [Fact]
     public Task Saving_right_after_dragging_plays_and_saves_the_final_value() => wpf.Run(async () =>
@@ -35,7 +35,7 @@ public class SaveTests(WpfThread wpf)
             d.OnCompare = () => false;
             d.Drag(81);
             await Settle();
-            Assert.Contains("Couldn't play After", d.Error);
+            Assert.Contains("Couldn't play My Sound", d.Error);
 
             d.Queue("SaveButton");
             d.Queue("SaveButton");
@@ -132,7 +132,7 @@ public class SaveTests(WpfThread wpf)
             d.OnCompare = () => false;
             await d.Click("AfterButton");
             Assert.Contains(NotSaved, d.Error);
-            Assert.Contains("Couldn't play After", d.Error);
+            Assert.Contains("Couldn't play My Sound", d.Error);
             d.OnCompare = () => true;
             await d.Click("AfterButton");
             Assert.Contains(NotSaved, d.Error);
