@@ -45,7 +45,7 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
 - `genre-presets.json`: your changes to the sound of a genre.
 - `presets.json`: your own presets, including Default.
 - `settings.json`: your preferences.
-- `sound-profiles/`: saved Sound DNA corrections, intensity and on/off state, one file per Windows playback endpoint
+- `sound-profiles/`: saved My Sound corrections, intensity and on/off state, one file per Windows playback endpoint
   identified by its local GUID. Calibration does not record audio or store individual votes.
 - `learned-preferences/`: up to 12 recent band changes per genre, scope choices and dismissals
   per playback endpoint. This excludes preset names, song titles and assistant text. Turning learning

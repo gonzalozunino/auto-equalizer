@@ -1,4 +1,4 @@
-# Sound DNA window tests
+# My Sound window tests
 
 `tests/AutoEqualizer.SoundDna.Tests` shows the real `SoundDnaWindow`, presses its real controls and checks two things:
 what the window shows, and what it asks its host to do. It reads no private fields. It also covers the card and the Settings

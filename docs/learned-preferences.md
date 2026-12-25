@@ -18,7 +18,7 @@ These Windows previews show the controls in a test host. The main window hides s
 | **The question.** It takes the place of the status line after a save. It isn't a window, doesn't take the focus and blocks nothing. | **The answer**, with Undo, like changing a genre today. |
 | ![Your other genres get more bass, learned from Rock. Apply this instead?](learned-preferences/question-conflict.png) | ![Settings lists each preference with its amount, its genre, where it applies, and a button to forget it](learned-preferences/settings.png) |
 | **Another genre disagrees.** The question says what would be replaced. | **Settings** lists everything learned on this output. The amount is that of the band that moves most. |
-| ![Learning switched off](learned-preferences/settings-off.png) | ![The card below the intensity slider and the Before and After buttons](learned-preferences/with-intensity.png) |
+| ![Learning switched off](learned-preferences/settings-off.png) | ![The card below the intensity slider and the Original and My Sound buttons](learned-preferences/with-intensity.png) |
 | **Switched off.** Nothing is used, added or asked, and nothing is lost. | **Beside the intensity and the comparison** of the listening test, which keep working. |
 
 Every other state:
@@ -64,7 +64,7 @@ answered in Settings, or the next time that genre is saved.
 ## Storage and existing data
 
 Each output has its own file, `learned-preferences/<endpoint GUID>.json`, with the edits (genre and dB per band), answers and dismissals.
-No song, preset name or audio. Sound DNA's calibration stays in `sound-profiles/`, which this code reads once and **never writes**. Calibrating again
+No song, preset name or audio. My Sound's calibration stays in `sound-profiles/`, which this code reads once and **never writes**. Calibrating again
 doesn't erase what was learned, and forgetting it doesn't touch the calibration.
 
 | Before | After |
@@ -98,7 +98,7 @@ function once after a successful save. `OutputProfiles.Compose` applies preferen
 are still as shipped, before scaling the calibration by intensity. An edited band already contains the
 user's change. `OutputProfiles.Draft` gives the editor the sound heard on this output, and
 `PresetDraft.ToSave` leaves the learned part out of the preset, which all outputs share. A custom
-preset remembers in `LearnedFrom` the genre it was made from when it needs that part to sound the same. Bypassing Sound DNA or setting intensity to zero pauses learning and correction.
+preset remembers in `LearnedFrom` the genre it was made from when it needs that part to sound the same. Bypassing My Sound or setting intensity to zero pauses learning and correction.
 
 Before replacing or removing a calibration, the app saves any legacy history to the separate
 preferences file. If that write fails, it keeps the original profile.
@@ -113,7 +113,7 @@ preferences file. If that write fails, it keeps the original profile.
 
 ## Tests
 
-The controls' tests need Windows: see [Sound DNA window tests](sound-dna-ui-tests.md). The rest run anywhere:
+The controls' tests need Windows: see [My Sound window tests](sound-dna-ui-tests.md). The rest run anywhere:
 
 ```
 dotnet test tests/AutoEqualizer.Core.Tests -c Release --filter "FullyQualifiedName~Learn"

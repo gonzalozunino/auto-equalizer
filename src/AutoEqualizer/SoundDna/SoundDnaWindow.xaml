@@ -3,7 +3,7 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:local="clr-namespace:AutoEqualizer.SoundDna"
-                 Title="Sound DNA"
+                 Title="My Sound"
                  Width="640" Height="700" MinWidth="480" MinHeight="400"
                  WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True"
@@ -97,7 +97,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Title="Sound DNA" ShowMinimize="False" ShowMaximize="False" CanMaximize="False">
+        <ui:TitleBar Title="My Sound" ShowMinimize="False" ShowMaximize="False" CanMaximize="False">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
             </ui:TitleBar.Icon>
@@ -169,16 +169,16 @@
 
                     <UniformGrid Columns="2" Margin="-6,16,-6,0">
                         <Button x:Name="BeforeButton" Style="{StaticResource ListenButton}" Margin="6,0" Padding="12,10" Click="OnBefore"
-                                AutomationProperties.Name="Listen to Before, without your profile">
+                                AutomationProperties.Name="Listen to Original, without your profile">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource ListenTitle}" Text="Before" />
+                                <TextBlock Style="{StaticResource ListenTitle}" Text="Original" />
                                 <TextBlock Style="{StaticResource ListenState}" Text="Without your profile" />
                             </StackPanel>
                         </Button>
                         <Button x:Name="AfterButton" Style="{StaticResource ListenButton}" Margin="6,0" Padding="12,10" Click="OnAfter"
-                                AutomationProperties.Name="Listen to After, with your profile">
+                                AutomationProperties.Name="Listen to My Sound, with your profile">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource ListenTitle}" Text="After" />
+                                <TextBlock Style="{StaticResource ListenTitle}" Text="My Sound" />
                                 <TextBlock Style="{StaticResource ListenState}" Text="With your profile" />
                             </StackPanel>
                         </Button>

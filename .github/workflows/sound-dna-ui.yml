@@ -1,4 +1,4 @@
-name: Sound DNA window tests
+name: My Sound window tests
 
 # Shows the real SoundDnaWindow on Windows with a fake host. See docs/sound-dna-ui-tests.md.
 on:

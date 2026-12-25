@@ -58,16 +58,16 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   the banner, make the change and click **Check again**. When Windows reports a switch, the low-volume boost
   waits for a volume reading from the new output before adding bass and treble. Detection reads
   Windows settings locally without recording sound. A player routed to a different output may use other effects.
-- **Settings → Sound DNA → Calibrate** lets you compare up to 12 pairs while a familiar song plays.
-  Compare **Before** and **After**, adjust intensity and save for this Windows output. Switching outputs
+- **Settings → My Sound → Calibrate** lets you compare up to 12 pairs while a familiar song plays.
+  Compare **Original** and **My Sound**, adjust intensity and save for this Windows output. Switching outputs
   cancels an unfinished test. Recalibrate whenever you like and discard to keep your previous profile.
 - With a saved profile the main EQ compares the dashed **Preset** with the colored **Output** before
-  preamp, including any low-volume boost. Hover a band for both values. The **DNA** switch bypasses
+  preamp, including any low-volume boost. Hover a band for both values. The **My Sound** switch bypasses
   the correction without losing the intensity saved for this output. The **×** hides the comparison
-  without changing playback. Restore it under **Settings → Show Sound DNA comparison**.
+  without changing playback. Restore it under **Settings → Show My Sound comparison**.
   **Remove profile** asks before deleting the calibration for the selected output.
 - **Settings → Learn from saved presets** appears after calibration and starts off. Save your manual
-  changes or Sound Assistant edits to teach Sound DNA. After three similar saves in one genre,
+  changes or Sound Assistant edits to teach My Sound. After three similar saves in one genre,
   choose **Only Rock** (for example) or **All genres**. Until you choose, the preference stays
   in that genre. Use **Undo** to reverse a decision or **Forget all** to clear learned preferences for this output.
 - **Sound Assistant** in the title bar asks what you're listening for. Type it, or press the microphone and

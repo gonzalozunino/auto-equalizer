@@ -90,7 +90,7 @@
             <DockPanel>
                 <ui:Button x:Name="ForgetAllButton" DockPanel.Dock="Right" Content="Forget all" Margin="12,0,0,0" VerticalAlignment="Center"
                            AutomationProperties.Name="Forget all learned preferences" Click="OnForgetAll" />
-                <TextBlock Text="Your Sound DNA calibration isn't affected." FontSize="14" Foreground="{StaticResource Muted}"
+                <TextBlock Text="My Sound calibration isn't affected." FontSize="14" Foreground="{StaticResource Muted}"
                            TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
         </Border>

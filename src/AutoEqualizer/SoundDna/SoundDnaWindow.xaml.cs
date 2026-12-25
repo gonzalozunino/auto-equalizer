@@ -202,9 +202,9 @@ public partial class SoundDnaWindow
         var subtle = profile.OffsetsDb.Max(Math.Abs) < 0.3;
         ResultHeading.Text = subtle ? "No clear preference found" : "Your sound profile";
         ResultText.Text = profile.IsNeutral
-            ? "Your answers didn't lean toward any tone, so this profile changes nothing. Before and After sound the same at any intensity."
+            ? "Your answers didn't lean toward any tone, so this profile changes nothing. Original and My Sound are the same at any intensity."
             : subtle ? "Your choices led to very small changes. Discard to keep your previous settings, or save this subtle profile."
-            : "This is what your answers added or took away in each band. Compare it, and discard it if you don't prefer After.";
+            : "This is what your answers added or took away in each band. Compare it, and discard it if you don't prefer My Sound.";
         Curve.Offsets = profile.OffsetsDb;
         ShowIntensity();
 
@@ -257,17 +257,17 @@ public partial class SoundDnaWindow
         if (!played) _readyToSave = null;
         else if (after) _readyToSave = intensity;
 
-        var name = after ? "After" : "Before";
+        var name = after ? "My Sound" : "Original";
         MarkResult(played ? after : null);
         ShowPlayError(played ? null : $"Couldn't play {name}. Press {name} to try again.");
-        if (played) ResultStatus.Text = after ? $"Playing After, with your profile at {intensity * 100:0}%." : "Playing Before, without your profile.";
+        if (played) ResultStatus.Text = after ? $"Playing My Sound, with your profile at {intensity * 100:0}%." : "Playing Original, without your profile.";
     }
 
     private void MarkResult(bool? playingAfter)
     {
         BeforeButton.Tag = playingAfter == false ? "On" : null;
         AfterButton.Tag = playingAfter == true ? "On" : null;
-        if (playingAfter is null) ResultStatus.Text = "Press Before or After to listen.";
+        if (playingAfter is null) ResultStatus.Text = "Press Original or My Sound to listen.";
     }
 
     private void OnSave(object sender, RoutedEventArgs e)
@@ -284,7 +284,7 @@ public partial class SoundDnaWindow
             if (_closed) return;
             if (_readyToSave != intensity)
             {
-                ShowSaveError("Your profile wasn't saved, because After couldn't be played. Press Save to try again.");
+                ShowSaveError("Your profile wasn't saved, because My Sound couldn't be played. Press Save to try again.");
                 return;
             }
         }
