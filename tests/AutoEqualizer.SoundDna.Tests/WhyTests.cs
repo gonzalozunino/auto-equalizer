@@ -78,6 +78,42 @@ public class WhyTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task It_opens_line_by_line() => Run(async (_, controller, window) =>
+    {
+        var animates = WhyPanel.Animates;
+        WhyPanel.Animates = () => true;
+        try
+        {
+            controller.StartSession(Dinner);
+            TestDialog.Invoke(window.SongButton);
+            await TestDialog.Idle();
+            Assert.Single(Lines(window));
+            Assert.Equal("Rock preset", window.WhyAfter.Text);
+            await TestDialog.Until(() => Lines(window).Length == 2, "the session");
+            Assert.Equal("With your session", window.WhyAfter.Text);
+            await TestDialog.Until(() => Lines(window).Length == 3, "the result");
+            Assert.Equal("What you hear", window.WhyAfter.Text);
+            TestDialog.Invoke(window.SongButton);
+            await TestDialog.Idle();
+
+            TestDialog.Invoke(window.SongButton); // Clicking a line doesn't wait for the rest.
+            await TestDialog.Idle();
+            TestDialog.Invoke(Lines(window)[0]);
+            await TestDialog.Idle();
+            Assert.Equal(3, Lines(window).Length);
+            Assert.Equal("Rock preset", window.WhyAfter.Text);
+            TestDialog.Invoke(window.SongButton);
+
+            TestDialog.Invoke(window.SongButton); // Closed halfway, nothing else comes.
+            TestDialog.Invoke(window.SongButton);
+            await Task.Delay(WhyPanel.StepTime * 1.5);
+            Assert.False(window.WhyPanel.IsOpen);
+            Assert.Null(window.MainEq.Explained);
+        }
+        finally { WhyPanel.Animates = animates; }
+    });
+
+    [Fact]
     public Task A_genre_alone_is_one_line_and_a_note() => Run(async (_, _, window) =>
     {
         await Open(window, 1);

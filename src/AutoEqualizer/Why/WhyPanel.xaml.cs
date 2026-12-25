@@ -17,6 +17,8 @@ public partial class WhyPanel : UserControl
 {
     /// <summary>On opening, how long each line waits for the next one.</summary>
     internal static readonly TimeSpan StepTime = TimeSpan.FromSeconds(0.5);
+    /// <summary>Follows the Windows setting. The tests change it, because their Windows has animations off.</summary>
+    internal static Func<bool> Animates { get; set; } = () => SystemParameters.ClientAreaAnimation;
     private static readonly TimeSpan GrowTime = TimeSpan.FromSeconds(0.35);
     private static readonly TimeSpan MoveTime = TimeSpan.FromSeconds(0.22);
 
@@ -58,7 +60,7 @@ public partial class WhyPanel : UserControl
         _pinned = null;
         _shown = null;
         Visibility = Visibility.Visible;
-        _step = rows.Count > 1 && SystemParameters.ClientAreaAnimation ? 0 : -1;
+        _step = rows.Count > 1 && Animates() ? 0 : -1;
         Build();
         _steps.IsEnabled = _step >= 0;
         ShowCurrent();

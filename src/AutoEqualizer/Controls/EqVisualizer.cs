@@ -113,7 +113,7 @@ public sealed class EqVisualizer : FrameworkElement
         _display.CopyTo(_fromDisplay, 0);
         _before.CopyTo(_fromBefore, 0);
         _moveStart = null;
-        _moveTime = SystemParameters.ClientAreaAnimation && IsLoaded ? time : TimeSpan.Zero;
+        _moveTime = Why.WhyPanel.Animates() && IsLoaded ? time : TimeSpan.Zero;
         if (_moveTime > TimeSpan.Zero)
         {
             _animating = true;
