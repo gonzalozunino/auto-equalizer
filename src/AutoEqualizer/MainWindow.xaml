@@ -195,6 +195,21 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ChipButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="13" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#4A4670" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </ui:FluentWindow.Resources>
 
     <Grid>
@@ -212,7 +227,7 @@
                 <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
                     <ui:Button x:Name="AssistantButton" Margin="4,0,10,0" Padding="10,4" VerticalAlignment="Center"
                                Background="#343150" BorderBrush="#56527E" Foreground="#ECEBFF" CornerRadius="8"
-                               AutomationProperties.Name="Sound Assistant" ToolTip="Suggest changes to the current preset" Click="OnAssistant">
+                               AutomationProperties.Name="Sound Assistant" ToolTip="Say or type what you're listening for" Click="OnAssistant">
                         <StackPanel Orientation="Horizontal">
                             <Path Width="16" Height="16" Stretch="Uniform" Fill="#C0B9FF" Margin="0,0,7,0"
                                   Data="M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z" />
@@ -273,6 +288,26 @@
                         <TextBlock Text="{Binding TrackTitle}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Artist}" FontSize="15.5" Margin="0,2,0,0" Foreground="{StaticResource Muted}"
                                    TextTrimming="CharacterEllipsis" />
+                        <!-- What Sound Assistant adds until it ends -->
+                        <Border x:Name="SessionChip" Height="28" Margin="0,5,12,0" CornerRadius="14" Background="#343150" BorderBrush="#6A65A0"
+                                BorderThickness="1" HorizontalAlignment="Left" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel>
+                                <Button x:Name="EndSessionButton" DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Width="28" Click="OnEndSession"
+                                        AutomationProperties.Name="End session" ToolTip="End session">
+                                    <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="#D8D8FF" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Button>
+                                <Button x:Name="SessionButton" IsEnabled="{Binding IsEnabled, ElementName=AssistantButton}" Style="{StaticResource ChipButton}" Click="OnAssistant" Padding="10,0,4,0"
+                                        AutomationProperties.Name="{Binding Session.Phrase}" ToolTip="Adjust this session">
+                                    <DockPanel>
+                                        <Path Width="13" Height="13" Stretch="Uniform" Fill="#C0B9FF" Margin="0,0,7,0" VerticalAlignment="Center"
+                                              Data="M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z" />
+                                        <TextBlock Text="{Binding Session.Phrase}" FontSize="13.5" Foreground="#ECEBFF" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </Button>
+                            </DockPanel>
+                        </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
                                     Visibility="{Binding ShowNotFound, Converter={StaticResource BoolToVisibility}}">
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{StaticResource Amber}"
@@ -372,6 +407,16 @@
                                 FontSize="12" Style="{StaticResource IconButton}" Click="OnHideComparison"
                                 AutomationProperties.Name="Hide comparison" ToolTip="Hide comparison. Show it again in Settings." />
                     </Grid>
+                    <DockPanel x:Name="SessionLegend" DockPanel.Dock="Top" Margin="2,0,2,8" Visibility="Collapsed">
+                        <TextBlock x:Name="SessionChanges" DockPanel.Dock="Right" FontSize="14" Foreground="#B9B9FF" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding Session.Suggestion.Description}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Line X2="22" Stroke="#C1BECD" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{StaticResource Hint}" Margin="6,0,14,0" FontSize="14" />
+                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
+                            <TextBlock Text="With your session" Margin="6,0,14,0" FontSize="14" />
+                        </StackPanel>
+                    </DockPanel>
                     <controls:EqVisualizer x:Name="MainEq" Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" />
                 </DockPanel>
             </Border>

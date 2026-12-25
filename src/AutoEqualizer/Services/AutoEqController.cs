@@ -31,6 +31,8 @@ public sealed partial class AutoEqController : IDisposable
     private bool _watchingOutput;
     private bool _disposed;
     private bool _comparing;
+    private bool _listening;
+    private readonly DispatcherTimer _idleTimer;
     private double _comparisonBoost;
     private double _boost; // How much of the low-volume boost is in use, 0 to 1.
     private CancellationTokenSource? _lookup;
@@ -50,6 +52,8 @@ public sealed partial class AutoEqController : IDisposable
             (_, _) => RefreshSession(), ui) { IsEnabled = false };
         _silenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background,
             (_, _) => ResetAdaptive(), ui) { IsEnabled = false };
+        _idleTimer = new DispatcherTimer(SoundSession.IdleLimit, DispatcherPriority.Background,
+            (_, _) => EndIdleSession(), ui) { IsEnabled = false };
         _settings = settings;
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoEqualizer/0.1 (Windows desktop app)");
@@ -227,6 +231,53 @@ public sealed partial class AutoEqController : IDisposable
         ApplyToApo();
     }
 
+    /// <summary>How much quieter the music is while the microphone listens, in dB.</summary>
+    internal const double ListeningCut = 20;
+
+    /// <summary>Turns the music down while the user talks to Sound Assistant. Doesn't touch the Windows volume.</summary>
+    public void SetListening(bool listening)
+    {
+        if (_listening == listening) return;
+        _listening = listening;
+        ApplyToApo();
+    }
+
+    /// <summary>Puts a suggestion on top of every preset until it ends. Auto stays as it is and nothing is saved.</summary>
+    public void StartSession(SoundSession session)
+    {
+        ClearUndo();
+        _state.Session = session;
+        _state.Status = _state.AutoMode
+            ? $"Session on: {session.Phrase}. Auto keeps changing the genre." : $"Session on: {session.Phrase}.";
+    }
+
+    public void EndSession()
+    {
+        if (_state.Session is not { } ended) return;
+        ClearUndo();
+        _state.Session = null;
+        _state.Status = "Session ended.";
+        OfferUndo(() => StartSession(ended));
+    }
+
+    /// <summary>The moment is over when nothing has played for a while, so the next one starts clean.</summary>
+    internal void EndIdleSession()
+    {
+        if (_state.Session is null || _state.IsPlaying) return;
+        _state.Session = null;
+        _state.Status = $"Session ended after {SoundSession.IdleLimit.TotalMinutes:0} minutes without music.";
+    }
+
+    internal bool WaitingForMusic => _idleTimer.IsEnabled;
+
+    private void RefreshIdle()
+    {
+        var waiting = _state.Session != null && !_state.IsPlaying;
+        if (waiting != _idleTimer.IsEnabled) _idleTimer.IsEnabled = waiting;
+    }
+
+    private string PlusSession => _state.HasSession ? ", plus your session" : "";
+
     public void RemoveProfile(Guid confirmedOutput)
     {
         if (_disposed || !_profiles.Remove(confirmedOutput))
@@ -358,7 +409,7 @@ public sealed partial class AutoEqController : IDisposable
             _state.GenreNotFound = false;
             if (_state.AutoMode)
             {
-                _state.Status = $"Using {choice.Genre.DisplayName()}, the genre you chose for this {(choice.Scope == ChoiceScope.Song ? "song" : "artist")}.";
+                _state.Status = $"Using {choice.Genre.DisplayName()}, the genre you chose for this {(choice.Scope == ChoiceScope.Song ? "song" : "artist")}{PlusSession}.";
                 FollowDetected();
             }
             else _state.Status = AutoOffStatus;
@@ -402,7 +453,7 @@ public sealed partial class AutoEqController : IDisposable
         _state.GenreNotFound = result.Genre is null;
         _state.Status = !_state.AutoMode ? AutoOffStatus : result.Genre is null
             ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
-            : $"{result.Genre.Value.DisplayName()} ({result.Describe()})";
+            : $"{result.Genre.Value.DisplayName()} ({result.Describe()}){PlusSession}";
         if (_state.AutoMode) FollowDetected();
     }
 
@@ -609,6 +660,10 @@ public sealed partial class AutoEqController : IDisposable
     {
         switch (e.PropertyName)
         {
+            case nameof(AppState.IsPlaying):
+            case nameof(AppState.Session):
+                RefreshIdle();
+                break;
             case nameof(AppState.Adaptive):
                 UpdateMonitor();
                 break;
@@ -659,12 +714,15 @@ public sealed partial class AutoEqController : IDisposable
     {
         if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
         var basis = _profiles.Compose(new EqPreset(LearnedGenre ?? _state.Genre, _state.Gains), _boost, LearnedGenre.HasValue);
+        // After the changes learned here, which only fit the bands that a preset leaves alone.
+        if (_state.SessionInUse is { } session) basis = basis with { Gains = session.Apply(basis.Gains) };
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
         var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
+        if (_listening) extraCut += ListeningCut;
         if (_apo.Apply(preset, _state.GenreName, extraCut))
         {
-            _state.AppliedGains = _profiles.Intensity.HasValue || _state.Adaptive ? preset.Gains : null;
+            _state.AppliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null ? preset.Gains : null;
             _applyFailures = 0;
             if (_state.Status.StartsWith(ApoErrorPrefix, StringComparison.Ordinal))
                 _state.Status = "Equalizer APO updated."; // Don't leave a stale error on screen.
@@ -688,7 +746,7 @@ public sealed partial class AutoEqController : IDisposable
     /// </summary>
     private void RemoveTemporaryEffects()
     {
-        if ((_boost == 0 && !_comparing && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        if ((_boost == 0 && !_comparing && !_listening && !_state.HasSession && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
@@ -707,6 +765,7 @@ public sealed partial class AutoEqController : IDisposable
         _outputCheck.Cancel();
         _sessionCheck.Cancel();
         _sessionTimer.Stop();
+        _idleTimer.Stop();
         _volumeTimer.Stop();
         _applyTimer.Stop();
         RemoveTemporaryEffects();

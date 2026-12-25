@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AutoEqualizer;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Services;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Markup;
@@ -100,6 +101,14 @@ static class Program
             Click((ButtonBase)window.FindName("SettingsButton"));
             return Task.CompletedTask;
         }, "6-settings");
+
+        state = Playing("Blue Kitchen", "Mina Sol Trio", Genre.Jazz, Color.FromRgb(0x3C, 0x7D, 0xC4), Color.FromRgb(0x24, 0x1E, 0x4E));
+        await WithMainWindow(state, _ =>
+        {
+            const string phrase = "Dinner with friends, keep it soft";
+            state.Session = new SoundSession(phrase, SoundAssistant.Suggest(phrase)!, 1);
+            return Task.CompletedTask;
+        }, "7-session", _ => state.HasSession);
     }
 
     // ---------- Scenes ----------

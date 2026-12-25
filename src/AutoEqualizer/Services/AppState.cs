@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Personalization;
 
 namespace AutoEqualizer.Services;
 
@@ -36,6 +37,7 @@ public sealed class AppState : INotifyPropertyChanged
     private ImageSource? _cover;
     private bool _hasTrack;
     private bool _canUndo;
+    private SoundSession? _session;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -75,6 +77,26 @@ public sealed class AppState : INotifyPropertyChanged
 
     public IReadOnlyList<double> Gains => _previewGains ?? (IReadOnlyList<double>?)_activeCustom?.Gains ?? GenrePresets.GainsFor(_genre);
 
+    /// <summary>What Sound Assistant adds on top of every preset until it ends, or null.</summary>
+    public SoundSession? Session
+    {
+        get => _session;
+        set
+        {
+            if (!Set(ref _session, value)) return;
+            OnPropertyChanged(nameof(HasSession));
+            OnSoundChanged();
+        }
+    }
+
+    public bool HasSession => _session != null;
+
+    /// <summary>The session, unless a preset is being edited: the editor plays only what it shows.</summary>
+    public SoundSession? SessionInUse => _previewGains == null ? _session : null;
+
+    /// <summary>The preset in use with the session on top. <see cref="AppliedGains"/> also has this output's own changes.</summary>
+    public IReadOnlyList<double> SessionGains => SessionInUse?.Apply(Gains) ?? Gains;
+
     /// <summary>The sound of each genre, with the user's edits. Set once at startup.</summary>
     public GenrePresets GenrePresets { get; set; } = new();
 
@@ -91,6 +113,7 @@ public sealed class AppState : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(GenreName));
         OnPropertyChanged(nameof(Gains));
+        OnPropertyChanged(nameof(SessionGains));
     }
 
     public string TrackTitle { get => _trackTitle; set => Set(ref _trackTitle, value); }
