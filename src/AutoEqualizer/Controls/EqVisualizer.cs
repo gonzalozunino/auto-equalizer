@@ -21,7 +21,7 @@ public sealed class EqVisualizer : FrameworkElement
         Color.FromRgb(0xE6, 0x6E, 0xDC),
     ];
 
-    private static readonly Brush CurveBrush = Freeze(new LinearGradientBrush(
+    internal static readonly Brush CurveBrush = Freeze(new LinearGradientBrush(
         new GradientStopCollection(Palette.Select((c, i) => new GradientStop(c, i / (double)(Palette.Length - 1)))),
         new Point(0, 0), new Point(1, 0)));
 
@@ -55,6 +55,7 @@ public sealed class EqVisualizer : FrameworkElement
         {
             if (ReferenceEquals(value, _outputGains)) return;
             _outputGains = value;
+            if (_change != null) return; // Takes effect when the explanation ends.
             Focusable = value != null;
             if (value == null)
             {
@@ -71,6 +72,70 @@ public sealed class EqVisualizer : FrameworkElement
         }
     }
 
+    /// <summary>A change to explain: from the dashed curve to the solid one, with the difference shaded.</summary>
+    /// <param name="ShowChange">The numbers are what each band changes, not where it ends.</param>
+    /// <param name="Range">The scale, in dB, that fits every change shown together, so it doesn't jump between them.</param>
+    public sealed record Change(IReadOnlyList<double> Before, IReadOnlyList<double> After, bool ShowChange, double Range);
+
+    private Change? _change;
+    private readonly double[] _before = new double[EqBands.Count];
+    private readonly double[] _fromDisplay = new double[EqBands.Count];
+    private readonly double[] _fromBefore = new double[EqBands.Count];
+    private TimeSpan _moveTime;
+    private TimeSpan? _moveStart;
+
+    public Change? Explained => _change;
+
+    /// <summary>Takes the place of the ordinary curves until it's called with null.</summary>
+    /// <param name="time">How long the curves take to get there.</param>
+    /// <param name="grow">The solid curve grows out of the dashed one, instead of moving from where it is.</param>
+    public void Explain(Change? change, TimeSpan time = default, bool grow = false)
+    {
+        if (change == null && _change == null) return;
+        StopAnimation();
+        var first = _change == null;
+        _change = change;
+        SelectBand(-1);
+        Focusable = Compares;
+        if (change == null)
+        {
+            if (OutputGains is { } output)
+                for (var i = 0; i < _display.Length; i++) _display[i] = output[i];
+            EnsureAnimation();
+            InvalidateVisual();
+            return;
+        }
+        for (var i = 0; i < _before.Length; i++)
+        {
+            if (first || grow) _before[i] = change.Before[i];
+            if (grow) _display[i] = change.Before[i];
+        }
+        _display.CopyTo(_fromDisplay, 0);
+        _before.CopyTo(_fromBefore, 0);
+        _moveStart = null;
+        _moveTime = Why.WhyPanel.Animates() && IsLoaded ? time : TimeSpan.Zero;
+        if (_moveTime > TimeSpan.Zero)
+        {
+            _animating = true;
+            CompositionTarget.Rendering += OnFrame;
+        }
+        else Move(1);
+        InvalidateVisual();
+    }
+
+    private void Move(double progress)
+    {
+        var eased = 1 - Math.Pow(1 - progress, 3);
+        for (var i = 0; i < _display.Length; i++)
+        {
+            _display[i] = _fromDisplay[i] + (_change!.After[i] - _fromDisplay[i]) * eased;
+            _before[i] = _fromBefore[i] + (_change.Before[i] - _fromBefore[i]) * eased;
+        }
+    }
+
+    /// <summary>Shows two curves with their values, without the live animation.</summary>
+    private bool Compares => _outputGains != null || _change != null;
+
     public EqVisualizer()
     {
         _barBrushes = Enumerable.Range(0, EqBands.Count).Select(i =>
@@ -79,13 +144,17 @@ public sealed class EqVisualizer : FrameworkElement
             return (Brush)Freeze(new LinearGradientBrush(
                 Color.FromArgb(170, c.R, c.G, c.B), Color.FromArgb(40, c.R, c.G, c.B), 90));
         }).ToArray();
-        Unloaded += (_, _) => StopAnimation();
+        Unloaded += (_, _) =>
+        {
+            StopAnimation();
+            if (_change != null) Move(1); // Don't stay halfway.
+        };
         Loaded += (_, _) => EnsureAnimation();
         ToolTipService.SetInitialShowDelay(this, 100);
         ToolTipService.SetShowDuration(this, 60000);
         MouseMove += (_, e) =>
         {
-            if (OutputGains == null) return;
+            if (!Compares) return;
             var plot = Plot();
             var p = e.GetPosition(this);
             int band = p.X < plot.Left || p.X >= plot.Right ? -1 : (int)((p.X - plot.Left) / plot.Width * EqBands.Count);
@@ -99,7 +168,7 @@ public sealed class EqVisualizer : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (OutputGains == null || e.Key is not (Key.Left or Key.Right)) return;
+        if (!Compares || e.Key is not (Key.Left or Key.Right)) return;
         SelectBand(Math.Clamp(_band + (e.Key == Key.Right ? 1 : -1), 0, EqBands.Count - 1));
         e.Handled = true;
     }
@@ -109,7 +178,9 @@ public sealed class EqVisualizer : FrameworkElement
     private void SelectBand(int band)
     {
         _band = band;
-        var text = band >= 0 && OutputGains != null && Gains != null
+        var text = band >= 0 && _change != null
+            ? $"{EqBands.Frequencies[band]} Hz    Before {Db(_change.Before[band])} dB    After {Db(_change.After[band])} dB"
+            : band >= 0 && OutputGains != null && Gains != null
             ? $"{EqBands.Frequencies[band]} Hz    Preset {Db(Gains[band])} dB    Output {Db(OutputGains[band])} dB"
             : null;
         ToolTip = text;
@@ -158,7 +229,7 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void EnsureAnimation()
     {
-        if (_animating || !IsLoaded || OutputGains != null) return;
+        if (_animating || !IsLoaded || Compares) return;
         _animating = true;
         _lastFrame = TimeSpan.Zero;
         CompositionTarget.Rendering += OnFrame;
@@ -177,6 +248,15 @@ public sealed class EqVisualizer : FrameworkElement
         var dt = _lastFrame == TimeSpan.Zero ? 1 / 60.0 : Math.Min((now - _lastFrame).TotalSeconds, 0.1);
         if (now == _lastFrame) return;
         _lastFrame = now;
+        if (_change != null)
+        {
+            _moveStart ??= now;
+            var progress = Math.Min((now - _moveStart.Value) / _moveTime, 1);
+            Move(progress);
+            InvalidateVisual();
+            if (progress >= 1) StopAnimation();
+            return;
+        }
 
         // Ease toward the target: about 90% of the way in a third of a second.
         var k = 1 - Math.Exp(-7 * dt);
@@ -198,7 +278,7 @@ public sealed class EqVisualizer : FrameworkElement
         var big = ActualHeight >= 400;
         var left = ShowLabels ? (big ? 60.0 : 50.0) : 4;
         var bottom = ShowLabels ? (big ? 34.0 : 30.0) : 4;
-        if (OutputGains != null && ActualHeight >= 104) bottom += 20;
+        if (Compares && ActualHeight >= 104) bottom += 20;
         return new Rect(left, 6, Math.Max(1, ActualWidth - left - 6), Math.Max(1, ActualHeight - bottom - 12));
     }
 
@@ -211,12 +291,13 @@ public sealed class EqVisualizer : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var labels = ShowLabels;
         var big = h >= 400;
-        var compare = OutputGains != null;
+        var compare = Compares;
+        var dashed = _change != null ? _before : _target;
         if (compare) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         var plot = Plot();
         var labelSize = compare && plot.Width < 395 ? 11 : big ? 16 : 14;
         var zeroY = plot.Top + plot.Height / 2;
-        var range = compare && _target.All(v => Math.Abs(v) <= 6) && _display.All(v => Math.Abs(v) <= 6)
+        var range = _change != null ? _change.Range : compare && _target.All(v => Math.Abs(v) <= 6) && _display.All(v => Math.Abs(v) <= 6)
             ? 6 : EqPreset.MaxGain;
         double Y(double gain) => zeroY - gain / range * (plot.Height / 2);
 
@@ -252,12 +333,24 @@ public sealed class EqVisualizer : FrameworkElement
             if (labels)
                 DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
             if (compare && h >= 104)
-                DrawText(dc, Db(gain), new Point(cx, plot.Bottom + 28), dpi, TextAlignment.Center, labelSize,
+                DrawText(dc, Db(_change is { ShowChange: true } ? _change.After[i] - _change.Before[i] : _change?.After[i] ?? gain),
+                    new Point(cx, plot.Bottom + 28), dpi, TextAlignment.Center, labelSize,
                     Freeze(new SolidColorBrush(ColorAt(i / (double)(n - 1)))));
         }
+        if (labels && h >= 104 && _change is { ShowChange: true })
+            DrawText(dc, "Change", new Point(2, plot.Bottom + 28), dpi, TextAlignment.Left, Math.Min(labelSize, 14));
 
         if (compare)
-            dc.DrawGeometry(null, PresetPen, MiniCurve.Smooth(points.Select((p, i) => new Point(p.X, Y(_target[i]))).ToArray()));
+        {
+            var from = points.Select((p, i) => new Point(p.X, Y(dashed[i]))).ToArray();
+            if (_change != null)
+            {
+                dc.PushOpacity(0.26);
+                dc.DrawGeometry(CurveBrush, null, MiniCurve.Between(points, from));
+                dc.Pop();
+            }
+            dc.DrawGeometry(null, PresetPen, MiniCurve.Smooth(from));
+        }
         var curve = MiniCurve.Smooth(points);
 
         dc.PushOpacity(0.18);

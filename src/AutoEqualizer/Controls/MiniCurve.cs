@@ -81,14 +81,35 @@ public sealed class MiniCurve : FrameworkElement
         using (var ctx = g.Open())
         {
             ctx.BeginFigure(p[0], false, false);
-            for (var i = 0; i < p.Length - 1; i++)
-            {
-                Point a = p[Math.Max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.Min(p.Length - 1, i + 2)];
-                ctx.BezierTo(new Point(b.X + (c.X - a.X) / 6, b.Y + (c.Y - a.Y) / 6),
-                    new Point(c.X - (d.X - b.X) / 6, c.Y - (d.Y - b.Y) / 6), c, true, true);
-            }
+            Follow(ctx, p);
         }
         g.Freeze();
         return g;
+    }
+
+    /// <summary>The area between two of those curves.</summary>
+    internal static StreamGeometry Between(Point[] a, Point[] b)
+    {
+        var g = new StreamGeometry { FillRule = FillRule.Nonzero };
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(a[0], true, true);
+            Follow(ctx, a);
+            var back = b.Reverse().ToArray();
+            ctx.LineTo(back[0], false, false);
+            Follow(ctx, back);
+        }
+        g.Freeze();
+        return g;
+    }
+
+    private static void Follow(StreamGeometryContext ctx, Point[] p)
+    {
+        for (var i = 0; i < p.Length - 1; i++)
+        {
+            Point a = p[Math.Max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.Min(p.Length - 1, i + 2)];
+            ctx.BezierTo(new Point(b.X + (c.X - a.X) / 6, b.Y + (c.Y - a.Y) / 6),
+                new Point(c.X - (d.X - b.X) / 6, c.Y - (d.Y - b.Y) / 6), c, true, true);
+        }
     }
 }
