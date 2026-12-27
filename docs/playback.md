@@ -36,8 +36,9 @@ These pairs are design choices, not measured preferences. Each one is a list of 
 If any part about the sound isn't understood, the whole request is refused.
 
 Combined suggestions are limited to ±2 dB per band, scaled by intensity, then clamped to ±12 dB.
-The graph shows the preset before personalization. Before and After use the same snapshot, My Sound
-and low-volume boost. The louder preview receives extra attenuation according to the app's loudness
+The assistant graph and Before use a snapshot of the output including My Sound and low-volume boost,
+without any existing session. After applies the suggestion last, just as live sessions do.
+The louder preview receives extra attenuation according to the app's loudness
 estimate. A saved preset stores only the new base gains. No personal offsets are baked into the preset.
 
 ## Session

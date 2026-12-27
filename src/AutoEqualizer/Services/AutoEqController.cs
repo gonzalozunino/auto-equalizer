@@ -33,7 +33,6 @@ public sealed partial class AutoEqController : IDisposable
     private bool _comparing;
     private bool _listening;
     private readonly DispatcherTimer _idleTimer;
-    private double _comparisonBoost;
     private double _boost; // How much of the low-volume boost is in use, 0 to 1.
     private CancellationTokenSource? _lookup;
     private bool _lookingUp;
@@ -211,17 +210,21 @@ public sealed partial class AutoEqController : IDisposable
     /// <summary>The sound in use, ready to edit.</summary>
     public PresetDraft DraftCurrent() => Draft(LearnedGenre, _state.Gains);
 
+    private EqPreset CurrentPreset => new(LearnedGenre ?? _state.Genre, _state.Gains);
+
+    public double[] SessionBasis() => _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue);
+
     public bool CompareSuggestion(double[] basis, double[] suggested, bool after)
     {
         if (!CanCalibrate) return false;
         if (!_comparing)
         {
-            _comparisonBoost = _boost;
             _comparing = true;
             UpdateMonitor();
         }
-        var original = _profiles.Compose(EqPreset.Create(Genre.Flat, basis), _comparisonBoost);
-        var changed = _profiles.Compose(EqPreset.Create(Genre.Flat, suggested), _comparisonBoost);
+        // Both curves already include My Sound and low-volume compensation.
+        var original = EqPreset.Create(Genre.Flat, basis);
+        var changed = EqPreset.Create(Genre.Flat, suggested);
         var (play, other) = after ? (changed, original) : (original, changed);
         return _apo.Apply(play, "Sound assistant", play.MatchCut(other));
     }
@@ -715,7 +718,7 @@ public sealed partial class AutoEqController : IDisposable
 
     /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
     public IReadOnlyList<SoundLayer> Layers() => _profiles.Stack(
-        new EqPreset(LearnedGenre ?? _state.Genre, _state.Gains), _boost, LearnedGenre.HasValue, _state.SessionInUse);
+        CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse);
 
     /// <summary><see cref="Layers"/> or <see cref="Volume"/> may be different now.</summary>
     public event EventHandler? LayersChanged;
