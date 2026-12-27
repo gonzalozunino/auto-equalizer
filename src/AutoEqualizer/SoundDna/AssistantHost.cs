@@ -11,7 +11,7 @@ public sealed class AssistantHost
     /// <summary>Title of the song, or null if there is none.</summary>
     public string? Track { get; init; }
 
-    /// <summary>Gains of the preset in use, without a session.</summary>
+    /// <summary>Output gains including My Sound and low-volume compensation, without a session.</summary>
     public required double[] Basis { get; init; }
 
     /// <summary>The session to adjust, or null.</summary>

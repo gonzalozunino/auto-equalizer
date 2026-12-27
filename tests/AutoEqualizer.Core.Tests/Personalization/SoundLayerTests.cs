@@ -22,6 +22,31 @@ public sealed class SoundLayerTests : IDisposable
         return profiles;
     }
 
+    [Theory]
+    [InlineData("less bass")]
+    [InlineData("more bass")]
+    [InlineData("dinner with friends")]
+    [InlineData("house party")]
+    [InlineData("late at night")]
+    [InlineData("more bassy cleaner vocals")]
+    public void Assistant_preview_matches_the_live_session(string request)
+    {
+        var suggestion = Assert.IsType<SoundSuggestion>(SoundAssistant.Suggest(request));
+        foreach (var profiles in new[] { Profiles(), Profiles(.7) })
+        foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
+        foreach (var strength in new[] { .5, 1 })
+        foreach (var boost in new[] { 0, .5, 1 })
+        {
+            var preset = DefaultPresets.For(genre);
+            var basis = profiles.SessionBasis(preset, boost, true);
+            var preview = EqPreset.Create(Genre.Flat, suggestion.Apply(basis, strength));
+            var session = new SoundSession(request, suggestion, strength);
+            var live = profiles.Stack(preset, boost, true, session);
+            Assert.Equal(live[^1].Before, basis);
+            Assert.Equal(live[^1].After, preview.Gains);
+        }
+    }
+
     [Fact]
     public void Only_the_preset_when_nothing_else_is_in_use()
     {

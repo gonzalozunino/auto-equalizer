@@ -132,6 +132,10 @@ public sealed class OutputProfiles
         return layers;
     }
 
+    /// <summary>Freeze the actual output before the session, even when replacing an existing session.</summary>
+    public double[] SessionBasis(EqPreset preset, double boost, bool learned) =>
+        Stack(preset, boost, learned, null)[^1].After.ToArray();
+
     private IReadOnlyList<double> WithLearned(Genre genre, IReadOnlyList<double> gains)
     {
         if (!Enabled || _active is not { } entry) return gains;

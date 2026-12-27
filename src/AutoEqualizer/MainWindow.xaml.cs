@@ -467,7 +467,7 @@ public partial class MainWindow : FluentWindow
     {
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         var draft = _controller.DraftCurrent();
-        var basis = draft.Start.ToArray();
+        var basis = _controller.SessionBasis();
         Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
         var dialog = new AssistantWindow(new AssistantHost
         {
@@ -490,7 +490,8 @@ public partial class MainWindow : FluentWindow
             if (!dialog.AsPreset) _controller.StartSession(session);
             else
             {
-                OpenEditor(null, session.Apply(basis), draft, source);
+                // Device calibration and volume compensation must stay out of shared presets.
+                OpenEditor(null, session.Apply(draft.Start), draft, source);
                 _endSessionOnSave = true;
             }
         }
