@@ -109,6 +109,27 @@ static class Program
             state.Session = new SoundSession(phrase, SoundAssistant.Suggest(phrase)!, 1);
             return Task.CompletedTask;
         }, "7-session", _ => state.HasSession);
+
+        state = Playing("Sunset Lines", "Luna Vale", Genre.Rock, Color.FromRgb(0xE5, 0x76, 0x44), Color.FromRgb(0x59, 0x31, 0x91));
+        await WithMainWindow(state, _ =>
+        {
+            // A sample calibration for the graph only. Never load or change a listener's profile.
+            var profile = new SoundProfile(1, [2.5, 2, 1, 0, -1, 0, 1.5, 2, 1, 0]);
+            state.ProfileEnabled = true;
+            state.ProfileIntensity = 0.8;
+            state.AppliedGains = profile.Apply(state.Gains, 0.8);
+            return Task.CompletedTask;
+        }, "8-my-sound", window => ((FrameworkElement)window.FindName("DnaToolbar")).IsVisible);
+
+        state = Playing("Midnight Drive", "Neon Atlas", Genre.Electronic, Color.FromRgb(0x27, 0xAB, 0xAE), Color.FromRgb(0x46, 0x24, 0x91));
+        await WithMainWindow(state, async window =>
+        {
+            const string phrase = "Late at night";
+            state.Session = new SoundSession(phrase, SoundAssistant.Suggest(phrase)!, 1);
+            Click((ButtonBase)window.FindName("SongButton"));
+            await Settle();
+        }, "9-why", window => ((FrameworkElement)window.FindName("WhyPanel")).IsVisible &&
+            ((TextBlock)window.FindName("WhyAfter")).Text == "What you hear");
     }
 
     // ---------- Scenes ----------
