@@ -29,6 +29,10 @@ public partial class MainWindow : FluentWindow
     private static readonly Brush Danger = Frozen(Color.FromRgb(0xFF, 0x9B, 0x8F));
     private static readonly Brush FallbackBg = Frozen(Color.FromRgb(0x3A, 0x33, 0x26));
     private static readonly Brush FallbackColor = Frozen(Color.FromRgb(0xFF, 0xCF, 0x7A));
+    private static readonly Brush BypassNormalBg = Frozen(Color.FromRgb(0x2B, 0x2B, 0x36));
+    private static readonly Brush BypassNormalBorder = Frozen(Color.FromRgb(0x46, 0x46, 0x56));
+    private static readonly Brush BypassNormalFg = Frozen(Color.FromRgb(0xDC, 0xDC, 0xE6));
+    private static readonly Brush BypassActiveBg = Frozen(Color.FromRgb(0x4A, 0x3B, 0x1E));
     private const string NormalHint = "Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off.";
     private const string DefaultHint = "Default plays whenever a song has no genre, and Auto stays on. You can change how it sounds, but not rename or delete it.";
 
@@ -101,6 +105,7 @@ public partial class MainWindow : FluentWindow
         RefreshApoBanner();
         RefreshCalibration();
         RefreshDnaControls();
+        RefreshBypass();
 
         // Text follows Windows' "Text size" setting; wide windows switch to two columns.
         try
@@ -610,9 +615,13 @@ public partial class MainWindow : FluentWindow
     {
         // Its reasons depend on the song, Auto and the output, and every change to those also updates one of these.
         if (e.PropertyName is nameof(AppState.Status) or nameof(AppState.GenreName) or nameof(AppState.Output)
-            or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)) RefreshWhy();
+            or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)
+            or nameof(AppState.Bypassed)) RefreshWhy();
         switch (e.PropertyName)
         {
+            case nameof(AppState.Bypassed):
+                RefreshBypass();
+                break;
             case nameof(AppState.CanUndo) when _state.CanUndo:
             case nameof(AppState.Status) when _state.Status.StartsWith("Couldn", StringComparison.Ordinal):
                 _controller.Learning.Hide();
@@ -741,6 +750,18 @@ public partial class MainWindow : FluentWindow
         else _controller.CheckApo();
     }
 
+    private void OnBypass(object sender, RoutedEventArgs e) => _controller.ToggleBypass();
+
+    private void RefreshBypass()
+    {
+        var bypassed = _state.Bypassed;
+        BypassButton.Background = bypassed ? BypassActiveBg : BypassNormalBg;
+        BypassButton.BorderBrush = bypassed ? FallbackColor : BypassNormalBorder;
+        BypassButton.Foreground = bypassed ? FallbackColor : BypassNormalFg;
+        BypassButtonText.Text = bypassed ? "Original" : "A/B";
+        MainEq.Opacity = bypassed && !WhyPanel.IsOpen ? 0.45 : 1;
+    }
+
     private void OnOverlayMode(object sender, RoutedEventArgs e) => _state.OverlayVisible = true;
 
     // ---------- Genre menu ----------
@@ -864,6 +885,7 @@ public partial class MainWindow : FluentWindow
         // Without the comparison, only the session: the changes for this output would need explaining.
         MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains
             : session ? _state.SessionGains : null;
+        MainEq.Opacity = _state.Bypassed && !why ? 0.45 : 1;
     }
 
     private void RefreshDnaControls()

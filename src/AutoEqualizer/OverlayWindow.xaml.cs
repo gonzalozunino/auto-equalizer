@@ -29,6 +29,7 @@ public partial class OverlayWindow : Window
         }
         Menu.Opened += (_, _) =>
         {
+            BypassMenuItem.IsChecked = _state.Bypassed;
             foreach (MenuItem item in OpacityMenu.Items)
                 item.IsChecked = Math.Abs((double)item.Tag - _state.OverlayOpacity) < 0.01;
         };
@@ -39,12 +40,16 @@ public partial class OverlayWindow : Window
             ApplyClickThrough();
         };
         state.PropertyChanged += OnStateChanged;
+        ApplyBypassVisual();
     }
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppState.OverlayClickThrough)) ApplyClickThrough();
+        else if (e.PropertyName == nameof(AppState.Bypassed)) ApplyBypassVisual();
     }
+
+    private void ApplyBypassVisual() => OverlayEq.Opacity = _state.Bypassed ? 0.35 : 1;
 
     private void ApplyClickThrough() => NativeMethods.SetClickThrough(this, _state.OverlayClickThrough);
 
@@ -73,6 +78,8 @@ public partial class OverlayWindow : Window
     }
 
     private void OnExpand(object sender, RoutedEventArgs e) => _state.OverlayVisible = false;
+
+    private void OnBypass(object sender, RoutedEventArgs e) => _state.Bypassed = BypassMenuItem.IsChecked;
 
     private void OnClickThrough(object sender, RoutedEventArgs e) => _state.OverlayClickThrough = true;
 

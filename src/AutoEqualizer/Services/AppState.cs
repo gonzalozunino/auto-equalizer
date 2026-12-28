@@ -38,6 +38,11 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
+    private bool _smoothTransitions = true;
+    private bool _globalHotkeys = true;
+    private string? _hotkeyWarning;
+    private bool _bypassed;
+    private bool _quickVoiceListening;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -217,6 +222,30 @@ public sealed class AppState : INotifyPropertyChanged
     public bool LowVolumeBoost { get => _lowVolumeBoost; set => Set(ref _lowVolumeBoost, value); }
     public bool Adaptive { get => _adaptive; set => Set(ref _adaptive, value); }
     public string AdaptiveStatus { get => _adaptiveStatus; set => Set(ref _adaptiveStatus, value); }
+
+    /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping.</summary>
+    public bool SmoothTransitions { get => _smoothTransitions; set => Set(ref _smoothTransitions, value); }
+
+    /// <summary>System-wide shortcuts (Ctrl+Alt+B and Ctrl+Alt+S).</summary>
+    public bool GlobalHotkeys { get => _globalHotkeys; set => Set(ref _globalHotkeys, value); }
+
+    /// <summary>Non-null when Windows reported a conflict registering one of the global shortcuts.</summary>
+    public string? HotkeyWarning
+    {
+        get => _hotkeyWarning;
+        set
+        {
+            if (Set(ref _hotkeyWarning, value)) OnPropertyChanged(nameof(HasHotkeyWarning));
+        }
+    }
+
+    public bool HasHotkeyWarning => !string.IsNullOrEmpty(_hotkeyWarning);
+
+    /// <summary>Instant A/B bypass: active preset stays visible, while Equalizer APO plays flat (original sound).</summary>
+    public bool Bypassed { get => _bypassed; set => Set(ref _bypassed, value); }
+
+    /// <summary>True while background quick voice (Ctrl+Alt+S) is recording.</summary>
+    public bool QuickVoiceListening { get => _quickVoiceListening; set => Set(ref _quickVoiceListening, value); }
 
     public double OverlayOpacity
     {

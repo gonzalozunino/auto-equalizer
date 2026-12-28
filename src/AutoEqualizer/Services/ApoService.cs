@@ -104,6 +104,16 @@ public sealed class ApoService
         return error is null;
     }
 
+    /// <summary>Writes a flat 0 dB bypass (0 dB preamp) so the user hears the original sound.</summary>
+    public bool ApplyBypass(double extraCutDb = 0)
+    {
+        if (State != ApoState.Ready || ConfigDir is null) return false;
+        var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
+        var error = ApoConfig.WriteBypass(path, "Bypass (original)", extraCutDb);
+        LastError = error?.Message;
+        return error is null;
+    }
+
     /// <summary>
     /// Asks Windows (one admin prompt) to let normal users edit APO's config folder, as APO's own editor needs.
     /// Returns true if the user accepted and the command ran.

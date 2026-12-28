@@ -14,7 +14,7 @@ public sealed partial class AutoEqController
     private void UpdateMonitor()
     {
         if (_disposed) return;
-        bool paused = _comparing || _profiles.IsCalibrating || _state.PreviewGains != null;
+        bool paused = _comparing || _profiles.IsCalibrating || _state.PreviewGains != null || _state.Bypassed;
         if (_state.Adaptive && !paused && _monitor != null) return;
         var generation = ++_monitorGeneration;
         _monitor?.Dispose();

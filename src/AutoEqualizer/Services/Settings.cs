@@ -23,6 +23,10 @@ public sealed class Settings
     /// <summary>Raise bass and treble a little when Windows volume is low. Off until the user turns it on.</summary>
     public bool LowVolumeBoost { get; set; }
     public bool ShowDnaComparison { get; set; } = true;
+    /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping.</summary>
+    public bool SmoothTransitions { get; set; } = true;
+    /// <summary>Register Ctrl+Alt+B (A/B bypass) and Ctrl+Alt+S (quick voice) system-wide.</summary>
+    public bool GlobalHotkeys { get; set; } = true;
 
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }

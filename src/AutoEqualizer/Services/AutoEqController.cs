@@ -21,7 +21,14 @@ public sealed partial class AutoEqController : IDisposable
     private readonly Settings _settings;
     private readonly CustomPresetStore _presetStore;
     private readonly DispatcherTimer _applyTimer;
+    private readonly DispatcherTimer _glideTimer;
     private readonly DispatcherTimer _volumeTimer;
+    private readonly EqGlide _glide = new();
+    private readonly System.Diagnostics.Stopwatch _glideClock = System.Diagnostics.Stopwatch.StartNew();
+    private bool _hasWrittenApo;
+    private Genre _glideGenre;
+    private string _glideName = "";
+    private double _glideExtraCut;
     private readonly VolumeMemory _volume = new();
     private readonly OutputProfiles _profiles;
     private readonly LatestJob _outputCheck = new();
@@ -48,6 +55,8 @@ public sealed partial class AutoEqController : IDisposable
     {
         _state = state;
         _ui = ui;
+        _glideTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(45), DispatcherPriority.Background,
+            (_, _) => OnGlideTick(), ui) { IsEnabled = false };
         _sessionTimer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background,
             (_, _) => RefreshSession(), ui) { IsEnabled = false };
         _silenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background,
@@ -665,6 +674,19 @@ public sealed partial class AutoEqController : IDisposable
         }
     }
 
+    /// <summary>True when a modal edit, comparison, or calibration owns audio output so quick voice should wait.</summary>
+    public bool IsBusyForQuickVoice => _disposed || _comparing || _profiles.IsCalibrating || _state.PreviewGains != null;
+
+    /// <summary>Toggles instant A/B bypass so the user can compare the original sound against AutoEqualizer.</summary>
+    public void ToggleBypass() => SetBypass(!_state.Bypassed);
+
+    /// <summary>Turns instant A/B bypass on or off.</summary>
+    public void SetBypass(bool bypassed)
+    {
+        if (_disposed) return;
+        _state.Bypassed = bypassed;
+    }
+
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
@@ -683,6 +705,16 @@ public sealed partial class AutoEqController : IDisposable
                 _applyTimer.Stop();
                 _applyTimer.Interval = TimeSpan.FromMilliseconds(80);
                 _applyTimer.Start();
+                break;
+            case nameof(AppState.Bypassed):
+                if (_state.Adaptive) UpdateMonitor();
+                ApplyToApo(instant: true);
+                _state.Status = _state.Bypassed
+                    ? "Bypassed — hearing original sound (Ctrl+Alt+B to resume)."
+                    : "Equalizer active again.";
+                break;
+            case nameof(AppState.SmoothTransitions):
+                if (!_state.SmoothTransitions && _glide.IsActive) ApplyToApo(instant: true);
                 break;
             case nameof(AppState.AutoMode):
                 ClearUndo();
@@ -717,8 +749,15 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
-    public IReadOnlyList<SoundLayer> Layers() => _profiles.Stack(
-        CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse);
+    public IReadOnlyList<SoundLayer> Layers()
+    {
+        if (_state.Bypassed)
+        {
+            var flat = DefaultPresets.For(Genre.Flat).Gains;
+            return [new SoundLayer(SoundLayerKind.Preset, flat, flat)];
+        }
+        return _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse);
+    }
 
     /// <summary><see cref="Layers"/> or <see cref="Volume"/> may be different now.</summary>
     public event EventHandler? LayersChanged;
@@ -749,24 +788,111 @@ public sealed partial class AutoEqController : IDisposable
 
     private int _applyFailures;
 
-    private void ApplyToApo()
+    private void ApplyToApo(bool instant = false)
     {
         if (_disposed) return;
         LayersChanged?.Invoke(this, EventArgs.Empty);
-        if (_comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
+        if (_comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready)
+        {
+            _glideTimer.Stop();
+            return;
+        }
+
+        if (_state.Bypassed)
+        {
+            _glideTimer.Stop();
+            var flat = DefaultPresets.For(Genre.Flat).Gains;
+            _glide.Snap(flat);
+            var bypassCut = _listening ? ListeningCut : 0;
+            if (_apo.ApplyBypass(bypassCut))
+            {
+                _hasWrittenApo = true;
+                _state.AppliedGains = flat;
+                ClearApplyFailure();
+                return;
+            }
+            ScheduleApplyRetry();
+            return;
+        }
+
         var basis = new EqPreset(_state.Genre, Layers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
         var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
         if (_listening) extraCut += ListeningCut;
-        if (_apo.Apply(preset, _state.GenreName, extraCut))
+        var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null ? preset.Gains : null;
+
+        var snap = instant || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo;
+        if (snap)
         {
-            _state.AppliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null ? preset.Gains : null;
-            _applyFailures = 0;
-            if (_state.Status.StartsWith(ApoErrorPrefix, StringComparison.Ordinal))
-                _state.Status = "Equalizer APO updated."; // Don't leave a stale error on screen.
+            _glideTimer.Stop();
+            _glide.Snap(preset.Gains);
+            if (_apo.Apply(preset, _state.GenreName, extraCut))
+            {
+                _hasWrittenApo = true;
+                _state.AppliedGains = appliedGains;
+                ClearApplyFailure();
+                return;
+            }
+            ScheduleApplyRetry();
             return;
         }
+
+        _glideGenre = _state.Genre;
+        _glideName = _state.GenreName;
+        _glideExtraCut = extraCut;
+        if (!_glide.Start(preset.Gains, _glideClock.Elapsed))
+        {
+            _glideTimer.Stop();
+            if (_apo.Apply(preset, _state.GenreName, extraCut))
+            {
+                _hasWrittenApo = true;
+                _state.AppliedGains = appliedGains;
+                ClearApplyFailure();
+                return;
+            }
+            ScheduleApplyRetry();
+            return;
+        }
+
+        _state.AppliedGains = appliedGains;
+        if (!_glideTimer.IsEnabled) _glideTimer.Start();
+    }
+
+    private void OnGlideTick()
+    {
+        if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready || _state.Bypassed)
+        {
+            _glideTimer.Stop();
+            return;
+        }
+
+        var changed = _glide.Step(_glideClock.Elapsed, out var gains);
+        var done = !_glide.IsActive;
+        if (done) _glideTimer.Stop();
+        if (!changed) return;
+
+        var step = new EqPreset(_glideGenre, gains);
+        if (_apo.Apply(step, _glideName, _glideExtraCut))
+        {
+            _hasWrittenApo = true;
+            ClearApplyFailure();
+        }
+        else if (done)
+        {
+            ScheduleApplyRetry();
+        }
+    }
+
+    private void ClearApplyFailure()
+    {
+        _applyFailures = 0;
+        if (_state.Status.StartsWith(ApoErrorPrefix, StringComparison.Ordinal))
+            _state.Status = "Equalizer APO updated."; // Don't leave a stale error on screen.
+    }
+
+    private void ScheduleApplyRetry()
+    {
         // The old preset is still intact. Try again shortly; only report it if it keeps failing.
         if (++_applyFailures < 5)
         {
@@ -785,7 +911,8 @@ public sealed partial class AutoEqController : IDisposable
     /// </summary>
     private void RemoveTemporaryEffects()
     {
-        if ((_boost == 0 && !_comparing && !_listening && !_state.HasSession && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        _glideTimer.Stop();
+        if ((_boost == 0 && !_comparing && !_listening && !_state.Bypassed && !_state.HasSession && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
@@ -798,6 +925,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_disposed) return;
         _disposed = true;
         _silenceTimer.Stop();
+        _glideTimer.Stop();
         _monitor?.Dispose();
         _monitor = null;
         if (_watchingOutput) MediaDevice.DefaultAudioRenderDeviceChanged -= OnOutputChanged;

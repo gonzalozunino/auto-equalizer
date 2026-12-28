@@ -12,9 +12,15 @@ public static class ApoConfig
 
     /// <summary>APO reloads filters on file changes. Skip identical updates, including slider moves
     /// that quantize to the same tenths of a dB. Always check the file in case it was edited externally.</summary>
-    public static Exception? WritePreset(string path, EqPreset preset, string? name = null, double extraCutDb = 0)
+    public static Exception? WritePreset(string path, EqPreset preset, string? name = null, double extraCutDb = 0) =>
+        WriteText(path, RenderPreset(preset, name, extraCutDb));
+
+    /// <summary>Writes a true 0 dB bypass (0 dB preamp and flat bands) so A/B comparison plays the original sound.</summary>
+    public static Exception? WriteBypass(string path, string name = "Bypass (original)", double extraCutDb = 0) =>
+        WriteText(path, RenderBypass(name, extraCutDb));
+
+    private static Exception? WriteText(string path, string text)
     {
-        var text = RenderPreset(preset, name, extraCutDb);
         try
         {
             if (File.Exists(path) && File.ReadAllText(path) == text) return null;
@@ -35,6 +41,19 @@ public static class ApoConfig
         sb.AppendLine($"# Written by AutoEqualizer. Preset: {name ?? preset.Genre.DisplayName()}. Changes here are overwritten.");
         sb.AppendLine(string.Create(inv, $"Preamp: {preset.Preamp - extraCutDb:0.0} dB"));
         var bands = EqBands.Frequencies.Select((hz, i) => string.Create(inv, $"{hz} {preset.Gains[i]:0.0}"));
+        sb.AppendLine("GraphicEQ: " + string.Join("; ", bands));
+        return sb.ToString();
+    }
+
+    /// <summary>Bypass preset: 0 dB preamp (minus any extra listening cut) and 0 dB on every band.</summary>
+    public static string RenderBypass(string name = "Bypass (original)", double extraCutDb = 0)
+    {
+        if (!double.IsFinite(extraCutDb) || extraCutDb < 0) throw new ArgumentOutOfRangeException(nameof(extraCutDb));
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder();
+        sb.AppendLine($"# Written by AutoEqualizer. Preset: {name}. Changes here are overwritten.");
+        sb.AppendLine(string.Create(inv, $"Preamp: {(extraCutDb == 0 ? 0.0 : -extraCutDb):0.0} dB"));
+        var bands = EqBands.Frequencies.Select(hz => string.Create(inv, $"{hz} 0.0"));
         sb.AppendLine("GraphicEQ: " + string.Join("; ", bands));
         return sb.ToString();
     }

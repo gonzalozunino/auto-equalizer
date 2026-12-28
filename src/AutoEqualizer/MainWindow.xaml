@@ -246,6 +246,12 @@
             </ui:TitleBar.Icon>
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <ui:Button x:Name="BypassButton" Margin="4,0,4,0" Padding="10,4" VerticalAlignment="Center"
+                               Background="#2B2B36" BorderBrush="#464656" Foreground="#DCDCE6" CornerRadius="8"
+                               AutomationProperties.Name="Compare original vs AutoEqualizer"
+                               ToolTip="Compare original vs AutoEqualizer (Ctrl+Alt+B)" Click="OnBypass">
+                        <TextBlock x:Name="BypassButtonText" Text="A/B" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </ui:Button>
                     <ui:Button x:Name="AssistantButton" Margin="4,0,10,0" Padding="10,4" VerticalAlignment="Center"
                                Background="#343150" BorderBrush="#56527E" Foreground="#ECEBFF" CornerRadius="8"
                                AutomationProperties.Name="Sound Assistant" ToolTip="Say or type what you're listening for" Click="OnAssistant">
@@ -604,6 +610,37 @@
                         </StackPanel>
                         <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
                                          AutomationProperties.Name="Fuller sound at low volume" IsChecked="{Binding LowVolumeBoost}" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Smooth EQ transitions" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Text="Glides smoothly between presets when songs or sessions change instead of jumping." />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
+                                         AutomationProperties.Name="Smooth EQ transitions" IsChecked="{Binding SmoothTransitions}" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Global shortcuts" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Text="Use Ctrl+Alt+B to compare original vs AutoEqualizer and Ctrl+Alt+S to talk to Sound Assistant from any app." />
+                            <TextBlock Text="{Binding HotkeyWarning}" FontSize="13.5" Foreground="{StaticResource Amber}"
+                                       Margin="0,5,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding HasHotkeyWarning, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
+                                         AutomationProperties.Name="Global shortcuts" IsChecked="{Binding GlobalHotkeys}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
                     <DockPanel>

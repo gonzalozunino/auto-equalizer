@@ -15,6 +15,11 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
 
     internal static IReadOnlyList<WhyRow> From(IReadOnlyList<SoundLayer> layers, AppState state, string presetReason, double volume)
     {
+        if (state.Bypassed)
+        {
+            var flat = DefaultPresets.For(Genre.Flat).Gains;
+            return [new WhyRow(null, "Bypassed (A/B compare)", "Hearing the original sound without EQ", "No change", "Original sound", flat, flat)];
+        }
         var rows = layers.Select(layer =>
         {
             var effect = SoundChange.Describe(layer.Before, layer.After);
