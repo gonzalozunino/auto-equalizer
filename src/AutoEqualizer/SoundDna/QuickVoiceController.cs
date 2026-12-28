@@ -57,6 +57,7 @@ internal sealed class QuickVoiceController : IDisposable
             active.Stopped = true;
             return;
         }
+        if (_state.InCall) ShowCallToast();
         if (_busy || _controller.IsBusyForQuickVoice) return;
         _ = ListenAsync();
     }
@@ -71,6 +72,13 @@ internal sealed class QuickVoiceController : IDisposable
                 "Press Ctrl+Shift+F9 to resume", TimeSpan.FromMilliseconds(1800));
         else
             ShowToast(QuickToastKind.BypassOff, "AutoEqualizer active", _state.GenreName, TimeSpan.FromMilliseconds(1800));
+    }
+
+    /// <summary>Explains why a shortcut did nothing: a call has paused the equalizer.</summary>
+    public void ShowCallToast()
+    {
+        if (_disposed || _busy) return;
+        ShowToast(QuickToastKind.Warning, "Equalizer paused for your call", "Try again when it ends", TimeSpan.FromSeconds(2.8));
     }
 
     private void ShowToast(QuickToastKind kind, string title, string? detail = null, TimeSpan? autoHide = null)

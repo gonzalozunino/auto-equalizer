@@ -61,6 +61,14 @@ public sealed class OutputProfiles
         }
     }
 
+    /// <summary>Revoke the current dialog before another playback mode takes ownership.</summary>
+    public void CancelCalibration()
+    {
+        var previous = _session;
+        _session = null;
+        previous?.Invalidate();
+    }
+
     private bool Load(Guid id)
     {
         LoadFailed = false;

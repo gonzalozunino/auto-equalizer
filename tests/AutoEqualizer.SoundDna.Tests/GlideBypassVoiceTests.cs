@@ -434,4 +434,108 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         Assert.DoesNotContain("Bypassed", state.Status);
         return Task.CompletedTask;
     });
+
+    private static readonly AudioContext Call = new(AudioContextKind.Call, "Call", "Microsoft Teams is using your microphone");
+
+    private static void StartCall(AutoEqController controller)
+    {
+        controller.UpdateCallContext(Call, TimeSpan.Zero);
+        controller.UpdateCallContext(Call, TimeSpan.FromSeconds(4));
+    }
+
+    private static void EndCall(AutoEqController controller)
+    {
+        controller.UpdateCallContext(null, TimeSpan.FromSeconds(10));
+        controller.UpdateCallContext(null, TimeSpan.FromSeconds(14));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Call_takes_over_AB_and_returns_to_what_was_playing(bool bypassed) => Run((state, controller, path) =>
+    {
+        controller.ApplyNowForTest(instant: true);
+        if (bypassed) Assert.True(controller.SetBypass(true));
+        var before = File.ReadAllText(path);
+
+        StartCall(controller);
+        Assert.True(state.InCall);
+        Assert.False(state.HearingBypass);
+        Assert.False(state.CanBypass);
+        Assert.False(controller.ToggleBypass());
+        // Smooth transitions are on in these tests: a call must not wait for a glide.
+        Assert.False(controller.IsGlideActive);
+        Assert.Contains("Preset: Call bypass.", File.ReadAllText(path));
+        Assert.Contains("Preamp: -5.0 dB", File.ReadAllText(path));
+        Assert.StartsWith("Paused for your call", state.Status);
+        Assert.Equal(Call.Reason, Assert.Single(WhyRow.From(controller.Layers(), state, controller.PresetReason, 1)).Why);
+
+        // Changing the kind of A/B must not leak into the call.
+        state.TrueBypass = true;
+        Assert.Contains("Preset: Call bypass.", File.ReadAllText(path));
+        Assert.StartsWith("Paused for your call", state.Status);
+        state.TrueBypass = false;
+
+        EndCall(controller);
+        Assert.False(state.InCall);
+        Assert.Equal(bypassed, state.Bypassed);
+        Assert.Equal(bypassed, state.HearingBypass);
+        Assert.False(controller.IsGlideActive);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.Equal(bypassed, state.Status.StartsWith("Bypassed", StringComparison.Ordinal));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Resume_EQ_during_a_call_turns_AB_off() => Run((state, controller, path) =>
+    {
+        Assert.True(controller.SetBypass(true));
+        StartCall(controller);
+        controller.OverrideCall();
+        Assert.False(state.InCall);
+        Assert.False(state.Bypassed);
+        Assert.True(state.CanBypass);
+        Assert.Contains("Preset: Rock.", File.ReadAllText(path));
+        Assert.Equal("Equalizer resumed for this call.", state.Status);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Quick_voice_does_not_open_the_microphone_during_a_call() => Run((state, controller, _) =>
+    {
+        var voice = new FakeVoice();
+        using var quick = new QuickVoiceController(state, controller, voice);
+        StartCall(controller);
+        quick.Toggle();
+        Assert.True(quick.ToastVisible); // Says why nothing happened.
+        Assert.False(quick.IsActive);
+        Assert.Equal(0, voice.OpenCount);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task AB_button_explains_why_it_is_unavailable() => Run(async (state, controller, _) =>
+    {
+        var window = new MainWindow(state, controller) { AllowClose = true, ShowInTaskbar = false };
+        try
+        {
+            window.Show();
+            await TestDialog.Idle();
+            Assert.True(window.BypassButton.IsEnabled);
+            state.PreviewGains = new double[10];
+            Assert.False(window.BypassButton.IsEnabled);
+            Assert.Equal("Finish editing the preset to compare", window.BypassButton.ToolTip);
+            state.PreviewGains = null;
+            Assert.True(window.BypassButton.IsEnabled);
+            Assert.True(controller.SetBypass(true));
+            Assert.Equal("Original", window.BypassButtonText.Text);
+            StartCall(controller);
+            Assert.False(window.BypassButton.IsEnabled);
+            Assert.Equal("A/B", window.BypassButtonText.Text);
+            EndCall(controller);
+            Assert.True(window.BypassButton.IsEnabled);
+            Assert.Equal("Original", window.BypassButtonText.Text);
+        }
+        finally { window.Close(); }
+    });
 }

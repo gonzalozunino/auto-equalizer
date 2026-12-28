@@ -93,7 +93,7 @@ public sealed class ApoService
 
     internal Func<bool>? WriteFilter { get; set; }
 
-    internal void UseTestDirectory(string configDir)
+    internal void UseConfigDirForTesting(string configDir)
     {
         ConfigDir = configDir;
         State = ApoState.Ready;

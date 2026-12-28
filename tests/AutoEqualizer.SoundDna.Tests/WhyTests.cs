@@ -207,6 +207,30 @@ public class WhyTests(WpfThread wpf)
         Assert.Equal("More bass", rows[^1].Effect);
     }
 
+    [Fact]
+    public void Call_and_spoken_modes_explain_their_context()
+    {
+        double[] flat = new double[10];
+        var callState = new AppState
+        {
+            AudioContext = new AudioContext(AudioContextKind.Call, "Call", "Microsoft Teams is using your microphone"),
+        };
+        var callRows = WhyRow.From([new(SoundLayerKind.Preset, flat, flat)], callState, callState.AudioContextDetail, 1);
+        Assert.Single(callRows);
+        Assert.Equal("EQ paused for call", callRows[0].Name);
+        Assert.Equal("Microsoft Teams is using your microphone", callRows[0].Why);
+        Assert.Equal("No change", callRows[0].Effect);
+
+        var spokenState = new AppState
+        {
+            AudioContext = new AudioContext(AudioContextKind.Spoken, "Podcast", "Podcast detected"),
+        };
+        var spokenRows = WhyRow.From([new(SoundLayerKind.Preset, flat, VoiceMode.VoicePreset.Gains)], spokenState, spokenState.AudioContextDetail, 1);
+        Assert.Single(spokenRows);
+        Assert.Equal("Voice clarity", spokenRows[0].Name);
+        Assert.Equal("Podcast detected", spokenRows[0].Why);
+    }
+
     [Theory]
     [InlineData(800, 800)]
     [InlineData(680, 640)]

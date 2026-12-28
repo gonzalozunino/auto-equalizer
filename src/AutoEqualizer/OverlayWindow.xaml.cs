@@ -32,6 +32,7 @@ public partial class OverlayWindow : Window
         Menu.Opened += (_, _) =>
         {
             BypassMenuItem.IsChecked = _state.Bypassed;
+            BypassMenuItem.IsEnabled = _state.CanBypass;
             foreach (MenuItem item in OpacityMenu.Items)
                 item.IsChecked = Math.Abs((double)item.Tag - _state.OverlayOpacity) < 0.01;
         };
@@ -48,10 +49,10 @@ public partial class OverlayWindow : Window
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppState.OverlayClickThrough)) ApplyClickThrough();
-        else if (e.PropertyName == nameof(AppState.Bypassed)) ApplyBypassVisual();
+        else if (e.PropertyName == nameof(AppState.HearingBypass)) ApplyBypassVisual();
     }
 
-    private void ApplyBypassVisual() => OverlayEq.Opacity = _state.Bypassed ? 0.35 : 1;
+    private void ApplyBypassVisual() => OverlayEq.Opacity = _state.HearingBypass ? 0.35 : 1;
 
     private void ApplyClickThrough() => NativeMethods.SetClickThrough(this, _state.OverlayClickThrough);
 

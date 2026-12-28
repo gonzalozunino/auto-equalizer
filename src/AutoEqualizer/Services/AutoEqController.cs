@@ -34,7 +34,9 @@ public sealed partial class AutoEqController : IDisposable
     private readonly OutputProfiles _profiles;
     private readonly LatestJob _outputCheck = new();
     private readonly LatestJob _sessionCheck = new();
+    private readonly LatestJob _callCheck = new();
     private readonly DispatcherTimer _sessionTimer;
+    private readonly DispatcherTimer _callTimer;
     private string _player = "";
     private bool _watchingOutput;
     private bool _disposed;
@@ -48,6 +50,12 @@ public sealed partial class AutoEqController : IDisposable
     private Action? _undo;
     private string? _currentKey;
     private TrackInfo? _currentTrack;
+    private readonly CallStateTracker _callTracker = new();
+    private AudioContext? _callContext;
+    private AudioContext? _spokenContext;
+    private string? _statusBeforeCall;
+    private string? _spokenSuppressedKey;
+    private IReadOnlyList<GenreTag> _lastTags = [];
 
     internal Func<TimeSpan> GlideNow { get; set; }
     internal bool IsGlideActive => _glide.IsActive;
@@ -68,6 +76,8 @@ public sealed partial class AutoEqController : IDisposable
             (_, _) => OnGlideTick(), ui) { IsEnabled = false };
         _sessionTimer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background,
             (_, _) => RefreshSession(), ui) { IsEnabled = false };
+        _callTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background,
+            (_, _) => RefreshCallState(), ui) { IsEnabled = _state.PauseForCalls };
         _silenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background,
             (_, _) => ResetAdaptive(), ui) { IsEnabled = false };
         _idleTimer = new DispatcherTimer(SoundSession.IdleLimit, DispatcherPriority.Background,
@@ -131,6 +141,7 @@ public sealed partial class AutoEqController : IDisposable
             // Settings and Check again still refresh the output on demand.
         }
         CheckApo();
+        if (_state.PauseForCalls) RefreshCallState();
         try
         {
             await _media.StartAsync();
@@ -200,25 +211,30 @@ public sealed partial class AutoEqController : IDisposable
         var boostChanged = resetVolume && UpdateBoost();
         // ResetAdaptive can write a preset. It must already belong to the new endpoint.
         if (stopAdaptive) _state.Adaptive = false;
-        if (stopAdaptive || boostChanged || restore || _profiles.Intensity != null) ApplyToApo(instant: true);
+        if (stopAdaptive || boostChanged || restore || _profiles.Intensity != null || _state.InCall) ApplyToApo(instant: true);
     }
 
     public bool ProfileLoadFailed => _profiles.LoadFailed;
-    public bool CanCalibrate => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready;
+    internal bool CanEditProfile => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready;
+    public bool CanCalibrate => CanEditProfile && !_state.InCall;
+
+    internal bool WatchingOutputForTesting { set => _watchingOutput = value; }
+    internal void SelectOutputForTesting(OutputDevice device, bool resetVolume = false) => SelectOutput(device, resetVolume);
+    internal void OnMediaChangedForTesting(TrackInfo? track, bool playing, string app) => OnMediaChanged(track, playing, app);
 
     private bool _selectingOutput;
     public LearningModel Learning => _profiles.Learning;
 
     /// <summary>The genre whose learned changes apply to what is playing. A draft in the editor already includes them.</summary>
-    private Genre? LearnedGenre => _state.PreviewGains != null ? null
+    private Genre? LearnedGenre => _state.PreviewGains != null || _state.SpokenMode ? null
         : _state.ActiveCustom is { } custom ? custom.Source : _state.Genre;
 
     public Action<IReadOnlyList<double>>? BeginLearningEdit(Genre? genre, IReadOnlyList<double> gains)
     {
-        if (!CanCalibrate || _profiles.BeginEdit(genre, gains) is not { } record) return null;
+        if (!CanEditProfile || _profiles.BeginEdit(genre, gains) is not { } record) return null;
         return saved =>
         {
-            if (CanCalibrate && !record(saved))
+            if (CanEditProfile && !record(saved))
                 _state.Status = "Preset saved. My Sound couldn't save this adjustment.";
         };
     }
@@ -235,7 +251,7 @@ public sealed partial class AutoEqController : IDisposable
     internal void PrepareReadyForTest(string apoDir, OutputDevice? output = null)
     {
         _watchingOutput = true;
-        _apo.UseTestDirectory(apoDir);
+        _apo.UseConfigDirForTesting(apoDir);
         _state.ApoState = ApoState.Ready;
         SelectOutput(output ?? new OutputDevice(Guid.NewGuid(), "Test Headphones", OutputStatus.Registered), resetVolume: false);
     }
@@ -273,6 +289,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_listening == listening) return;
         _listening = listening;
         ApplyToApo();
+        if (!listening && _state.PauseForCalls) RefreshCallState();
     }
 
     /// <summary>Puts a suggestion on top of every preset until it ends. Auto stays as it is and nothing is saved.</summary>
@@ -341,7 +358,7 @@ public sealed partial class AutoEqController : IDisposable
 
     public void SetProfilePlayback(bool enabled, double intensity)
     {
-        if (!CanCalibrate || !_profiles.SetPlayback(enabled, intensity))
+        if (!CanEditProfile || !_profiles.SetPlayback(enabled, intensity))
         {
             _state.Status = "Couldn't save My Sound changes. Previous settings kept.";
             return;
@@ -404,9 +421,110 @@ public sealed partial class AutoEqController : IDisposable
         });
     }
 
+    private void RefreshCallState()
+    {
+        if (_disposed || !_state.PauseForCalls || _listening) return;
+        _ = _callCheck.Start(async ct =>
+        {
+            var detected = await Task.Run(OutputProbe.FindActiveCallApp, ct);
+            await _ui.InvokeAsync(() =>
+            {
+                if (_disposed || ct.IsCancellationRequested || !_state.PauseForCalls || _listening) return;
+                UpdateCallContext(detected, TimeSpan.FromMilliseconds(Environment.TickCount64));
+            });
+        });
+    }
+
+    internal void UpdateCallContext(AudioContext? detected, TimeSpan now)
+    {
+        var next = _callTracker.Update(detected, now);
+        ApplyCallState(next, overridden: false);
+    }
+
+    /// <summary>Resumes normal EQ for the current call until it ends.</summary>
+    public void OverrideCall()
+    {
+        if (!_state.InCall) return;
+        // "Resume EQ" asks to hear the equalizer, not the original sound that A/B left on.
+        _state.Bypassed = false;
+        _callTracker.Override();
+        ApplyCallState(_callTracker.Current, overridden: true);
+    }
+
+    private void ApplyCallState(AudioContext next, bool overridden)
+    {
+        var nextCall = next.Kind == AudioContextKind.Call ? next : null;
+        if (_callContext == nextCall) return;
+        var wasInCall = _callContext is not null;
+        _callContext = nextCall;
+        if (nextCall is not null && _comparing) _comparing = false;
+        SyncAudioContext();
+        if (nextCall is not null) _profiles.CancelCalibration();
+        UpdateMonitor(applyOnReset: false);
+        if (nextCall is not null)
+        {
+            if (!wasInCall) _statusBeforeCall = _state.Status;
+            _state.Status = $"Paused for your call ({nextCall.Reason}). Music EQ resumes when it ends.";
+        }
+        else if (wasInCall)
+        {
+            _state.Status = overridden
+                ? "Equalizer resumed for this call."
+                : _state.Bypassed ? BypassStatusText
+                : _spokenContext is not null
+                    ? "Voice clarity active for spoken audio."
+                    : _statusBeforeCall ?? "Call ended. Equalizer resumed.";
+            _statusBeforeCall = null;
+        }
+        ApplyToApo(instant: true);
+    }
+
+    private void SyncAudioContext()
+    {
+        _state.AudioContext = _callContext
+            ?? (_state.AutoMode && _state.VoiceModeForPodcasts ? _spokenContext : null)
+            ?? AudioContext.None;
+    }
+
+    private void SetStatusUnlessInCall(string status)
+    {
+        if (_state.InCall) _statusBeforeCall = status;
+        else _state.Status = status;
+    }
+
+    private bool TryApplySpokenStrong(TrackInfo track)
+    {
+        if (!_state.AutoMode || !_state.VoiceModeForPodcasts || _spokenSuppressedKey == track.CacheKey)
+            return false;
+        if (SpokenContentDetector.DetectStrong(track, _player) is not { } spoken)
+            return false;
+        ApplySpoken(spoken);
+        return true;
+    }
+
+    private bool TryApplySpokenAfterLookup(TrackInfo track, IReadOnlyList<GenreTag>? tags)
+    {
+        if (!_state.AutoMode || !_state.VoiceModeForPodcasts || _spokenSuppressedKey == track.CacheKey)
+            return false;
+        if (SpokenContentDetector.DetectAfterLookup(track, _player, tags) is not { } spoken)
+            return false;
+        ApplySpoken(spoken);
+        return true;
+    }
+
+    private void ApplySpoken(AudioContext spoken)
+    {
+        _spokenContext = spoken;
+        SyncAudioContext();
+        _state.GenreNotFound = false;
+        SetStatusUnlessInCall("Voice clarity active for spoken audio.");
+        ApplyToApo();
+    }
+
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
         if (_disposed) return;
+        var prevPlayer = _player;
         if (_player != app) _state.PlayerOnDefaultOutput = false;
         _player = app;
         if (track?.CacheKey != _currentKey) Learning.Hide();
@@ -418,16 +536,31 @@ public sealed partial class AutoEqController : IDisposable
         {
             _currentKey = null;
             _currentTrack = null;
+            _spokenContext = null;
+            _spokenSuppressedKey = null;
+            _lastTags = [];
+            SyncAudioContext();
             ClearUndo();
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
             return;
         }
 
-        if (track.CacheKey == _currentKey) return;
+        var sameKey = track.CacheKey == _currentKey;
+        var samePlayer = string.Equals(app, prevPlayer, StringComparison.Ordinal);
+        var sameAlbum = string.Equals(track.Album, _currentTrack?.Album, StringComparison.OrdinalIgnoreCase);
+        if (sameKey && samePlayer && sameAlbum) return;
+
         _currentKey = track.CacheKey;
         _currentTrack = track;
-        ClearUndo();
+        _spokenContext = null;
+        if (!sameKey || !samePlayer) _spokenSuppressedKey = null;
+        if (!sameKey)
+        {
+            _lastTags = [];
+            ClearUndo();
+        }
+        SyncAudioContext();
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
 
@@ -441,22 +574,36 @@ public sealed partial class AutoEqController : IDisposable
         if (_choices.For(track) is { } choice)
         {
             // The user already said what this is: nothing to look up.
+            _spokenContext = null;
+            SyncAudioContext();
             _state.DetectedGenre = choice.Genre;
             _state.GenreNotFound = false;
             if (_state.AutoMode)
             {
-                _state.Status = $"Using {choice.Genre.DisplayName()}, the genre you chose for this {(choice.Scope == ChoiceScope.Song ? "song" : "artist")}{PlusSession}.";
+                SetStatusUnlessInCall($"Using {choice.Genre.DisplayName()}, the genre you chose for this {(choice.Scope == ChoiceScope.Song ? "song" : "artist")}{PlusSession}.");
                 FollowDetected();
             }
-            else _state.Status = AutoOffStatus;
+            else SetStatusUnlessInCall(AutoOffStatus);
+            return;
+        }
+        if (TryApplySpokenStrong(track))
+        {
+            _state.DetectedGenre = null;
             return;
         }
         if (!_state.OnlineLookup)
         {
+            if (TryApplySpokenAfterLookup(track, tags: null))
+            {
+                _state.DetectedGenre = null;
+                return;
+            }
             // Nothing leaves the PC: Auto uses Default for every song.
+            _spokenContext = null;
+            SyncAudioContext();
             _state.DetectedGenre = null;
             _state.GenreNotFound = true;
-            _state.Status = "Online lookup is off: nothing is sent. Auto uses Default for every song.";
+            SetStatusUnlessInCall("Online lookup is off: nothing is sent. Auto uses Default for every song.");
             if (_state.AutoMode) FollowDetected();
             return;
         }
@@ -474,7 +621,7 @@ public sealed partial class AutoEqController : IDisposable
     private async Task LookUpAsync(TrackInfo track, CancellationToken ct)
     {
         _lookingUp = true;
-        _state.Status = "Finding genre…";
+        SetStatusUnlessInCall("Finding genre…");
         GenreResult result;
         try
         {
@@ -486,12 +633,22 @@ public sealed partial class AutoEqController : IDisposable
         }
         if (ct.IsCancellationRequested) return;
 
+        CompleteGenreLookup(track, result);
+    }
+
+    internal void CompleteGenreLookup(TrackInfo track, GenreResult result)
+    {
         _lookingUp = false;
+        _lastTags = result.Tags;
         _state.DetectedGenre = result.Genre;
+        if (TryApplySpokenStrong(track) || TryApplySpokenAfterLookup(track, result.Tags)) return;
+
+        _spokenContext = null;
+        SyncAudioContext();
         _state.GenreNotFound = result.Genre is null;
-        _state.Status = !_state.AutoMode ? AutoOffStatus : result.Genre is null
+        SetStatusUnlessInCall(!_state.AutoMode ? AutoOffStatus : result.Genre is null
             ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
-            : $"{result.Genre.Value.DisplayName()} ({result.Describe()}){PlusSession}";
+            : $"{result.Genre.Value.DisplayName()} ({result.Describe()}){PlusSession}");
         if (_state.AutoMode) FollowDetected();
     }
 
@@ -527,6 +684,9 @@ public sealed partial class AutoEqController : IDisposable
         var undo = CaptureUndo(track);
         if (!TrySave(() => _choices.Set(track, genre, scope))) return;
 
+        _spokenSuppressedKey = _currentKey;
+        _spokenContext = null;
+        SyncAudioContext();
         _state.AutoMode = false;
         _state.ActiveCustom = null;
         _state.Genre = genre;
@@ -616,6 +776,9 @@ public sealed partial class AutoEqController : IDisposable
     public void PickGenre(Genre genre)
     {
         ClearUndo();
+        _spokenSuppressedKey = _currentKey;
+        _spokenContext = null;
+        SyncAudioContext();
         _state.AutoMode = false;
         _state.ActiveCustom = null;
         _state.Genre = genre;
@@ -626,6 +789,9 @@ public sealed partial class AutoEqController : IDisposable
     public void PickCustom(CustomPreset preset)
     {
         ClearUndo();
+        _spokenSuppressedKey = _currentKey;
+        _spokenContext = null;
+        SyncAudioContext();
         _state.AutoMode = false;
         _state.ActiveCustom = preset;
         _state.Status = $"Using your preset \"{preset.Name}\". Turn Auto on to follow the music again.";
@@ -694,13 +860,13 @@ public sealed partial class AutoEqController : IDisposable
         }
     }
 
-    /// <summary>True when bypass cannot be toggled because calibration, comparison, or APO setup owns audio output.</summary>
-    public bool IsBusyForBypass => _state.PreviewGains != null || _disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready;
+    /// <summary>True when bypass cannot be toggled because a call, an edit, calibration, comparison, or APO setup owns audio output.</summary>
+    public bool IsBusyForBypass => !_state.CanBypass || _disposed || _comparing || _profiles.IsCalibrating;
 
-    /// <summary>True when a modal edit, comparison, calibration, or voice turn owns audio output so quick voice should wait.</summary>
+    /// <summary>True when a call, a modal edit, comparison, calibration, or voice turn owns audio output so quick voice should wait.</summary>
     internal bool AssistantOpen { get; set; }
     internal bool QuickVoiceActive { get; set; }
-    public bool IsBusyForQuickVoice => AssistantOpen || _disposed || _comparing || _profiles.IsCalibrating || _listening || _state.PreviewGains != null;
+    public bool IsBusyForQuickVoice => _state.InCall || AssistantOpen || _disposed || _comparing || _profiles.IsCalibrating || _listening || _state.PreviewGains != null;
 
     /// <summary>Toggles instant A/B bypass so the user can compare the original sound against AutoEqualizer.</summary>
     public bool ToggleBypass() => SetBypass(!_state.Bypassed);
@@ -747,13 +913,13 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.Bypassed):
                 if (_state.Adaptive) UpdateMonitor();
                 LayersChanged?.Invoke(this, EventArgs.Empty);
-                _state.Status = _state.Bypassed ? BypassStatusText : "Equalizer active again.";
+                SetStatusUnlessInCall(_state.Bypassed ? BypassStatusText : "Equalizer active again.");
                 break;
             case nameof(AppState.TrueBypass):
                 if (_state.Bypassed)
                 {
                     ApplyToApo(instant: true);
-                    _state.Status = BypassStatusText;
+                    SetStatusUnlessInCall(BypassStatusText);
                 }
                 break;
             case nameof(AppState.SmoothTransitions):
@@ -761,9 +927,18 @@ public sealed partial class AutoEqController : IDisposable
                 break;
             case nameof(AppState.AutoMode):
                 ClearUndo();
-                if (!_state.AutoMode) _state.Status = AutoOffStatus;
-                else if (_currentTrack is { } playing) StartLookup(playing); // Remembered, so usually instant.
-                else FollowDetected();
+                if (!_state.AutoMode)
+                {
+                    _spokenContext = null;
+                    SyncAudioContext();
+                    SetStatusUnlessInCall(AutoOffStatus);
+                }
+                else
+                {
+                    _spokenSuppressedKey = null;
+                    if (_currentTrack is { } playing) StartLookup(playing); // Remembered, so usually instant.
+                    else FollowDetected();
+                }
                 break;
             case nameof(AppState.LowVolumeBoost):
                 _volumeTimer.IsEnabled = _state.LowVolumeBoost;
@@ -771,6 +946,34 @@ public sealed partial class AutoEqController : IDisposable
                 break;
             case nameof(AppState.OnlineLookup):
                 if (_currentTrack is { } track) StartLookup(track);
+                break;
+            case nameof(AppState.PauseForCalls):
+                _callTimer.IsEnabled = _state.PauseForCalls;
+                if (_state.PauseForCalls) RefreshCallState();
+                else
+                {
+                    _callCheck.Cancel();
+                    _callTracker.Reset();
+                    ApplyCallState(AudioContext.None, overridden: false);
+                }
+                break;
+            case nameof(AppState.VoiceModeForPodcasts):
+                if (_state.VoiceModeForPodcasts)
+                {
+                    if (_currentTrack is { } spokenCandidate && _state.AutoMode && _choices.For(spokenCandidate) is null)
+                    {
+                        var applied = TryApplySpokenStrong(spokenCandidate)
+                            || (!_lookingUp && TryApplySpokenAfterLookup(spokenCandidate, _lastTags.Count > 0 ? _lastTags : null));
+                        if (!applied) ApplyToApo();
+                    }
+                }
+                else if (_spokenContext is not null)
+                {
+                    _spokenContext = null;
+                    SyncAudioContext();
+                    if (_state.AutoMode && _currentTrack is { } current) StartLookup(current);
+                    else ApplyToApo();
+                }
                 break;
         }
     }
@@ -797,7 +1000,7 @@ public sealed partial class AutoEqController : IDisposable
     /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
     public IReadOnlyList<SoundLayer> Layers()
     {
-        if (_state.Bypassed)
+        if (_state.InCall || _state.Bypassed)
         {
             var flat = DefaultPresets.For(Genre.Flat).Gains;
             return [new SoundLayer(SoundLayerKind.Preset, flat, flat)];
@@ -816,6 +1019,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         get
         {
+            if (_state.InCall || _state.SpokenMode) return _state.AudioContextDetail;
             var edited = _state.ActiveCustom is null && _state.GenrePresets.IsEdited(_state.Genre) ? ", with your edits" : "";
             if (!_state.AutoMode) return "Picked by you. Auto is off" + edited;
             if (!_state.HasTrack) return "Nothing is playing";
@@ -841,7 +1045,7 @@ public sealed partial class AutoEqController : IDisposable
         var listening = _listening ? ListeningCut : 0;
         var written = bypass && _state.TrueBypass
             ? _apo.ApplyBypass("Bypass (0 dB)", listening)
-            : _apo.Apply(preset, bypass ? "A/B original (level-matched)" : _state.GenreName,
+            : _apo.Apply(preset, bypass ? "A/B original (level-matched)" : PlayingName,
                 listening + (bypass ? preset.MatchCut(active) : Math.Max(0, preset.Preamp - active.Preamp)));
         if (!written) return false;
         _applyTimer.Stop();
@@ -863,6 +1067,14 @@ public sealed partial class AutoEqController : IDisposable
             _glideTimer.Stop();
             return;
         }
+        _applyTimer.Stop();
+
+        // A call comes first. A/B stays remembered and returns when the call ends.
+        if (_state.InCall)
+        {
+            WriteNow(VoiceMode.CallBypassPreset, "Call bypass", _listening ? ListeningCut : 0, appliedGains: null);
+            return;
+        }
 
         if (_state.Bypassed)
         {
@@ -880,46 +1092,44 @@ public sealed partial class AutoEqController : IDisposable
         var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
         if (snap)
         {
-            _glideTimer.Stop();
-            _glide.Snap(preset.Gains, committed: false);
-            if (_apo.Apply(preset, _state.GenreName, extraCut))
-            {
-                _glide.Commit(preset.Gains);
-                _hasWrittenApo = true;
-                _state.AppliedGains = appliedGains;
-                ClearApplyFailure();
-                return;
-            }
-            ScheduleApplyRetry();
+            WriteNow(preset, PlayingName, extraCut, appliedGains);
             return;
         }
 
         _glideGenre = _state.Genre;
-        _glideName = _state.GenreName;
+        _glideName = PlayingName;
         _glideExtraCut = extraCut;
         _glideAppliedGains = appliedGains;
         if (!_glide.Start(preset.Gains, GlideNow()))
         {
-            _glideTimer.Stop();
-            if (_apo.Apply(preset, _state.GenreName, extraCut))
-            {
-                _glide.Commit(preset.Gains);
-                _hasWrittenApo = true;
-                _state.AppliedGains = appliedGains;
-                ClearApplyFailure();
-                return;
-            }
-            _glide.Snap(preset.Gains, committed: false);
-            ScheduleApplyRetry();
+            WriteNow(preset, PlayingName, extraCut, appliedGains);
             return;
         }
 
         if (!_glideTimer.IsEnabled) _glideTimer.Start();
     }
 
+    private string PlayingName => _state.SpokenMode ? "Voice clarity" : _state.GenreName;
+
+    /// <summary>Writes a preset at once, without a glide, and retries if the file is in use.</summary>
+    private void WriteNow(EqPreset preset, string name, double extraCut, IReadOnlyList<double>? appliedGains)
+    {
+        _glideTimer.Stop();
+        _glide.Snap(preset.Gains, committed: false);
+        if (!_apo.Apply(preset, name, extraCut))
+        {
+            ScheduleApplyRetry();
+            return;
+        }
+        _glide.Commit(preset.Gains);
+        _hasWrittenApo = true;
+        _state.AppliedGains = appliedGains;
+        ClearApplyFailure();
+    }
+
     private void OnGlideTick()
     {
-        if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready || _state.Bypassed)
+        if (_disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready || _state.Bypassed || _state.InCall)
         {
             _glideTimer.Stop();
             return;
@@ -980,10 +1190,11 @@ public sealed partial class AutoEqController : IDisposable
     {
         _glideTimer.Stop();
         var pendingWrite = _glide.IsActive || _glide.HasUnappliedTarget || pendingApply || _applyTimer.IsEnabled || _state.Bypassed || _applyFailures > 0;
-        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
-        var preset = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
+        var baseGains = (IReadOnlyList<double>?)_state.ActiveCustom?.Gains ?? _state.GenrePresets.GainsFor(_state.Genre);
+        var preset = EqPreset.Create(_state.Genre, baseGains.ToArray());
         // The file can be in use for a moment. This is the last chance to write it, so wait up to half a second.
         for (var attempt = 0; attempt < 10 && !_apo.Apply(preset, _state.GenreName); attempt++) Thread.Sleep(50);
     }
@@ -1000,7 +1211,9 @@ public sealed partial class AutoEqController : IDisposable
         if (_watchingOutput) MediaDevice.DefaultAudioRenderDeviceChanged -= OnOutputChanged;
         _outputCheck.Cancel();
         _sessionCheck.Cancel();
+        _callCheck.Cancel();
         _sessionTimer.Stop();
+        _callTimer.Stop();
         _idleTimer.Stop();
         _volumeTimer.Stop();
         _applyTimer.Stop();

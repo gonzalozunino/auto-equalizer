@@ -45,6 +45,9 @@ public sealed class AppState : INotifyPropertyChanged
     private string? _hotkeyWarning;
     private bool _bypassed;
     private bool _quickVoiceListening;
+    private bool _pauseForCalls;
+    private bool _voiceModeForPodcasts;
+    private AudioContext _audioContext = AudioContext.None;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -73,8 +76,10 @@ public sealed class AppState : INotifyPropertyChanged
         get => _previewGains;
         set
         {
+            var editing = _previewGains is not null;
             _previewGains = value;
             OnPropertyChanged();
+            if (editing != value is not null) OnPropertyChanged(nameof(CanBypass));
             OnSoundChanged();
         }
     }
@@ -82,7 +87,11 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>Name shown in the genre pill and overlay: the custom preset's name, or the genre.</summary>
     public string GenreName => _activeCustom?.Name ?? _genre.DisplayName();
 
-    public IReadOnlyList<double> Gains => _previewGains ?? (IReadOnlyList<double>?)_activeCustom?.Gains ?? GenrePresets.GainsFor(_genre);
+    public IReadOnlyList<double> Gains =>
+        _previewGains
+        ?? (SpokenMode ? VoiceMode.VoicePreset.Gains : null)
+        ?? (IReadOnlyList<double>?)_activeCustom?.Gains
+        ?? GenrePresets.GainsFor(_genre);
 
     /// <summary>What Sound Assistant adds on top of every preset until it ends, or null.</summary>
     public SoundSession? Session
@@ -92,6 +101,8 @@ public sealed class AppState : INotifyPropertyChanged
         {
             if (!Set(ref _session, value)) return;
             OnPropertyChanged(nameof(HasSession));
+            OnPropertyChanged(nameof(ShowOverlayContext));
+            OnPropertyChanged(nameof(ShowOverlaySession));
             OnSoundChanged();
         }
     }
@@ -178,14 +189,16 @@ public sealed class AppState : INotifyPropertyChanged
         : "Online lookup is off. Using your Default preset.";
 
     /// <summary>Auto is using Default because no genre was found: drives the message and the amber highlight.</summary>
-    public bool ShowNotFound => _genreNotFound && _autoMode;
+    public bool ShowNotFound => _genreNotFound && _autoMode && !SpokenMode && !InCall;
 
     public ApoState ApoState
     {
         get => _apoState;
         set
         {
-            if (Set(ref _apoState, value)) OnPropertyChanged(nameof(ApoNeedsAttention));
+            if (!Set(ref _apoState, value)) return;
+            OnPropertyChanged(nameof(ApoNeedsAttention));
+            OnPropertyChanged(nameof(CanBypass));
         }
     }
 
@@ -250,10 +263,65 @@ public sealed class AppState : INotifyPropertyChanged
     public bool HasHotkeyWarning => !string.IsNullOrEmpty(_hotkeyWarning);
 
     /// <summary>Instant A/B bypass: active preset stays visible, while Equalizer APO plays flat (original sound).</summary>
-    public bool Bypassed { get => _bypassed; set => Set(ref _bypassed, value); }
+    public bool Bypassed
+    {
+        get => _bypassed;
+        set
+        {
+            if (Set(ref _bypassed, value)) OnPropertyChanged(nameof(HearingBypass));
+        }
+    }
+
+    /// <summary>A/B is what plays now. A call takes over without forgetting <see cref="Bypassed"/>, so it returns afterwards.</summary>
+    public bool HearingBypass => _bypassed && !InCall;
+
+    /// <summary>A/B can be switched now: not during a call, while editing a preset or before Equalizer APO is ready.</summary>
+    public bool CanBypass => _apoState == ApoState.Ready && !InCall && _previewGains is null;
 
     /// <summary>True while background quick voice (Ctrl+Shift+F10) is recording.</summary>
     public bool QuickVoiceListening { get => _quickVoiceListening; set => Set(ref _quickVoiceListening, value); }
+
+    /// <summary>Temporarily bypass the equalizer while on a voice or video call.</summary>
+    public bool PauseForCalls { get => _pauseForCalls; set => Set(ref _pauseForCalls, value); }
+
+    /// <summary>Automatically switch to voice clarity for podcasts and audiobooks while Auto is on.</summary>
+    public bool VoiceModeForPodcasts { get => _voiceModeForPodcasts; set => Set(ref _voiceModeForPodcasts, value); }
+
+    /// <summary>Active call bypass or spoken-word voice mode, or <see cref="AudioContext.None"/>.</summary>
+    public AudioContext AudioContext
+    {
+        get => _audioContext;
+        set
+        {
+            if (!Set(ref _audioContext, value ?? AudioContext.None)) return;
+            OnPropertyChanged(nameof(InCall));
+            OnPropertyChanged(nameof(HearingBypass));
+            OnPropertyChanged(nameof(CanBypass));
+            OnPropertyChanged(nameof(SpokenMode));
+            OnPropertyChanged(nameof(HasAudioContext));
+            OnPropertyChanged(nameof(AudioContextLabel));
+            OnPropertyChanged(nameof(AudioContextDetail));
+            OnPropertyChanged(nameof(ShowOverlayContext));
+            OnPropertyChanged(nameof(ShowOverlaySession));
+            OnPropertyChanged(nameof(ShowNotFound));
+            OnSoundChanged();
+        }
+    }
+
+    public bool InCall => _audioContext.Kind == AudioContextKind.Call;
+    public bool SpokenMode => _audioContext.Kind == AudioContextKind.Spoken;
+    public bool HasAudioContext => _audioContext.Kind != AudioContextKind.None;
+    public bool ShowOverlaySession => HasSession && !InCall;
+    public bool ShowOverlayContext => HasAudioContext && !ShowOverlaySession;
+
+    public string AudioContextLabel => _audioContext.Kind switch
+    {
+        AudioContextKind.Call => "EQ paused for call",
+        AudioContextKind.Spoken => "Voice clarity",
+        _ => "",
+    };
+
+    public string AudioContextDetail => _audioContext.Reason;
 
     public double OverlayOpacity
     {

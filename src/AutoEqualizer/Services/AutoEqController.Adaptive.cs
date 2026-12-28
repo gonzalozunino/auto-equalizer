@@ -11,19 +11,19 @@ public sealed partial class AutoEqController
     private PlaybackMonitor? _monitor;
     private int _monitorGeneration;
 
-    private void UpdateMonitor()
+    private void UpdateMonitor(bool applyOnReset = true)
     {
         if (_disposed) return;
-        bool paused = _comparing || _profiles.IsCalibrating || _state.PreviewGains != null || _state.Bypassed;
+        bool paused = _comparing || _profiles.IsCalibrating || _state.PreviewGains != null || _state.Bypassed || _state.InCall;
         if (_state.Adaptive && !paused && _monitor != null) return;
         var generation = ++_monitorGeneration;
         _monitor?.Dispose();
         _monitor = null;
-        ResetAdaptive();
+        ResetAdaptive(applyOnReset);
         if (!_state.Adaptive) return;
         if (paused)
         {
-            _state.AdaptiveStatus = "Paused during preview";
+            _state.AdaptiveStatus = _state.InCall ? "Paused for call" : "Paused during preview";
             return;
         }
         if (!CanCalibrate || _state.Output.EndpointId is not Guid id)
@@ -66,13 +66,13 @@ public sealed partial class AutoEqController
         _state.AdaptiveStatus = "Can't analyze this output. Check Windows sound settings and try again.";
     }
 
-    private void ResetAdaptive()
+    private void ResetAdaptive(bool apply = true)
     {
         _silenceTimer.Stop();
         _adaptive.Reset();
         _state.AdaptiveStatus = _state.Adaptive ? "Waiting for audio" : "Off";
         if (_correction == default) return;
         _correction = default;
-        ApplyToApo();
+        if (apply) ApplyToApo();
     }
 }

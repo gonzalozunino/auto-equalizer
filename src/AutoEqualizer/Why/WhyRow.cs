@@ -15,7 +15,7 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
 
     internal static IReadOnlyList<WhyRow> From(IReadOnlyList<SoundLayer> layers, AppState state, string presetReason, double volume)
     {
-        if (state.Bypassed)
+        if (state.HearingBypass)
         {
             var flat = DefaultPresets.For(Genre.Flat).Gains;
             var (name, why, graph) = state.TrueBypass
@@ -28,6 +28,8 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
             var effect = SoundChange.Describe(layer.Before, layer.After);
             var (name, why, graph) = layer.Kind switch
             {
+                SoundLayerKind.Preset when state.InCall => ("EQ paused for call", state.AudioContextDetail, "EQ paused for call"),
+                SoundLayerKind.Preset when state.SpokenMode => ("Voice clarity", state.AudioContextDetail, "Voice clarity"),
                 SoundLayerKind.Preset => ($"{state.GenreName} preset", presetReason, $"{state.GenreName} preset"),
                 SoundLayerKind.MySound => ("My Sound", $"Your profile for {state.Output.Name}, at {Percent(state.ProfileIntensity ?? 1)}", "With My Sound"),
                 SoundLayerKind.LowVolume => ("Fuller sound at low volume", $"Windows volume is at {Percent(volume)}", "With fuller sound"),

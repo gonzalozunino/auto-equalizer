@@ -58,6 +58,8 @@ public partial class App : Application
             BypassHotkey = _settings.BypassHotkey,
             VoiceHotkey = _settings.VoiceHotkey,
             TrueBypass = _settings.TrueBypass,
+            PauseForCalls = _settings.PauseForCalls,
+            VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
@@ -66,7 +68,8 @@ public partial class App : Application
         _hotkeys = new GlobalHotkeys();
         _hotkeys.BypassPressed += (_, _) =>
         {
-            if (_controller.ToggleBypass() && _main is not { IsActive: true })
+            if (_state.InCall) _quickVoice.ShowCallToast();
+            else if (_controller.ToggleBypass() && _main is not { IsActive: true })
                 _quickVoice.ShowBypassToast(_state.Bypassed);
         };
         _hotkeys.VoicePressed += (_, _) => _quickVoice.Toggle();
@@ -126,7 +129,7 @@ public partial class App : Application
 
     private void CreateTray()
     {
-        _trayBypassItem = new MenuItem { Header = "Bypass EQ (A/B)", IsCheckable = true, IsChecked = _state.Bypassed };
+        _trayBypassItem = new MenuItem { Header = "Bypass EQ (A/B)", IsCheckable = true, IsChecked = _state.Bypassed, IsEnabled = _state.CanBypass };
         _trayBypassItem.Click += (_, _) =>
         {
             if (_controller is null || !_controller.SetBypass(_trayBypassItem.IsChecked))
@@ -166,7 +169,7 @@ public partial class App : Application
     private void UpdateTrayToolTip()
     {
         if (_tray is null) return;
-        _tray.ToolTipText = _state.Bypassed
+        _tray.ToolTipText = _state.HearingBypass
             ? $"AutoEqualizer: {_state.GenreName} (Bypassed)"
             : $"AutoEqualizer: {_state.GenreName}";
     }
@@ -177,7 +180,12 @@ public partial class App : Application
         {
             case nameof(AppState.Bypassed):
                 if (_trayBypassItem is not null) _trayBypassItem.IsChecked = _state.Bypassed;
+                return;
+            case nameof(AppState.HearingBypass):
                 UpdateTrayToolTip();
+                return;
+            case nameof(AppState.CanBypass):
+                if (_trayBypassItem is not null) _trayBypassItem.IsEnabled = _state.CanBypass;
                 return;
             case nameof(AppState.OverlayVisible):
                 // Overlay mode swaps the full window for the small panel, and back.
@@ -207,6 +215,12 @@ public partial class App : Application
                 break;
             case nameof(AppState.LowVolumeBoost):
                 _settings.LowVolumeBoost = _state.LowVolumeBoost;
+                break;
+            case nameof(AppState.PauseForCalls):
+                _settings.PauseForCalls = _state.PauseForCalls;
+                break;
+            case nameof(AppState.VoiceModeForPodcasts):
+                _settings.VoiceModeForPodcasts = _state.VoiceModeForPodcasts;
                 break;
             case nameof(AppState.ShowDnaComparison):
                 _settings.ShowDnaComparison = _state.ShowDnaComparison;
