@@ -91,6 +91,15 @@ public sealed class ApoService
         }
     }
 
+    internal Func<bool>? WriteFilter { get; set; }
+
+    internal void UseConfigDirForTesting(string configDir)
+    {
+        ConfigDir = configDir;
+        State = ApoState.Ready;
+        LastError = null;
+    }
+
     /// <summary>
     /// Writes the preset. APO picks the change up within a moment, no restart needed. False means the file
     /// couldn't be replaced right now (APO had it open): the previous preset stays intact, so just try again.
@@ -98,27 +107,30 @@ public sealed class ApoService
     public bool Apply(EqPreset preset, string? name = null, double extraCutDb = 0)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
+        if (WriteFilter is { } filter && !filter())
+        {
+            LastError = "Simulated APO write failure.";
+            return false;
+        }
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
         var error = ApoConfig.WritePreset(path, preset, name, extraCutDb);
         LastError = error?.Message;
         return error is null;
     }
 
-    /// <summary>Writes a flat bypass (0 dB curve, with optional listening attenuation) while paused for a call.</summary>
+    /// <summary>Writes a flat 0 dB bypass (0 dB preamp) so the user hears the original sound.</summary>
     public bool ApplyBypass(string label, double extraCutDb = 0)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
+        if (WriteFilter is { } filter && !filter())
+        {
+            LastError = "Simulated APO write failure.";
+            return false;
+        }
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
         var error = ApoConfig.WriteBypass(path, label, extraCutDb);
         LastError = error?.Message;
         return error is null;
-    }
-
-    internal void UseConfigDirForTesting(string configDir)
-    {
-        ConfigDir = configDir;
-        State = ApoState.Ready;
-        LastError = null;
     }
 
     /// <summary>

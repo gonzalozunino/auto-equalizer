@@ -54,6 +54,20 @@ public class SettingsTests(WpfThread wpf)
                 Assert.False(window.ReplayTour.IsVisible);
                 window.SettingsSearch.Text = "calibrate";
                 Assert.True(window.CalibrateButton.IsVisible);
+                window.SettingsSearch.Text = "shortcut";
+                await TestDialog.Idle();
+                Assert.Equal(2, VisibleSwitches(window));
+                window.SettingsSearch.Text = "smooth transitions";
+                await TestDialog.Idle();
+                Assert.Equal(1, VisibleSwitches(window));
+                window.SettingsSearch.Text = "true 0 db";
+                await TestDialog.Idle();
+                Assert.True(window.AdvancedPlayback.IsExpanded);
+                Assert.Equal(1, VisibleSwitches(window));
+                controller.RemoveProfile(Guid.NewGuid());
+                await TestDialog.Idle();
+                Assert.StartsWith("Couldn't remove", state.Status);
+                Assert.True(window.SettingsStatus.IsVisible);
                 window.SettingsSearch.Text = "no matching setting";
                 Assert.True(window.NoSettingsResults.IsVisible);
                 window.SettingsNav.SelectedIndex = 1;
@@ -73,6 +87,14 @@ public class SettingsTests(WpfThread wpf)
         }
         finally { folder.Delete(true); }
     });
+
+    private static int VisibleSwitches(DependencyObject parent)
+    {
+        int count = parent is Wpf.Ui.Controls.ToggleSwitch { IsVisible: true } ? 1 : 0;
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+            count += VisibleSwitches(System.Windows.Media.VisualTreeHelper.GetChild(parent, i));
+        return count;
+    }
 
     private static void Snapshot(MainWindow window, int index)
     {

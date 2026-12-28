@@ -15,6 +15,14 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
 
     internal static IReadOnlyList<WhyRow> From(IReadOnlyList<SoundLayer> layers, AppState state, string presetReason, double volume)
     {
+        if (state.HearingBypass)
+        {
+            var flat = DefaultPresets.For(Genre.Flat).Gains;
+            var (name, why, graph) = state.TrueBypass
+                ? ("True bypass (0 dB)", "Diagnostic mode: 0 dB preamp without loudness matching", "True bypass (0 dB)")
+                : ("Original sound (level-matched A/B)", "Hearing the original sound matched to the same loudness", "Original sound (level-matched A/B)");
+            return [new WhyRow(null, name, why, "No change", graph, flat, flat)];
+        }
         var rows = layers.Select(layer =>
         {
             var effect = SoundChange.Describe(layer.Before, layer.After);

@@ -38,6 +38,13 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
+    private bool _smoothTransitions;
+    private bool _bypassHotkey;
+    private bool _voiceHotkey;
+    private bool _trueBypass;
+    private string? _hotkeyWarning;
+    private bool _bypassed;
+    private bool _quickVoiceListening;
     private bool _pauseForCalls;
     private bool _voiceModeForPodcasts;
     private AudioContext _audioContext = AudioContext.None;
@@ -69,8 +76,10 @@ public sealed class AppState : INotifyPropertyChanged
         get => _previewGains;
         set
         {
+            var editing = _previewGains is not null;
             _previewGains = value;
             OnPropertyChanged();
+            if (editing != value is not null) OnPropertyChanged(nameof(CanBypass));
             OnSoundChanged();
         }
     }
@@ -187,7 +196,9 @@ public sealed class AppState : INotifyPropertyChanged
         get => _apoState;
         set
         {
-            if (Set(ref _apoState, value)) OnPropertyChanged(nameof(ApoNeedsAttention));
+            if (!Set(ref _apoState, value)) return;
+            OnPropertyChanged(nameof(ApoNeedsAttention));
+            OnPropertyChanged(nameof(CanBypass));
         }
     }
 
@@ -227,6 +238,49 @@ public sealed class AppState : INotifyPropertyChanged
     public bool Adaptive { get => _adaptive; set => Set(ref _adaptive, value); }
     public string AdaptiveStatus { get => _adaptiveStatus; set => Set(ref _adaptiveStatus, value); }
 
+    /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping (experimental).</summary>
+    public bool SmoothTransitions { get => _smoothTransitions; set => Set(ref _smoothTransitions, value); }
+
+    /// <summary>System-wide A/B bypass shortcut (Ctrl+Shift+F9).</summary>
+    public bool BypassHotkey { get => _bypassHotkey; set => Set(ref _bypassHotkey, value); }
+
+    /// <summary>System-wide quick voice shortcut (Ctrl+Shift+F10). Explicit opt-in.</summary>
+    public bool VoiceHotkey { get => _voiceHotkey; set => Set(ref _voiceHotkey, value); }
+
+    /// <summary>Diagnostic mode: remove preamp loudness matching during A/B bypass (true 0 dB preamp).</summary>
+    public bool TrueBypass { get => _trueBypass; set => Set(ref _trueBypass, value); }
+
+    /// <summary>Non-null when Windows reported a conflict registering one of the global shortcuts.</summary>
+    public string? HotkeyWarning
+    {
+        get => _hotkeyWarning;
+        set
+        {
+            if (Set(ref _hotkeyWarning, value)) OnPropertyChanged(nameof(HasHotkeyWarning));
+        }
+    }
+
+    public bool HasHotkeyWarning => !string.IsNullOrEmpty(_hotkeyWarning);
+
+    /// <summary>Instant A/B bypass: active preset stays visible, while Equalizer APO plays flat (original sound).</summary>
+    public bool Bypassed
+    {
+        get => _bypassed;
+        set
+        {
+            if (Set(ref _bypassed, value)) OnPropertyChanged(nameof(HearingBypass));
+        }
+    }
+
+    /// <summary>A/B is what plays now. A call takes over without forgetting <see cref="Bypassed"/>, so it returns afterwards.</summary>
+    public bool HearingBypass => _bypassed && !InCall;
+
+    /// <summary>A/B can be switched now: not during a call, while editing a preset or before Equalizer APO is ready.</summary>
+    public bool CanBypass => _apoState == ApoState.Ready && !InCall && _previewGains is null;
+
+    /// <summary>True while background quick voice (Ctrl+Shift+F10) is recording.</summary>
+    public bool QuickVoiceListening { get => _quickVoiceListening; set => Set(ref _quickVoiceListening, value); }
+
     /// <summary>Temporarily bypass the equalizer while on a voice or video call.</summary>
     public bool PauseForCalls { get => _pauseForCalls; set => Set(ref _pauseForCalls, value); }
 
@@ -241,6 +295,8 @@ public sealed class AppState : INotifyPropertyChanged
         {
             if (!Set(ref _audioContext, value ?? AudioContext.None)) return;
             OnPropertyChanged(nameof(InCall));
+            OnPropertyChanged(nameof(HearingBypass));
+            OnPropertyChanged(nameof(CanBypass));
             OnPropertyChanged(nameof(SpokenMode));
             OnPropertyChanged(nameof(HasAudioContext));
             OnPropertyChanged(nameof(AudioContextLabel));

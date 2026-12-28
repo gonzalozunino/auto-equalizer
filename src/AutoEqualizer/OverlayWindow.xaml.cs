@@ -11,13 +11,15 @@ public partial class OverlayWindow : Window
 {
     private static readonly double[] OpacityLevels = [1.0, 0.9, 0.75, 0.6, 0.5, 0.4, 0.3];
     private readonly AppState _state;
+    private readonly Func<bool, bool>? _setBypass;
 
     public event EventHandler? HideRequested;
     public event EventHandler? ExitRequested;
 
-    public OverlayWindow(AppState state)
+    public OverlayWindow(AppState state, Func<bool, bool>? setBypass = null)
     {
         _state = state;
+        _setBypass = setBypass;
         DataContext = state;
         InitializeComponent();
 
@@ -29,6 +31,8 @@ public partial class OverlayWindow : Window
         }
         Menu.Opened += (_, _) =>
         {
+            BypassMenuItem.IsChecked = _state.Bypassed;
+            BypassMenuItem.IsEnabled = _state.CanBypass;
             foreach (MenuItem item in OpacityMenu.Items)
                 item.IsChecked = Math.Abs((double)item.Tag - _state.OverlayOpacity) < 0.01;
         };
@@ -39,12 +43,16 @@ public partial class OverlayWindow : Window
             ApplyClickThrough();
         };
         state.PropertyChanged += OnStateChanged;
+        ApplyBypassVisual();
     }
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppState.OverlayClickThrough)) ApplyClickThrough();
+        else if (e.PropertyName == nameof(AppState.HearingBypass)) ApplyBypassVisual();
     }
+
+    private void ApplyBypassVisual() => OverlayEq.Opacity = _state.HearingBypass ? 0.35 : 1;
 
     private void ApplyClickThrough() => NativeMethods.SetClickThrough(this, _state.OverlayClickThrough);
 
@@ -73,6 +81,16 @@ public partial class OverlayWindow : Window
     }
 
     private void OnExpand(object sender, RoutedEventArgs e) => _state.OverlayVisible = false;
+
+    private void OnBypass(object sender, RoutedEventArgs e)
+    {
+        if (_setBypass is not null)
+        {
+            if (!_setBypass(BypassMenuItem.IsChecked)) BypassMenuItem.IsChecked = _state.Bypassed;
+            return;
+        }
+        _state.Bypassed = BypassMenuItem.IsChecked;
+    }
 
     private void OnClickThrough(object sender, RoutedEventArgs e) => _state.OverlayClickThrough = true;
 

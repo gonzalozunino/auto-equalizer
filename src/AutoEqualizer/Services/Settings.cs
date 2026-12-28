@@ -23,6 +23,14 @@ public sealed class Settings
     /// <summary>Raise bass and treble a little when Windows volume is low. Off until the user turns it on.</summary>
     public bool LowVolumeBoost { get; set; }
     public bool ShowDnaComparison { get; set; } = true;
+    /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping (experimental).</summary>
+    public bool SmoothTransitions { get; set; }
+    /// <summary>Register Ctrl+Shift+F9 (A/B bypass) system-wide.</summary>
+    public bool BypassHotkey { get; set; }
+    /// <summary>Register Ctrl+Shift+F10 (quick voice) system-wide. Explicit opt-in since it opens the microphone globally.</summary>
+    public bool VoiceHotkey { get; set; }
+    /// <summary>Diagnostic mode: remove preamp loudness matching during A/B bypass (true 0 dB preamp).</summary>
+    public bool TrueBypass { get; set; }
 
     /// <summary>Temporarily bypasses the equalizer while on a voice or video call. Off until the user turns it on.</summary>
     public bool PauseForCalls { get; set; }

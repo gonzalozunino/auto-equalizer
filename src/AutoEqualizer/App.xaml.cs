@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using AutoEqualizer.Services;
+using AutoEqualizer.SoundDna;
 using Hardcodet.Wpf.TaskbarNotification;
 
 namespace AutoEqualizer;
@@ -24,6 +25,9 @@ public partial class App : Application
     private SetupWindow? _setup;
     private TaskbarIcon? _tray;
     private AutoEqController? _controller;
+    private GlobalHotkeys? _hotkeys;
+    private QuickVoiceController? _quickVoice;
+    private MenuItem? _trayBypassItem;
     private MenuItem? _trayOverlayItem;
     private MenuItem? _trayClickThroughItem;
     private bool _exiting;
@@ -50,14 +54,30 @@ public partial class App : Application
             LowVolumeBoost = _settings.LowVolumeBoost,
             ShowDnaComparison = _settings.ShowDnaComparison,
             OverlayClickThrough = _settings.OverlayClickThrough,
+            SmoothTransitions = _settings.SmoothTransitions,
+            BypassHotkey = _settings.BypassHotkey,
+            VoiceHotkey = _settings.VoiceHotkey,
+            TrueBypass = _settings.TrueBypass,
             PauseForCalls = _settings.PauseForCalls,
             VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
+        _quickVoice = new QuickVoiceController(_state, _controller);
+        _quickVoice.SetEnabled(_state.VoiceHotkey);
+        _hotkeys = new GlobalHotkeys();
+        _hotkeys.BypassPressed += (_, _) =>
+        {
+            if (_state.InCall) _quickVoice.ShowCallToast();
+            else if (_controller.ToggleBypass() && _main is not { IsActive: true })
+                _quickVoice.ShowBypassToast(_state.Bypassed);
+        };
+        _hotkeys.VoicePressed += (_, _) => _quickVoice.Toggle();
+        _state.HotkeyWarning = _hotkeys.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
+
         _main = new MainWindow(_state, _controller);
         _main.ScheduleTour(_settings, _settings.Save);
-        _overlay = new OverlayWindow(_state);
+        _overlay = new OverlayWindow(_state, _controller.SetBypass);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
         _overlay.HideRequested += (_, _) => _overlay.Hide(); // App keeps running in the tray.
         _overlay.ExitRequested += (_, _) => ExitApp();
@@ -109,6 +129,13 @@ public partial class App : Application
 
     private void CreateTray()
     {
+        _trayBypassItem = new MenuItem { Header = "Bypass EQ (A/B)", IsCheckable = true, IsChecked = _state.Bypassed, IsEnabled = _state.CanBypass };
+        _trayBypassItem.Click += (_, _) =>
+        {
+            if (_controller is null || !_controller.SetBypass(_trayBypassItem.IsChecked))
+                _trayBypassItem.IsChecked = _state.Bypassed;
+        };
+
         _trayOverlayItem = new MenuItem { Header = "Overlay mode", IsCheckable = true };
         _trayOverlayItem.Click += (_, _) => _state.OverlayVisible = _trayOverlayItem.IsChecked;
 
@@ -124,6 +151,7 @@ public partial class App : Application
         var menu = new ContextMenu();
         menu.Items.Add(open);
         menu.Items.Add(new Separator());
+        menu.Items.Add(_trayBypassItem);
         menu.Items.Add(_trayOverlayItem);
         menu.Items.Add(_trayClickThroughItem);
         menu.Items.Add(new Separator());
@@ -138,10 +166,27 @@ public partial class App : Application
         _tray.TrayMouseDoubleClick += (_, _) => OpenFullWindow();
     }
 
+    private void UpdateTrayToolTip()
+    {
+        if (_tray is null) return;
+        _tray.ToolTipText = _state.HearingBypass
+            ? $"AutoEqualizer: {_state.GenreName} (Bypassed)"
+            : $"AutoEqualizer: {_state.GenreName}";
+    }
+
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
+            case nameof(AppState.Bypassed):
+                if (_trayBypassItem is not null) _trayBypassItem.IsChecked = _state.Bypassed;
+                return;
+            case nameof(AppState.HearingBypass):
+                UpdateTrayToolTip();
+                return;
+            case nameof(AppState.CanBypass):
+                if (_trayBypassItem is not null) _trayBypassItem.IsEnabled = _state.CanBypass;
+                return;
             case nameof(AppState.OverlayVisible):
                 // Overlay mode swaps the full window for the small panel, and back.
                 if (_state.OverlayVisible)
@@ -183,9 +228,24 @@ public partial class App : Application
             case nameof(AppState.OnlineLookup):
                 _settings.OnlineLookup = _state.OnlineLookup;
                 break;
+            case nameof(AppState.SmoothTransitions):
+                _settings.SmoothTransitions = _state.SmoothTransitions;
+                break;
+            case nameof(AppState.BypassHotkey):
+                _settings.BypassHotkey = _state.BypassHotkey;
+                _state.HotkeyWarning = _hotkeys?.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
+                break;
+            case nameof(AppState.VoiceHotkey):
+                _settings.VoiceHotkey = _state.VoiceHotkey;
+                _quickVoice?.SetEnabled(_state.VoiceHotkey);
+                _state.HotkeyWarning = _hotkeys?.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
+                break;
+            case nameof(AppState.TrueBypass):
+                _settings.TrueBypass = _state.TrueBypass;
+                break;
             case nameof(AppState.GenreName):
                 RememberManualPick();
-                if (_tray is not null) _tray.ToolTipText = $"AutoEqualizer: {_state.GenreName}";
+                UpdateTrayToolTip();
                 break;
             default:
                 return;
@@ -225,6 +285,8 @@ public partial class App : Application
             _main.Close();
         }
         _overlay?.Close();
+        _hotkeys?.Dispose();
+        _quickVoice?.Dispose();
         _tray?.Dispose();
         _controller?.Dispose();
         Shutdown();
@@ -234,11 +296,18 @@ public partial class App : Application
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         base.OnSessionEnding(e);
-        if (!e.Cancel) _controller?.Dispose();
+        if (!e.Cancel)
+        {
+            _hotkeys?.Dispose();
+            _quickVoice?.Dispose();
+            _controller?.Dispose();
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _hotkeys?.Dispose();
+        _quickVoice?.Dispose();
         _tray?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);

@@ -246,6 +246,12 @@
             </ui:TitleBar.Icon>
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <ui:Button x:Name="BypassButton" Margin="4,0,4,0" Padding="10,4" VerticalAlignment="Center"
+                               Background="#2B2B36" BorderBrush="#464656" Foreground="#DCDCE6" CornerRadius="8"
+                               AutomationProperties.Name="Compare original vs AutoEqualizer"
+                               ToolTip="Compare original vs AutoEqualizer" ToolTipService.ShowOnDisabled="True" Click="OnBypass">
+                        <TextBlock x:Name="BypassButtonText" Text="A/B" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </ui:Button>
                     <ui:Button x:Name="AssistantButton" Margin="4,0,10,0" Padding="10,4" VerticalAlignment="Center"
                                Background="#343150" BorderBrush="#56527E" Foreground="#ECEBFF" CornerRadius="8"
                                AutomationProperties.Name="Sound Assistant" ToolTip="Say or type what you're listening for" Click="OnAssistant">
@@ -625,6 +631,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <DockPanel Margin="20,12,20,16">
                 <ui:Button DockPanel.Dock="Right" Content="Done" Appearance="Primary" Padding="20,7"
@@ -714,6 +721,16 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="glide fade">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Smooth EQ transitions (experimental)" IsChecked="{Binding SmoothTransitions, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Smooth EQ transitions (experimental)" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Ease into the new preset when songs or sessions change." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
                             </StackPanel>
                             <StackPanel Tag="Playback">
                                 <TextBlock Text="Calls &amp; speech" Style="{StaticResource SectionTitle}" />
@@ -747,6 +764,16 @@
                                             <StackPanel>
                                                 <TextBlock Text="Clear genre cache" FontWeight="SemiBold" FontSize="15" />
                                                 <TextBlock x:Name="CacheHint" Text="Remove saved genre lookups from this PC." Style="{StaticResource SettingHint}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource SettingsRow}" Tag="a/b original compare">
+                                        <DockPanel>
+                                            <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                             AutomationProperties.Name="True 0 dB bypass (not level-matched)" IsChecked="{Binding TrueBypass, Mode=TwoWay}" />
+                                            <StackPanel>
+                                                <TextBlock Text="True 0 dB bypass (not level-matched)" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                                <TextBlock Text="A/B plays the original sound without matching its loudness, so it can sound louder than your presets." Style="{StaticResource SettingHint}" />
                                             </StackPanel>
                                         </DockPanel>
                                     </Border>
@@ -834,6 +861,31 @@
                                 </Border>
                             </StackPanel>
                             <StackPanel Tag="App &amp; help">
+                                <TextBlock Text="Shortcuts" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="hotkey keyboard bypass original compare">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Global A/B shortcut (Ctrl+Shift+F9)" IsChecked="{Binding BypassHotkey, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Global A/B shortcut (Ctrl+Shift+F9)" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Compare the original sound with AutoEqualizer from any app." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="hotkey keyboard microphone assistant">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Global voice shortcut (Ctrl+Shift+F10)" IsChecked="{Binding VoiceHotkey, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Global voice shortcut (Ctrl+Shift+F10)" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Open the microphone and talk to Sound Assistant from any app." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <TextBlock Text="{Binding HotkeyWarning}" FontSize="13.5" Foreground="{StaticResource Amber}" Margin="1,5,0,0" TextWrapping="Wrap"
+                                           Visibility="{Binding HasHotkeyWarning, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <StackPanel Tag="App &amp; help">
                                 <TextBlock Text="Help" Style="{StaticResource SectionTitle}" />
                                 <Border Style="{StaticResource SettingsRow}" Tag="tutorial">
                                     <DockPanel>
@@ -860,6 +912,11 @@
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
+            <!-- The main view's status line is hidden with it. Failed actions must still be explained here. -->
+            <Border x:Name="SettingsStatus" Grid.Row="2" BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0" Padding="20,9,20,11">
+                <TextBlock Text="{Binding Status}" FontSize="14.5" Foreground="{StaticResource Hint}" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+            </Border>
         </Grid>
         <learning:LearningCard x:Name="PreferenceCard" Grid.Row="2" Margin="20,0,20,16"
                                LayoutTransform="{Binding LayoutTransform, ElementName=Body}" />
