@@ -24,6 +24,12 @@ public sealed class Settings
     public bool LowVolumeBoost { get; set; }
     public bool ShowDnaComparison { get; set; } = true;
 
+    /// <summary>Temporarily bypasses the equalizer while on a voice or video call. Off until the user turns it on.</summary>
+    public bool PauseForCalls { get; set; }
+
+    /// <summary>Automatically switches to a clearer voice curve for podcasts and audiobooks while Auto is on. Off until the user turns it on.</summary>
+    public bool VoiceModeForPodcasts { get; set; }
+
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }
 

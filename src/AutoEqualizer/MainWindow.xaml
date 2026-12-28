@@ -355,6 +355,58 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <!-- Active call bypass or spoken-word voice clarity indicator -->
+                        <Border x:Name="AudioContextChip" Height="28" Margin="0,5,12,0" Padding="10,0,11,0" CornerRadius="14"
+                                BorderThickness="1" HorizontalAlignment="Left"
+                                ToolTip="{Binding AudioContextDetail}"
+                                AutomationProperties.Name="{Binding AudioContextLabel}"
+                                Visibility="{Binding HasAudioContext, Converter={StaticResource BoolToVisibility}}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="#1E3538" />
+                                    <Setter Property="BorderBrush" Value="#3E7C84" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding InCall}" Value="True">
+                                            <Setter Property="Background" Value="#3B2E1A" />
+                                            <Setter Property="BorderBrush" Value="#8F6A2E" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DockPanel VerticalAlignment="Center">
+                                <Button x:Name="ResumeEqButton" DockPanel.Dock="Right" Style="{StaticResource ChipButton}"
+                                        Padding="8,0,6,0" Margin="6,0,-6,0" Click="OnOverrideCall"
+                                        Visibility="{Binding InCall, Converter={StaticResource BoolToVisibility}}"
+                                        AutomationProperties.Name="Resume EQ for this call" ToolTip="Resume EQ for this call">
+                                    <TextBlock Text="Resume EQ" FontSize="12" FontWeight="SemiBold" Foreground="#FFDF9E" VerticalAlignment="Center" />
+                                </Button>
+                                <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="#7CE0EA" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding InCall}" Value="True">
+                                                    <Setter Property="Fill" Value="#FFCF7A" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#B5EFF5" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding InCall}" Value="True">
+                                                    <Setter Property="Foreground" Value="#FFDF9E" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                    <Run Text="{Binding AudioContextLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding AudioContextDetail, Mode=OneWay}" />
+                                </TextBlock>
+                            </DockPanel>
+                        </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
                                     Visibility="{Binding ShowNotFound, Converter={StaticResource BoolToVisibility}}">
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{StaticResource Amber}"
@@ -533,118 +585,6 @@
                 </DockPanel>
             </Border>
 
-            <!-- Settings -->
-            <Border x:Name="SettingsPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
-                    Background="{StaticResource CardBg}" CornerRadius="10" Padding="16,14">
-                <!-- Scrolls when the window is too short to show every setting. -->
-                <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" Margin="0,0,-14,0">
-                <StackPanel Margin="0,0,14,0">
-                    <DockPanel>
-                        <ui:Button DockPanel.Dock="Right" Content="Done" Click="OnSettingsDone" />
-                        <TextBlock Text="Settings" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <TextBlock Text="Default audio output" FontSize="15.5" FontWeight="SemiBold" Margin="0,10,0,0" />
-                    <TextBlock Text="{Binding Output.Name}" FontSize="15" Foreground="#B4B4FF"
-                               TextWrapping="Wrap" Margin="0,4,0,0" />
-                    <TextBlock Text="{Binding Output.Details}" FontSize="14" Foreground="{StaticResource Muted}"
-                               TextWrapping="Wrap" Margin="0,4,0,0" />
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
-                    <DockPanel x:Name="CalibrationRow">
-                        <ui:Button x:Name="CalibrateButton" DockPanel.Dock="Right" Appearance="Primary"
-                                   Margin="16,0,0,0" VerticalAlignment="Center" Click="OnCalibrate"
-                                   AutomationProperties.Name="Calibrate My Sound for this output" />
-                        <StackPanel>
-                            <TextBlock Text="My Sound" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock x:Name="CalibrationInfo" FontSize="14" Foreground="{StaticResource Muted}"
-                                       TextWrapping="Wrap" Margin="0,4,0,0" />
-                            <TextBlock x:Name="RemoveProfileLink" Visibility="Collapsed" FontSize="14" Margin="0,6,0,0">
-                                <Hyperlink Click="OnRemoveProfile" Foreground="#FFADAB"><Run x:Name="RemoveProfileText" Text="Remove profile" /></Hyperlink>
-                            </TextBlock>
-                        </StackPanel>
-                    </DockPanel>
-                    <learning:LearningSettings x:Name="LearningSection" Margin="0,14,0,4" Visibility="Collapsed" />
-                    <DockPanel Margin="0,10,0,0">
-                        <ui:ToggleSwitch x:Name="ComparisonToggle" DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center"
-                                         AutomationProperties.Name="Show My Sound comparison"
-                                         IsChecked="{Binding ShowDnaComparison, Mode=TwoWay}" />
-                        <StackPanel>
-                            <TextBlock Text="Show My Sound comparison" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock Text="Show both curves and intensity controls when this output has a profile. Hiding them keeps your sound unchanged."
-                                       Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-                    </DockPanel>
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10,0,0" />
-                    <Grid Margin="0,10,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="Look up genres online" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Text="Sends the playing song's title and artist to Apple's iTunes Search API to find its genre. Nothing else is sent. When off, nothing leaves your PC and Auto uses your Default preset for every song." />
-                            <TextBlock Margin="0,6,0,0" FontSize="14">
-                                <Hyperlink NavigateUri="https://github.com/gonzalozunino/auto-equalizer/blob/main/PRIVACY.md"
-                                           RequestNavigate="OnOpenLink" Foreground="#8C8CFF">Privacy policy</Hyperlink>
-                            </TextBlock>
-                        </StackPanel>
-                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
-                                         AutomationProperties.Name="Look up genres online" IsChecked="{Binding OnlineLookup}" />
-                    </Grid>
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="Fuller sound at low volume" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Text="Adds a little bass and treble when Windows volume is low, because quiet music sounds thin. At normal volume nothing changes." />
-                        </StackPanel>
-                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
-                                         AutomationProperties.Name="Fuller sound at low volume" IsChecked="{Binding LowVolumeBoost}" />
-                    </Grid>
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" FontSize="15.5" FontWeight="Bold" Foreground="#B4B4FF"
-                                   Text="{Binding OverlayOpacity, StringFormat={}{0:P0}}" />
-                        <TextBlock Text="Overlay opacity" FontSize="15.5" FontWeight="SemiBold" />
-                    </DockPanel>
-                    <TextBlock Text="How solid the overlay looks over other windows. You can also change it from the overlay's right-click menu."
-                               FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                    <DockPanel Margin="0,10,0,0">
-                        <TextBlock DockPanel.Dock="Left" Text="30%" FontSize="13" Foreground="{StaticResource Muted}" Width="36"
-                                   VerticalAlignment="Center" />
-                        <TextBlock DockPanel.Dock="Right" Text="100%" FontSize="13" Foreground="{StaticResource Muted}" Width="40"
-                                   TextAlignment="Right" VerticalAlignment="Center" />
-                        <Slider Minimum="0.3" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05"
-                                LargeChange="0.1" IsMoveToPointEnabled="True" VerticalAlignment="Center"
-                                AutomationProperties.Name="Overlay opacity"
-                                Value="{Binding OverlayOpacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="Clear genre cache" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock Text="Forgets the genres already found. They are only stored on this PC." FontSize="14"
-                                       Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ui:Button Grid.Column="1" Content="Clear" Margin="16,0,0,0" VerticalAlignment="Center" Click="OnClearCache" />
-                    </Grid>
-                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,12" />
-                    <WrapPanel>
-                        <ui:Button x:Name="ReplayTour" Content="Replay tutorial" Click="OnReplayTour" Margin="0,0,8,4" />
-                        <ui:Button x:Name="ReplayNews" Content="What's new" Click="OnReplayNews" Margin="0,0,0,4" />
-                    </WrapPanel>
-                </StackPanel>
-                </ScrollViewer>
-            </Border>
-
             <Grid x:Name="StatusLine" Grid.Row="4" Margin="2,12,0,0" HorizontalAlignment="Left">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -655,6 +595,270 @@
                            Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}">
                     <Hyperlink Click="OnUndo" Foreground="#B4B4FF" TextDecorations="{x:Null}">Undo</Hyperlink>
                 </TextBlock>
+            </Grid>
+        </Grid>
+        <!-- Settings occupies the full client area. Search filters the same rows as navigation. -->
+        <Grid x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" Background="#1E1E24"
+              LayoutTransform="{Binding LayoutTransform, ElementName=Body}" KeyDown="OnSettingsKey">
+            <Grid.Resources>
+                <Style x:Key="SectionTitle" TargetType="TextBlock">
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="FontSize" Value="13.5" />
+                    <Setter Property="Foreground" Value="{StaticResource Hint}" />
+                    <Setter Property="Margin" Value="1,18,0,7" />
+                </Style>
+                <Style x:Key="SettingsRow" TargetType="Border">
+                    <Setter Property="Background" Value="{StaticResource CardBg}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource CardBorder}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="Padding" Value="15,12" />
+                    <Setter Property="Margin" Value="0,0,0,3" />
+                </Style>
+                <Style x:Key="SettingHint" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="13.5" />
+                    <Setter Property="Foreground" Value="{StaticResource Muted}" />
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                    <Setter Property="Margin" Value="0,3,0,0" />
+                </Style>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition />
+            </Grid.RowDefinitions>
+            <DockPanel Margin="20,12,20,16">
+                <ui:Button DockPanel.Dock="Right" Content="Done" Appearance="Primary" Padding="20,7"
+                           Margin="12,0,0,0" Click="OnSettingsDone" />
+                <TextBlock Text="Settings" FontWeight="SemiBold" FontSize="24" VerticalAlignment="Center" Margin="0,0,12,0" />
+                <ui:TextBox x:Name="SettingsSearch" PlaceholderText="Find a setting"
+                            Width="220" Background="#30303B" Foreground="White" HorizontalAlignment="Right" AutomationProperties.Name="Find a setting"
+                            Icon="{ui:SymbolIcon Search24}" TextChanged="OnSettingsSearch" />
+            </DockPanel>
+            <Grid Grid.Row="1" MaxWidth="1100">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition />
+                </Grid.ColumnDefinitions>
+                <DockPanel Width="184" Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Bottom" Margin="20,12,14,10">
+                        <TextBlock Text="Default output" Style="{StaticResource SettingHint}" />
+                        <TextBlock Text="{Binding Output.Name}" FontWeight="SemiBold" Margin="0,4,0,0" MaxHeight="56"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Output.Name}" />
+                    </StackPanel>
+                    <ListBox x:Name="SettingsNav" SelectedIndex="0" Margin="10,8" BorderThickness="0" Background="Transparent"
+                             AutomationProperties.Name="Settings categories" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="OnSettingsCategory">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Tile" Height="44" Background="Transparent" CornerRadius="7" Margin="0,2">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="Bar" Width="3" Height="22" CornerRadius="2" />
+                                                    <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                                               FontSize="17" Margin="11,0" VerticalAlignment="Center" />
+                                                    <ContentPresenter VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Tile" Property="Background" Value="{StaticResource CardBg}" />
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Tile" Property="Background" Value="#37364B" />
+                                                    <Setter TargetName="Bar" Property="Background" Value="#B4B4FF" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBoxItem Content="Playback" Tag="&#xE9D9;" />
+                        <ListBoxItem x:Name="MySoundCategory" Content="My Sound" Tag="&#xE9E9;" />
+                        <ListBoxItem Content="App &amp; help" Tag="&#xE897;" />
+                    </ListBox>
+                </DockPanel>
+                <Border Grid.Column="1" BorderBrush="{StaticResource CardBorder}" BorderThickness="1,0,0,0" />
+                <ScrollViewer Grid.Column="1" x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="20,12,20,20">
+                        <TextBlock x:Name="SettingsHeading" FontSize="21" FontWeight="SemiBold" />
+                        <ContentControl x:Name="SetupSlot" HorizontalContentAlignment="Stretch" />
+                        <TextBlock x:Name="NoSettingsResults" Text="No matches. Try genre, voice or overlay."
+                                   Style="{StaticResource SettingHint}" Visibility="Collapsed" />
+                        <StackPanel x:Name="SettingsGroups">
+                            <StackPanel Tag="Playback">
+                                <TextBlock Text="Automatic EQ" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="itunes privacy">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Look up genres online" IsChecked="{Binding OnlineLookup, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Look up genres online" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Send song titles and artists to Apple to find a matching preset. When off, Auto uses your Default preset." Style="{StaticResource SettingHint}" />
+                                            <TextBlock FontSize="13" Margin="0,4,0,0">
+                                                <Hyperlink NavigateUri="https://github.com/gonzalozunino/auto-equalizer/blob/main/PRIVACY.md"
+                                                           RequestNavigate="OnOpenLink" Foreground="#B4B4FF">Privacy policy</Hyperlink>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="boost loudness">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Fuller sound at low volume" IsChecked="{Binding LowVolumeBoost, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Fuller sound at low volume" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Bring back bass and treble when you turn the volume down." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Tag="Playback">
+                                <TextBlock Text="Calls &amp; speech" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="teams zoom discord microphone">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Pause EQ during calls" IsChecked="{Binding PauseForCalls, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Pause EQ during calls" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Resume when the call ends. Detection uses session info without recording audio." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Voice clarity for podcasts" IsChecked="{Binding VoiceModeForPodcasts, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Voice clarity for podcasts" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Make speech clearer in podcasts and audiobooks in Auto mode." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <Expander x:Name="AdvancedPlayback" Header="Advanced playback" Margin="0,12,0,0"
+                                      Background="{StaticResource CardBg}" Foreground="#B4B4FF" HorizontalContentAlignment="Stretch">
+                                <StackPanel>
+                                    <Border Style="{StaticResource SettingsRow}" Tag="clear genre cache">
+                                        <DockPanel>
+                                            <ui:Button Content="Clear" DockPanel.Dock="Right" Margin="12,0,0,0" Click="OnClearCache" VerticalAlignment="Center" />
+                                            <StackPanel>
+                                                <TextBlock Text="Clear genre cache" FontWeight="SemiBold" FontSize="15" />
+                                                <TextBlock x:Name="CacheHint" Text="Remove saved genre lookups from this PC." Style="{StaticResource SettingHint}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Expander>
+                            <StackPanel Tag="My Sound">
+                                <TextBlock Text="Default audio output" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="device speaker headphones profile">
+                                    <DockPanel>
+                                        <TextBlock Text="&#xE767;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#B4B4FF"
+                                                   FontSize="26" Margin="0,0,16,0" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Output.Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Output.Details}" Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Tag="My Sound">
+                                <TextBlock Text="Sound profile" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="dna recalibrate remove intensity">
+                                    <DockPanel x:Name="CalibrationRow">
+                                        <ui:Button x:Name="CalibrateButton" DockPanel.Dock="Right" Appearance="Primary"
+                                                   Margin="16,0,0,0" VerticalAlignment="Center" Click="OnCalibrate"
+                                                   AutomationProperties.Name="Calibrate My Sound for this output" />
+                                        <StackPanel>
+                                            <TextBlock Text="Calibrate My Sound" FontSize="15.5" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="CalibrationInfo" FontSize="14" Foreground="{StaticResource Muted}"
+                                                       TextWrapping="Wrap" Margin="0,4,0,0" />
+                                            <TextBlock x:Name="RemoveProfileLink" Visibility="Collapsed" FontSize="14" Margin="0,6,0,0">
+                                                <Hyperlink Click="OnRemoveProfile" Foreground="#FFADAB"><Run x:Name="RemoveProfileText" Text="Remove profile" /></Hyperlink>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="dna">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch x:Name="ComparisonToggle" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Show My Sound comparison" IsChecked="{Binding ShowDnaComparison, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Show My Sound comparison" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Show both curves and intensity controls without changing your sound." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Tag="My Sound">
+                                <TextBlock Text="Personalization" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="learn from saved presets preferences forget all genre">
+                                    <StackPanel>
+                                        <learning:LearningSettings x:Name="LearningSection" Visibility="Collapsed" />
+                                        <TextBlock x:Name="LearningHint" Text="Calibrate My Sound to learn from saved presets on this output."
+                                                   Style="{StaticResource SettingHint}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Tag="App &amp; help">
+                                <TextBlock Text="Overlay" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="transparency preview">
+                                    <StackPanel>
+                                        <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" FontSize="15.5" FontWeight="Bold" Foreground="#B4B4FF"
+                                                           Text="{Binding OverlayOpacity, StringFormat={}{0:P0}}" />
+                                            <TextBlock Text="Overlay opacity" FontSize="15.5" FontWeight="SemiBold" />
+                                        </DockPanel>
+                                        <TextBlock Text="Preview how the overlay looks over other windows."
+                                                   FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        <DockPanel Margin="0,10,0,0">
+                                            <TextBlock DockPanel.Dock="Left" Text="30%" FontSize="13" Foreground="{StaticResource Muted}" Width="36"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock DockPanel.Dock="Right" Text="100%" FontSize="13" Foreground="{StaticResource Muted}" Width="40"
+                                                       TextAlignment="Right" VerticalAlignment="Center" />
+                                            <Slider x:Name="OpacitySlider" Minimum="0.3" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" SmallChange="0.05"
+                                                    LargeChange="0.1" IsMoveToPointEnabled="True" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="Overlay opacity"
+                                                    Value="{Binding OverlayOpacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                        </DockPanel>
+                                        <Border CornerRadius="8" Margin="0,12,0,0" Padding="18" Background="{StaticResource EqGradient}">
+                                            <Border x:Name="OverlayPreview" CornerRadius="8" Padding="18,12" Background="#191920"
+                                                    Opacity="{Binding OverlayOpacity}" MaxWidth="280">
+                                                <TextBlock Text="{Binding GenreName, StringFormat='AutoEqualizer  ·  {0}'}" TextTrimming="CharacterEllipsis" />
+                                            </Border>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Tag="App &amp; help">
+                                <TextBlock Text="Help" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="tutorial">
+                                    <DockPanel>
+                                        <ui:Button x:Name="ReplayTour" Content="Replay tutorial" Click="OnReplayTour" DockPanel.Dock="Right"
+                                                   Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Text="Quick Start" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Take the guided tour again." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="news updates tour">
+                                    <DockPanel>
+                                        <ui:Button x:Name="ReplayNews" Content="View tour" Click="OnReplayNews" DockPanel.Dock="Right"
+                                                   Margin="10,0,0,0" VerticalAlignment="Center" />
+                                        <StackPanel>
+                                            <TextBlock Text="What’s new" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Explore the latest changes." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
         <learning:LearningCard x:Name="PreferenceCard" Grid.Row="2" Margin="20,0,20,16"

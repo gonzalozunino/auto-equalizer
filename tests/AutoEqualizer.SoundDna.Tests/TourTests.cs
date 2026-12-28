@@ -147,6 +147,21 @@ public class TourTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task Replay_returns_to_the_original_settings_search_after_showing_my_sound() => Run("0.4.0", async (window, _) =>
+    {
+        await Click(window.SettingsButton);
+        window.SettingsSearch.Text = "quick start";
+        Assert.True(window.ReplayTour.IsVisible);
+        await Click(window.ReplayTour);
+        for (int i = 1; i < 6; i++) await Click(window.Tour.Next);
+        Assert.True(window.CalibrationRow.IsVisible);
+        await Click(window.Tour.Dismiss);
+        Assert.Equal("quick start", window.SettingsSearch.Text);
+        Assert.True(window.ReplayTour.IsVisible);
+        Assert.False(window.CalibrationRow.IsVisible);
+    });
+
+    [Fact]
     public Task Maintenance_upgrade_without_a_marker_keeps_manual_replay() => Run(null, async (window, settings) =>
     {
         Assert.False(window.Tour.IsVisible);

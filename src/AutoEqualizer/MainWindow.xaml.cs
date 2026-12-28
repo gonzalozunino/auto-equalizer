@@ -64,7 +64,7 @@ public partial class MainWindow : FluentWindow
         PreferenceCard.Model = LearningSection.Model = _controller.Learning;
         PreferenceCard.IsVisibleChanged += (_, _) =>
             StatusLine.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        Body.SizeChanged += (_, _) => UpdateSettingsHeight();
+        Body.SizeChanged += (_, _) => UpdateWhyHeight();
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
@@ -150,14 +150,14 @@ public partial class MainWindow : FluentWindow
         }
         if (wide == _isWide)
         {
-            UpdateSettingsHeight();
+            UpdateWhyHeight();
             return;
         }
         _isWide = wide;
 
-        // Wide: song and EQ on the left, presets (or the editor / settings) in a column on the right.
+        // Wide: song and EQ on the left, presets (or the editor / explanation) in a column on the right.
         SideColumn.Width = wide ? new GridLength(760) : new GridLength(0);
-        foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, SettingsPanel, WhyPanel })
+        foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, WhyPanel })
         {
             Grid.SetColumn(panel, wide ? 1 : 0);
             Grid.SetRow(panel, wide ? 0 : 3);
@@ -169,17 +169,15 @@ public partial class MainWindow : FluentWindow
         Resources["TileHeight"] = wide ? 120.0 : 86.0;
         RefreshSelection();
         UpdateTrackHeight();
-        UpdateSettingsHeight();
+        UpdateWhyHeight();
     }
 
-    /// <summary>Keeps Settings and the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
-    private void UpdateSettingsHeight()
+    /// <summary>Keeps the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
+    private void UpdateWhyHeight()
     {
         if (Body.Parent is not Grid root) return;
         var free = root.RowDefinitions[1].ActualHeight / _scale - Body.Margin.Top - Body.Margin.Bottom - Body.RowDefinitions[4].ActualHeight;
-        var padding = SettingsPanel.Margin.Top + SettingsPanel.Padding.Top + SettingsPanel.Padding.Bottom;
         if (_isWide != true) free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
-        SettingsScroll.MaxHeight = Math.Max(120, free - padding);
         WhyPanel.MaxHeight = Math.Max(150, free - WhyPanel.Margin.Top);
     }
 
@@ -426,8 +424,8 @@ public partial class MainWindow : FluentWindow
         EditorResetButton.Visibility = genre ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(EditorActions, genre ? 0 : 1);
         EditorActions.Margin = new Thickness(0, genre ? 0 : 10, 0, 0);
+        if (SettingsPanel.Visibility == Visibility.Visible) CloseSettings();
         BrowsePanel.Visibility = Visibility.Collapsed;
-        SettingsPanel.Visibility = Visibility.Collapsed;
         CloseWhy(browse: false);
         EditorPanel.Visibility = Visibility.Visible;
         RefreshSongButton();
@@ -465,10 +463,11 @@ public partial class MainWindow : FluentWindow
 
     private void OnAssistant(object sender, RoutedEventArgs e)
     {
+        if (_state.InCall) return;
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         var draft = _controller.DraftCurrent();
         var basis = _controller.SessionBasis();
-        Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
+        Genre? source = _state.ActiveCustom == null ? draft.Source : null;
         var dialog = new AssistantWindow(new AssistantHost
         {
             Preset = _state.GenreName,
@@ -481,7 +480,8 @@ public partial class MainWindow : FluentWindow
         }) { Owner = this };
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName == nameof(AppState.Output)) dialog.Close();
+            if (args.PropertyName == nameof(AppState.Output) ||
+                (args.PropertyName == nameof(AppState.InCall) && _state.InCall)) dialog.Close();
         }
         _state.PropertyChanged += OnOutputChanged;
         try
@@ -515,7 +515,7 @@ public partial class MainWindow : FluentWindow
         _editingGenre = null;
         _editorDraft = assistantDraft ?? (preset is null ? _controller.DraftCurrent() : _controller.Draft(preset.Source, preset.Gains));
         Genre? source = assistantDraft != null ? assistantGenre :
-            preset == null && _state.ActiveCustom == null ? _state.Genre : null;
+            preset == null && _state.ActiveCustom == null ? _editorDraft.Source : null;
         _learnOnSave = _controller.BeginLearningEdit(source, _editorDraft.Start);
         LoadSliders(suggestion ?? _editorDraft.Start);
 
@@ -542,7 +542,7 @@ public partial class MainWindow : FluentWindow
         _learnOnSave = null;
         _editorDraft = null;
         _endSessionOnSave = false;
-        AssistantButton.IsEnabled = true;
+        AssistantButton.IsEnabled = !_state.InCall;
         _isEditorOpen = false;
         _editing = null;
         _editingGenre = null;
@@ -610,7 +610,8 @@ public partial class MainWindow : FluentWindow
     {
         // Its reasons depend on the song, Auto and the output, and every change to those also updates one of these.
         if (e.PropertyName is nameof(AppState.Status) or nameof(AppState.GenreName) or nameof(AppState.Output)
-            or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)) RefreshWhy();
+            or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)
+            or nameof(AppState.AudioContext)) RefreshWhy();
         switch (e.PropertyName)
         {
             case nameof(AppState.CanUndo) when _state.CanUndo:
@@ -635,6 +636,11 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.HasTrack):
                 GenreMenu.IsOpen = false; // It was about the previous song.
                 RefreshSongButton();
+                break;
+            case nameof(AppState.AudioContext):
+                AssistantButton.IsEnabled = !_state.InCall && !_isEditorOpen;
+                RefreshSongButton();
+                RefreshCalibration();
                 break;
             case nameof(AppState.ApoState):
             case nameof(AppState.Output):
@@ -805,7 +811,7 @@ public partial class MainWindow : FluentWindow
     private void RefreshSongButton()
     {
         // While a preset is being edited, the graph belongs to the editor.
-        SongButton.IsEnabled = CoverButton.IsEnabled = WhyPanel.IsOpen || (_state.HasTrack && !_isEditorOpen);
+        SongButton.IsEnabled = CoverButton.IsEnabled = WhyPanel.IsOpen || ((_state.HasTrack || _state.InCall) && !_isEditorOpen);
         SongButton.ToolTip = CoverButton.ToolTip = WhyPanel.IsOpen ? "Back to presets" : "See why it sounds this way";
         SongArrow.RenderTransform = WhyPanel.IsOpen ? new ScaleTransform(1, -1) : Transform.Identity;
     }
@@ -819,7 +825,7 @@ public partial class MainWindow : FluentWindow
         }
         if (SettingsPanel.Visibility == Visibility.Visible) CloseSettings();
         BrowsePanel.Visibility = Visibility.Collapsed;
-        UpdateSettingsHeight();
+        UpdateWhyHeight();
         WhyPanel.Open(WhyRows());
         UpdateComparison();
         RefreshSongButton();
@@ -907,6 +913,8 @@ public partial class MainWindow : FluentWindow
         DnaPlayback.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(12, 0, 4, 0);
     }
 
+    private void OnOverrideCall(object sender, RoutedEventArgs e) => _controller.OverrideCall();
+
     private void RefreshCalibration()
     {
         RefreshLearning();
@@ -916,9 +924,11 @@ public partial class MainWindow : FluentWindow
         CalibrateButton.Content = _state.ProfileIntensity.HasValue ? "Recalibrate" : "Calibrate";
         CalibrationInfo.Text = _controller.ProfileLoadFailed ? "Couldn’t read this profile. Reopen Settings to retry, or start over to calibrate again. Your file is unchanged."
             : !_controller.CanCalibrate
-            ? _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
-                ? "Set up Equalizer APO on the default output to calibrate."
-                : "Restart AutoEqualizer to reconnect to Windows audio notifications."
+            ? _state.InCall
+                ? "Equalizer is paused for your call. End or override the call to calibrate."
+                : _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
+                    ? "Set up Equalizer APO on the default output to calibrate."
+                    : "Restart AutoEqualizer to reconnect to Windows audio notifications."
             : _state.ProfileIntensity is double intensity
                 ? $"{(_state.ProfileEnabled ? "On" : "Off")} · {intensity:P0} intensity. Recalibrating keeps learned preferences."
                 : "Compare up to 12 pairs to personalize the sound of this output.";
@@ -927,7 +937,8 @@ public partial class MainWindow : FluentWindow
     private void RefreshLearning()
     {
         LearningSection.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
-        LearningSection.IsEnabled = _controller.CanCalibrate;
+        LearningHint.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Collapsed : Visibility.Visible;
+        LearningSection.IsEnabled = _controller.CanEditProfile;
     }
 
     private async void OnRemoveProfile(object sender, RoutedEventArgs e)
@@ -999,8 +1010,15 @@ public partial class MainWindow : FluentWindow
         BrowsePanel.Visibility = Visibility.Collapsed;
         RefreshCalibration();
         if (refreshOutput) _controller.RefreshOutput();
-        UpdateSettingsHeight();
+        Body.Visibility = Visibility.Collapsed;
+        // Move the existing setup actions with the active view so they keep their state.
+        if (Body.Children.Contains(ApoBanner))
+        {
+            Body.Children.Remove(ApoBanner);
+            SetupSlot.Content = ApoBanner;
+        }
         SettingsPanel.Visibility = Visibility.Visible;
+        FilterSettings();
         RefreshApoBanner();
     }
 
@@ -1009,11 +1027,21 @@ public partial class MainWindow : FluentWindow
     private void CloseSettings()
     {
         SettingsPanel.Visibility = Visibility.Collapsed;
+        if (SetupSlot.Content == ApoBanner)
+        {
+            SetupSlot.Content = null;
+            Body.Children.Add(ApoBanner);
+        }
+        Body.Visibility = Visibility.Visible;
         BrowsePanel.Visibility = Visibility.Visible;
         RefreshApoBanner();
     }
 
-    private void OnClearCache(object sender, RoutedEventArgs e) => _controller.ClearGenreCache();
+    private void OnClearCache(object sender, RoutedEventArgs e)
+    {
+        _controller.ClearGenreCache();
+        CacheHint.Text = "Genre cache cleared.";
+    }
 
     private void OnOpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
     {

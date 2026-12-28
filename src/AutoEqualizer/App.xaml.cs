@@ -50,6 +50,8 @@ public partial class App : Application
             LowVolumeBoost = _settings.LowVolumeBoost,
             ShowDnaComparison = _settings.ShowDnaComparison,
             OverlayClickThrough = _settings.OverlayClickThrough,
+            PauseForCalls = _settings.PauseForCalls,
+            VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
@@ -168,6 +170,12 @@ public partial class App : Application
                 break;
             case nameof(AppState.LowVolumeBoost):
                 _settings.LowVolumeBoost = _state.LowVolumeBoost;
+                break;
+            case nameof(AppState.PauseForCalls):
+                _settings.PauseForCalls = _state.PauseForCalls;
+                break;
+            case nameof(AppState.VoiceModeForPodcasts):
+                _settings.VoiceModeForPodcasts = _state.VoiceModeForPodcasts;
                 break;
             case nameof(AppState.ShowDnaComparison):
                 _settings.ShowDnaComparison = _state.ShowDnaComparison;

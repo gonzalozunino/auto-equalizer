@@ -44,6 +44,8 @@ public partial class MainWindow
     private int _tourIndex;
     private Action? _markSeen;
     private bool _returnToSettings;
+    private int _originalCategory;
+    private string _originalSearch = "";
     private double _originalScroll;
     private IInputElement? _previousFocus;
 
@@ -85,6 +87,8 @@ public partial class MainWindow
         _previousFocus = Keyboard.FocusedElement;
         _returnToSettings = SettingsPanel.IsVisible;
         _originalScroll = SettingsScroll.VerticalOffset;
+        _originalCategory = _lastCategory;
+        _originalSearch = SettingsSearch.Text;
         GenreMenu.IsOpen = false;
         _tourSteps = steps;
         Tour.Navigate += MoveTour;
@@ -178,6 +182,8 @@ public partial class MainWindow
             case Stop.Learning:
                 anchor = ContextAnchor(step);
                 if (anchor != LearningSection && anchor != CalibrationRow) break;
+                SettingsSearch.Clear();
+                SettingsNav.SelectedItem = MySoundCategory;
                 ShowSettings(refreshOutput: false);
                 UpdateLayout();
                 anchor = ContextAnchor(step);
@@ -208,6 +214,8 @@ public partial class MainWindow
         CloseSettings();
         if (_returnToSettings && IsVisible)
         {
+            SettingsNav.SelectedIndex = _originalCategory;
+            SettingsSearch.Text = _originalSearch;
             ShowSettings(refreshOutput: false);
             SettingsScroll.ScrollToVerticalOffset(_originalScroll);
         }
