@@ -20,6 +20,8 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
             var effect = SoundChange.Describe(layer.Before, layer.After);
             var (name, why, graph) = layer.Kind switch
             {
+                SoundLayerKind.Preset when state.InCall => ("EQ paused for call", state.AudioContextDetail, "EQ paused for call"),
+                SoundLayerKind.Preset when state.SpokenMode => ("Voice clarity", state.AudioContextDetail, "Voice clarity"),
                 SoundLayerKind.Preset => ($"{state.GenreName} preset", presetReason, $"{state.GenreName} preset"),
                 SoundLayerKind.MySound => ("My Sound", $"Your profile for {state.Output.Name}, at {Percent(state.ProfileIntensity ?? 1)}", "With My Sound"),
                 SoundLayerKind.LowVolume => ("Fuller sound at low volume", $"Windows volume is at {Percent(volume)}", "With fuller sound"),

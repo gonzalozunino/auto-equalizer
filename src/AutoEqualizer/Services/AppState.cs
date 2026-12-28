@@ -38,6 +38,9 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
+    private bool _pauseForCalls = true;
+    private bool _voiceModeForPodcasts = true;
+    private AudioContext _audioContext = AudioContext.None;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -75,7 +78,11 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>Name shown in the genre pill and overlay: the custom preset's name, or the genre.</summary>
     public string GenreName => _activeCustom?.Name ?? _genre.DisplayName();
 
-    public IReadOnlyList<double> Gains => _previewGains ?? (IReadOnlyList<double>?)_activeCustom?.Gains ?? GenrePresets.GainsFor(_genre);
+    public IReadOnlyList<double> Gains =>
+        _previewGains
+        ?? (SpokenMode ? VoiceMode.VoicePreset.Gains : null)
+        ?? (IReadOnlyList<double>?)_activeCustom?.Gains
+        ?? GenrePresets.GainsFor(_genre);
 
     /// <summary>What Sound Assistant adds on top of every preset until it ends, or null.</summary>
     public SoundSession? Session
@@ -85,6 +92,7 @@ public sealed class AppState : INotifyPropertyChanged
         {
             if (!Set(ref _session, value)) return;
             OnPropertyChanged(nameof(HasSession));
+            OnPropertyChanged(nameof(ShowOverlayContext));
             OnSoundChanged();
         }
     }
@@ -171,7 +179,7 @@ public sealed class AppState : INotifyPropertyChanged
         : "Online lookup is off. Using your Default preset.";
 
     /// <summary>Auto is using Default because no genre was found: drives the message and the amber highlight.</summary>
-    public bool ShowNotFound => _genreNotFound && _autoMode;
+    public bool ShowNotFound => _genreNotFound && _autoMode && !SpokenMode && !InCall;
 
     public ApoState ApoState
     {
@@ -217,6 +225,44 @@ public sealed class AppState : INotifyPropertyChanged
     public bool LowVolumeBoost { get => _lowVolumeBoost; set => Set(ref _lowVolumeBoost, value); }
     public bool Adaptive { get => _adaptive; set => Set(ref _adaptive, value); }
     public string AdaptiveStatus { get => _adaptiveStatus; set => Set(ref _adaptiveStatus, value); }
+
+    /// <summary>Temporarily bypass the equalizer while on a voice or video call.</summary>
+    public bool PauseForCalls { get => _pauseForCalls; set => Set(ref _pauseForCalls, value); }
+
+    /// <summary>Automatically switch to voice clarity for podcasts and audiobooks while Auto is on.</summary>
+    public bool VoiceModeForPodcasts { get => _voiceModeForPodcasts; set => Set(ref _voiceModeForPodcasts, value); }
+
+    /// <summary>Active call bypass or spoken-word voice mode, or <see cref="AudioContext.None"/>.</summary>
+    public AudioContext AudioContext
+    {
+        get => _audioContext;
+        set
+        {
+            if (!Set(ref _audioContext, value ?? AudioContext.None)) return;
+            OnPropertyChanged(nameof(InCall));
+            OnPropertyChanged(nameof(SpokenMode));
+            OnPropertyChanged(nameof(HasAudioContext));
+            OnPropertyChanged(nameof(AudioContextLabel));
+            OnPropertyChanged(nameof(AudioContextDetail));
+            OnPropertyChanged(nameof(ShowOverlayContext));
+            OnPropertyChanged(nameof(ShowNotFound));
+            OnSoundChanged();
+        }
+    }
+
+    public bool InCall => _audioContext.Kind == AudioContextKind.Call;
+    public bool SpokenMode => _audioContext.Kind == AudioContextKind.Spoken;
+    public bool HasAudioContext => _audioContext.Kind != AudioContextKind.None;
+    public bool ShowOverlayContext => HasAudioContext && !HasSession;
+
+    public string AudioContextLabel => _audioContext.Kind switch
+    {
+        AudioContextKind.Call => "EQ paused for call",
+        AudioContextKind.Spoken => "Voice clarity",
+        _ => "",
+    };
+
+    public string AudioContextDetail => _audioContext.Reason;
 
     public double OverlayOpacity
     {

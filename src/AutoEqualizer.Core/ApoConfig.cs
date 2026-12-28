@@ -26,6 +26,33 @@ public static class ApoConfig
         return SafeFileWriter.Write(path, text);
     }
 
+    /// <summary>Writes a true 0 dB bypass (0.0 dB preamp, flat 0.0 dB curve) used while paused for a call.</summary>
+    public static Exception? WriteBypass(string path, string name = "Call bypass")
+    {
+        var text = RenderBypass(name);
+        try
+        {
+            if (File.Exists(path) && File.ReadAllText(path) == text) return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The reader can be busy even when atomic replacement is available.
+        }
+        return SafeFileWriter.Write(path, text);
+    }
+
+    /// <summary>True 0 dB bypass file: 0.0 dB preamp and flat 0.0 dB graphic EQ.</summary>
+    public static string RenderBypass(string name = "Call bypass")
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder();
+        sb.AppendLine($"# Written by AutoEqualizer. Preset: {name}. Changes here are overwritten.");
+        sb.AppendLine("Preamp: 0.0 dB");
+        var bands = EqBands.Frequencies.Select(hz => string.Create(inv, $"{hz} 0.0"));
+        sb.AppendLine("GraphicEQ: " + string.Join("; ", bands));
+        return sb.ToString();
+    }
+
     /// <summary>The preset file: a pre-amp cut (same loudness for every preset, no clipping) and a graphic EQ.</summary>
     public static string RenderPreset(EqPreset preset, string? name = null, double extraCutDb = 0)
     {

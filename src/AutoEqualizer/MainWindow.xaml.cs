@@ -610,7 +610,8 @@ public partial class MainWindow : FluentWindow
     {
         // Its reasons depend on the song, Auto and the output, and every change to those also updates one of these.
         if (e.PropertyName is nameof(AppState.Status) or nameof(AppState.GenreName) or nameof(AppState.Output)
-            or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)) RefreshWhy();
+            or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)
+            or nameof(AppState.AudioContext)) RefreshWhy();
         switch (e.PropertyName)
         {
             case nameof(AppState.CanUndo) when _state.CanUndo:
@@ -634,6 +635,9 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.TrackTitle):
             case nameof(AppState.HasTrack):
                 GenreMenu.IsOpen = false; // It was about the previous song.
+                RefreshSongButton();
+                break;
+            case nameof(AppState.AudioContext):
                 RefreshSongButton();
                 break;
             case nameof(AppState.ApoState):
@@ -805,7 +809,7 @@ public partial class MainWindow : FluentWindow
     private void RefreshSongButton()
     {
         // While a preset is being edited, the graph belongs to the editor.
-        SongButton.IsEnabled = CoverButton.IsEnabled = WhyPanel.IsOpen || (_state.HasTrack && !_isEditorOpen);
+        SongButton.IsEnabled = CoverButton.IsEnabled = WhyPanel.IsOpen || ((_state.HasTrack || _state.InCall) && !_isEditorOpen);
         SongButton.ToolTip = CoverButton.ToolTip = WhyPanel.IsOpen ? "Back to presets" : "See why it sounds this way";
         SongArrow.RenderTransform = WhyPanel.IsOpen ? new ScaleTransform(1, -1) : Transform.Identity;
     }

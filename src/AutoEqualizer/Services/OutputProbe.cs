@@ -43,6 +43,66 @@ internal static class OutputProbe
         return false;
     }
 
+    /// <summary>
+    /// Checks Windows audio session metadata (never records audio) for an active voice or video call.
+    /// </summary>
+    internal static AudioContext? FindActiveCallApp()
+    {
+        var sessions = ReadActiveCallSessions();
+        return sessions.Count == 0 ? null : CallDetector.Detect(sessions);
+    }
+
+    /// <summary>Reads active capture and communications session process names without opening any audio stream.</summary>
+    internal static IReadOnlyList<ActiveAudioSession> ReadActiveCallSessions()
+    {
+        var found = new List<ActiveAudioSession>();
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            CollectActiveSessions(devices, DataFlow.Capture, Role.Communications, isCapture: true, isCommunications: true, found);
+            CollectActiveSessions(devices, DataFlow.Capture, Role.Multimedia, isCapture: true, isCommunications: false, found);
+            CollectActiveSessions(devices, DataFlow.Render, Role.Communications, isCapture: false, isCommunications: true, found);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        {
+            // Audio subsystem or default device unavailable.
+        }
+        return found;
+    }
+
+    private static void CollectActiveSessions(
+        MMDeviceEnumerator devices,
+        DataFlow flow,
+        Role role,
+        bool isCapture,
+        bool isCommunications,
+        List<ActiveAudioSession> found)
+    {
+        try
+        {
+            using var device = devices.GetDefaultAudioEndpoint(flow, role);
+            var sessions = device.AudioSessionManager.Sessions;
+            for (int i = 0; i < sessions.Count; i++)
+            {
+                using var session = sessions[i];
+                if (session.State != AudioSessionState.AudioSessionStateActive || session.GetProcessID == 0) continue;
+                try
+                {
+                    using var process = System.Diagnostics.Process.GetProcessById((int)session.GetProcessID);
+                    found.Add(new ActiveAudioSession(process.ProcessName, isCapture, isCommunications));
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // Session closed or belongs to a process Windows will not identify.
+                }
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        {
+            // No default device for this flow/role, or endpoint changed mid-check.
+        }
+    }
+
     private const string EndpointGuid = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E} 4";
     private const string DisableSysFx = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";
     private const string EffectKey = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},";

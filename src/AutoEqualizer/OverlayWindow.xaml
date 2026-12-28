@@ -78,6 +78,35 @@
                       Data="M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z" />
                 <TextBlock Text="{Binding Session.Phrase}" FontSize="12.5" Foreground="#ECEBFF" TextTrimming="CharacterEllipsis" />
             </DockPanel>
+            <DockPanel x:Name="AudioContextLine" Grid.Row="2" Margin="0,3,8,0"
+                       ToolTip="{Binding AudioContextDetail}"
+                       Visibility="{Binding ShowOverlayContext, Converter={StaticResource BoolToVisibility}}">
+                <Ellipse Width="7" Height="7" Margin="0,1,6,0" VerticalAlignment="Center">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="#7CE0EA" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding InCall}" Value="True">
+                                    <Setter Property="Fill" Value="#FFCF7A" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock FontSize="12.5" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="#B5EFF5" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding InCall}" Value="True">
+                                    <Setter Property="Foreground" Value="#FFDF9E" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    <Run Text="{Binding AudioContextLabel, Mode=OneWay}" />
+                </TextBlock>
+            </DockPanel>
         </Grid>
     </Border>
 </Window>

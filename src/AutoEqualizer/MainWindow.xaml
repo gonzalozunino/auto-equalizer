@@ -355,6 +355,52 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <!-- Active call bypass or spoken-word voice clarity indicator -->
+                        <Border x:Name="AudioContextChip" Height="28" Margin="0,5,12,0" Padding="10,0,11,0" CornerRadius="14"
+                                BorderThickness="1" HorizontalAlignment="Left"
+                                ToolTip="{Binding AudioContextDetail}"
+                                AutomationProperties.Name="{Binding AudioContextLabel}"
+                                Visibility="{Binding HasAudioContext, Converter={StaticResource BoolToVisibility}}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="#1E3538" />
+                                    <Setter Property="BorderBrush" Value="#3E7C84" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding InCall}" Value="True">
+                                            <Setter Property="Background" Value="#3B2E1A" />
+                                            <Setter Property="BorderBrush" Value="#8F6A2E" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <DockPanel VerticalAlignment="Center">
+                                <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="#7CE0EA" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding InCall}" Value="True">
+                                                    <Setter Property="Fill" Value="#FFCF7A" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#B5EFF5" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding InCall}" Value="True">
+                                                    <Setter Property="Foreground" Value="#FFDF9E" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                    <Run Text="{Binding AudioContextLabel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" · " /><Run Text="{Binding AudioContextDetail, Mode=OneWay}" />
+                                </TextBlock>
+                            </DockPanel>
+                        </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
                                     Visibility="{Binding ShowNotFound, Converter={StaticResource BoolToVisibility}}">
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{StaticResource Amber}"
@@ -604,6 +650,34 @@
                         </StackPanel>
                         <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
                                          AutomationProperties.Name="Fuller sound at low volume" IsChecked="{Binding LowVolumeBoost}" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Pause EQ during calls" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Text="Temporarily bypasses the equalizer while you're on a call in Teams, Zoom, Discord, or a browser, then resumes automatically. Reads Windows session info only; never records audio." />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
+                                         AutomationProperties.Name="Pause EQ during calls" IsChecked="{Binding PauseForCalls}" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Voice clarity for podcasts" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Text="Automatically switches to a clearer voice curve for podcasts and audiobooks while Auto is on." />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
+                                         AutomationProperties.Name="Voice clarity for podcasts" IsChecked="{Binding VoiceModeForPodcasts}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
                     <DockPanel>

@@ -104,6 +104,16 @@ public sealed class ApoService
         return error is null;
     }
 
+    /// <summary>Writes a clean 0 dB flat bypass (0 dB preamp, no EQ) while paused for a call.</summary>
+    public bool ApplyBypass(string name = "Call bypass")
+    {
+        if (State != ApoState.Ready || ConfigDir is null) return false;
+        var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
+        var error = ApoConfig.WriteBypass(path, name);
+        LastError = error?.Message;
+        return error is null;
+    }
+
     /// <summary>
     /// Asks Windows (one admin prompt) to let normal users edit APO's config folder, as APO's own editor needs.
     /// Returns true if the user accepted and the command ran.
