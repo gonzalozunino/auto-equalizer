@@ -4,7 +4,7 @@
 
 AutoEqualizer listens to what you're playing and reshapes your sound to fit it. Put on the Rolling Stones and
 the guitars and drums get room to breathe. Switch to Metallica and the low end tightens and the highs bite.
-Jump to Miles Davis, Bad Bunny or Debussy and the curve glides to match, song after song, without you touching
+Jump to Miles Davis, Bad Bunny or Debussy and the curve changes to match, song after song, without you touching
 a slider.
 
 It works system-wide on Windows, with Spotify or any player that shows up in Windows' media controls, and it
@@ -17,7 +17,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   song isn't listed, it uses the artist's usual genre.
 - **A Default for everything else.** When no genre is found, AutoEqualizer plays your **Default** preset (flat
   until you change it), says so on screen, and keeps Auto on so the next song switches again.
-- **Smooth, system-wide EQ.** A 10-band curve is applied to everything you hear through
+- **System-wide EQ.** A 10-band curve is applied to everything you hear through
   [Equalizer APO](https://sourceforge.net/projects/equalizerapo/), with automatic headroom for boosted
   bands and the same loudness for every preset, so the volume doesn't jump when the genre changes.
   Spotify's own equalizer can't be controlled by other apps; this one can.
@@ -27,6 +27,10 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   one for that song or that artist. AutoEqualizer remembers it.
 - **Your own presets.** Press **+ New preset** under **Your presets**, shape the 10 bands while you listen,
   and name it. Each card has a pencil to edit it and a bin to delete it.
+- **See why it sounds that way.** Click a song's title or cover to see what shapes its sound, step by step: the
+  preset, My Sound, the low-volume boost and your session.
+- **A/B comparison.** One button switches between your EQ and the original sound at a similar volume.
+- **Calls and podcasts.** Optional: pause the EQ during calls, and make speech clearer in podcasts and audiobooks.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
   always-on-top panel with the live EQ and the current genre. Drag it anywhere; set its opacity in Settings (50% by default) or right-click for opacity,
   click-through (so it can sit over a game or a video) and back to the full window.
@@ -39,6 +43,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 
 ## Using it
 
+- **Quick Start** shows you around the first time you open the app. Replay it, or see **What's new**, under
+  **Settings → App & help**.
 - **Auto by genre** (top right) follows the music. Its preset card is highlighted and marked **AUTO**.
 - Click the **genre label** beside the song to change its genre, for this song or for the artist. Auto turns off
   until you switch it back on; from then on it uses the genre you saved. **Forget my choice**, in the same menu,
@@ -49,9 +55,25 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   switch it back on to follow the music again.
 - **Default** is always first under **Your presets**. You can change how it sounds with the pencil, but it
   can't be renamed or deleted.
-- The **gear** in the title bar opens **Settings**: turn the online genre lookup on or off, open the privacy
-  policy, or clear the genres remembered on this PC.
-- **Default audio output** in Settings shows which Windows playback device is selected and whether Equalizer APO
+- Click the song's **title or cover** to see each adjustment in use and what it changes in the graph. The last line,
+  **What you hear**, compares the total with the original song. Looking doesn't change the sound.
+- **A/B** in the title bar plays the original sound at a similar volume. Click it again to go back to your EQ. It's also
+  in the tray menu and in the overlay's right-click menu. To compare without matching the volume, turn on
+  **Settings → Playback → Advanced playback → True 0 dB bypass**; the original may then sound louder.
+- The **gear** in the title bar opens **Settings**, with a search box and three categories: **Playback**, **My Sound**
+  and **App & help**. The online genre lookup and the privacy policy are under **Playback**; **Clear genre cache** is
+  there too, under **Advanced playback**.
+- These options are off until you turn them on in **Settings**:
+  - **Pause EQ during calls** flattens the EQ when a supported app, such as Teams, Zoom, Discord, WhatsApp or a
+    browser, is in a call, and brings it back shortly after you hang up. **Resume EQ** brings it back sooner. It reads which apps
+    are using audio and never records it.
+  - **Voice clarity for podcasts** uses a curve made for speech when Auto is on and a podcast or audiobook is
+    recognized from the player, title or genre.
+  - **Smooth EQ transitions** (experimental) ease into the new preset when songs or sessions change.
+  - **Global A/B shortcut**: **Ctrl+Shift+F9** switches A/B from any app.
+  - **Global voice shortcut**: **Ctrl+Shift+F10** lets you ask Sound Assistant for a change from any app. It listens
+    for up to 8 seconds, or until you press it again, and starts a session if it understands you.
+- **Default audio output** under **Settings → My Sound** shows which Windows playback device is selected and whether Equalizer APO
   is registered for it. The main screen shows a device setup warning only when the current player
   has an active Windows audio session on that output. For remote playback or an unrecognized player,
   you can still open **Settings**. If setup is needed, open **Device Selector** or **Sound settings** from
@@ -78,7 +100,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   under the song and in the overlay. Click it to adjust it, or **×** to end it. It also ends when you close the app
   or after 30 minutes without music. Nothing is saved.
   **Edit as new preset** saves it as one of your presets instead.
-- The microphone is open only while you talk, and the music is turned down meanwhile. Your voice is read on your PC by a
+- The microphone opens only when you press the button or the voice shortcut, and the music is turned down meanwhile. Your voice is read on your PC by a
   bundled speech model and never saved or sent.
 - For unfamiliar phrasing like “the singer is barely audible”,
   a bundled English model looks for the closest sound category. Direction checks select an existing curve.
@@ -89,12 +111,17 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 
 ## Download
 
-Get **`AutoEqualizer-Setup.exe`** from the
+**From GitHub:** get **`AutoEqualizer-Setup.exe`** from the
 [Releases page](https://github.com/gonzalozunino/auto-equalizer/releases).
 It installs the app and, if you don't have it yet, Equalizer APO too: tick your speakers or headphones
 when asked and restart once. For Windows 10 (2004 or newer) and Windows 11, 64-bit.
 
-Already have Equalizer APO? `AutoEqualizer.exe` on the same page is a portable single file, no install
+**From the Microsoft Store:** get
+[AutoEqualizer](https://apps.microsoft.com/detail/9NMLTRLR9CQ0), signed by Microsoft and updated by the Store. This version doesn't include
+Equalizer APO: a setup screen shows you how to install it the first time. New versions can arrive a little later
+than on GitHub, once Microsoft certifies them.
+
+Already have Equalizer APO? `AutoEqualizer.exe` on the Releases page is a portable single file, no install
 needed. The GitHub downloads aren't code-signed, so Windows SmartScreen may warn that the app is
 unrecognised; choose **More info → Run anyway**.
 
@@ -127,8 +154,10 @@ dotnet run --project src/AutoEqualizer
 - `src/AutoEqualizer.Core`: platform-independent logic (genres, presets, genre mapping, Equalizer APO config).
 - `src/AutoEqualizer`: the WPF app (windows, overlay, tray, Windows integrations).
 - `tests/AutoEqualizer.Core.Tests`: unit tests for the core library.
+- `tests/AutoEqualizer.SoundDna.Tests`: tests for the app's windows and controller. They need Windows.
 - `store/release.py`: version, notes and Microsoft Store submission, with tests in `store/tests`.
 - `tools/StoreScreenshots`: takes the Store screenshots.
+- `tools/ListenerTraining`: trains and evaluates the bundled model that interprets Sound Assistant requests.
 
 ## Releasing
 
