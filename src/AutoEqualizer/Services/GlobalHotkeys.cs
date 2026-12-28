@@ -12,9 +12,9 @@ internal sealed class GlobalHotkeys : IDisposable
     private static readonly IntPtr HWND_MESSAGE = new(-3);
     private const int BypassId = 1;
     private const int VoiceId = 2;
-    private const uint VkB = 0x42;
-    private const uint VkS = 0x53;
-    private const uint Modifiers = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT;
+    private const uint VkF9 = 0x78;
+    private const uint VkF10 = 0x79;
+    private const uint Modifiers = NativeMethods.MOD_CONTROL | NativeMethods.MOD_SHIFT | NativeMethods.MOD_NOREPEAT;
 
     private HwndSource? _source;
     private bool _bypassRegistered;
@@ -45,7 +45,7 @@ internal sealed class GlobalHotkeys : IDisposable
             if (bypassEnabled)
             {
                 if (!_bypassRegistered)
-                    _bypassRegistered = NativeMethods.RegisterHotKey(hwnd, BypassId, Modifiers, VkB);
+                    _bypassRegistered = NativeMethods.RegisterHotKey(hwnd, BypassId, Modifiers, VkF9);
             }
             else if (_bypassRegistered)
             {
@@ -56,7 +56,7 @@ internal sealed class GlobalHotkeys : IDisposable
             if (voiceEnabled)
             {
                 if (!_voiceRegistered)
-                    _voiceRegistered = NativeMethods.RegisterHotKey(hwnd, VoiceId, Modifiers, VkS);
+                    _voiceRegistered = NativeMethods.RegisterHotKey(hwnd, VoiceId, Modifiers, VkF10);
             }
             else if (_voiceRegistered)
             {
@@ -69,9 +69,9 @@ internal sealed class GlobalHotkeys : IDisposable
             return (bypassFailed, voiceFailed) switch
             {
                 (false, false) => null,
-                (true, true) => "Ctrl+Alt+B and Ctrl+Alt+S are already used by another app.",
-                (true, false) => "Ctrl+Alt+B is already used by another app.",
-                (false, true) => "Ctrl+Alt+S is already used by another app.",
+                (true, true) => "Ctrl+Shift+F9 and Ctrl+Shift+F10 are already used by another app.",
+                (true, false) => "Ctrl+Shift+F9 is already used by another app.",
+                (false, true) => "Ctrl+Shift+F10 is already used by another app.",
             };
         }
         catch (Exception ex)

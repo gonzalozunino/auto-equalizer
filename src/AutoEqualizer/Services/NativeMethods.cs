@@ -13,7 +13,7 @@ internal static class NativeMethods
     private const int WS_EX_NOACTIVATE = 0x08000000;
 
     internal const int WM_HOTKEY = 0x0312;
-    internal const uint MOD_ALT = 0x0001;
+    internal const uint MOD_SHIFT = 0x0004;
     internal const uint MOD_CONTROL = 0x0002;
     internal const uint MOD_NOREPEAT = 0x4000;
 

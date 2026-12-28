@@ -10,7 +10,7 @@ internal enum QuickToastKind { Listening, Thinking, Success, BypassOn, BypassOff
 
 /// <summary>
 /// Compact bottom-right toast that never steals focus or intercepts mouse clicks.
-/// Used by background Quick Voice (Ctrl+Alt+S) and background A/B bypass (Ctrl+Alt+B).
+/// Used by background Quick Voice (Ctrl+Shift+F10) and background A/B bypass (Ctrl+Shift+F9).
 /// </summary>
 public partial class QuickToastWindow : Window
 {

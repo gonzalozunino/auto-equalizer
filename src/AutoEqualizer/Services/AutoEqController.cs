@@ -200,7 +200,7 @@ public sealed partial class AutoEqController : IDisposable
         var boostChanged = resetVolume && UpdateBoost();
         // ResetAdaptive can write a preset. It must already belong to the new endpoint.
         if (stopAdaptive) _state.Adaptive = false;
-        if (boostChanged || restore || _profiles.Intensity != null) ApplyToApo();
+        if (stopAdaptive || boostChanged || restore || _profiles.Intensity != null) ApplyToApo(instant: true);
     }
 
     public bool ProfileLoadFailed => _profiles.LoadFailed;
@@ -280,6 +280,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         ClearUndo();
         _state.Session = session;
+        if (_state.Bypassed) _state.Bypassed = false;
         _state.Status = _state.AutoMode
             ? $"Session on: {session.Phrase}. Auto keeps changing the genre." : $"Session on: {session.Phrase}.";
     }
@@ -694,7 +695,7 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     /// <summary>True when bypass cannot be toggled because calibration, comparison, or APO setup owns audio output.</summary>
-    public bool IsBusyForBypass => _disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready;
+    public bool IsBusyForBypass => _state.PreviewGains != null || _disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready;
 
     /// <summary>True when a modal edit, comparison, calibration, or voice turn owns audio output so quick voice should wait.</summary>
     internal bool AssistantOpen { get; set; }
@@ -720,8 +721,8 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     private string BypassStatusText => _state.TrueBypass
-        ? "True bypass (0 dB) — not level-matched (Ctrl+Alt+B to resume)."
-        : "Bypassed — hearing level-matched original sound (Ctrl+Alt+B to resume).";
+        ? "True bypass (0 dB) — not level-matched. Select A/B to resume."
+        : "Bypassed — hearing level-matched original sound. Select A/B to resume.";
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -735,6 +736,7 @@ public sealed partial class AutoEqController : IDisposable
                 UpdateMonitor();
                 break;
             case nameof(AppState.PreviewGains):
+                if (_state.PreviewGains != null && _state.Bypassed) _state.Bypassed = false;
                 if (_state.Adaptive && (_monitor != null || _state.PreviewGains == null)) UpdateMonitor();
                 break;
             case nameof(AppState.Gains):
@@ -745,8 +747,7 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.Bypassed):
                 if (_state.Adaptive) UpdateMonitor();
                 LayersChanged?.Invoke(this, EventArgs.Empty);
-                if (!_comparing && !_profiles.IsCalibrating)
-                    _state.Status = _state.Bypassed ? BypassStatusText : "Equalizer active again.";
+                _state.Status = _state.Bypassed ? BypassStatusText : "Equalizer active again.";
                 break;
             case nameof(AppState.TrueBypass):
                 if (_state.Bypassed)

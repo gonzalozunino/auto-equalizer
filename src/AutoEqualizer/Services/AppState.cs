@@ -39,7 +39,7 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _canUndo;
     private SoundSession? _session;
     private bool _smoothTransitions;
-    private bool _bypassHotkey = true;
+    private bool _bypassHotkey;
     private bool _voiceHotkey;
     private bool _trueBypass;
     private string? _hotkeyWarning;
@@ -228,10 +228,10 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping (experimental).</summary>
     public bool SmoothTransitions { get => _smoothTransitions; set => Set(ref _smoothTransitions, value); }
 
-    /// <summary>System-wide A/B bypass shortcut (Ctrl+Alt+B).</summary>
+    /// <summary>System-wide A/B bypass shortcut (Ctrl+Shift+F9).</summary>
     public bool BypassHotkey { get => _bypassHotkey; set => Set(ref _bypassHotkey, value); }
 
-    /// <summary>System-wide quick voice shortcut (Ctrl+Alt+S). Explicit opt-in.</summary>
+    /// <summary>System-wide quick voice shortcut (Ctrl+Shift+F10). Explicit opt-in.</summary>
     public bool VoiceHotkey { get => _voiceHotkey; set => Set(ref _voiceHotkey, value); }
 
     /// <summary>Diagnostic mode: remove preamp loudness matching during A/B bypass (true 0 dB preamp).</summary>
@@ -252,7 +252,7 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>Instant A/B bypass: active preset stays visible, while Equalizer APO plays flat (original sound).</summary>
     public bool Bypassed { get => _bypassed; set => Set(ref _bypassed, value); }
 
-    /// <summary>True while background quick voice (Ctrl+Alt+S) is recording.</summary>
+    /// <summary>True while background quick voice (Ctrl+Shift+F10) is recording.</summary>
     public bool QuickVoiceListening { get => _quickVoiceListening; set => Set(ref _quickVoiceListening, value); }
 
     public double OverlayOpacity

@@ -29,10 +29,15 @@ This check stays on the PC, records no audio and saves no process names.
 Sound Assistant requests are interpreted on this computer. The app does not log or send your text. The words of a
 session are shown until it ends and are never saved to disk.
 
-The microphone is optional. It opens only when you press the microphone button in Sound Assistant and closes when you
-stop talking, press stop or close the window, after 12 seconds at most. A speech model included in the app turns the
-recording into text on this computer. The recording stays in memory, is discarded right after, and is never saved or
-sent. You can block it in **Windows Settings → Privacy & security → Microphone** and type instead.
+The microphone is optional. In Sound Assistant, pressing the microphone button starts a recording for up to
+12 seconds. Recording stops earlier when you finish speaking, press stop or close the window.
+
+The global voice shortcut is off by default. If you turn it on in Settings, pressing Ctrl+Shift+F10 in any
+app starts voice input for up to 8 seconds. Finish speaking or press the shortcut again to stop. Turning
+the shortcut off cancels the request. A recognized request can start a listening session automatically.
+
+Both options use a speech model included in the app. Audio stays in memory on this computer and is discarded
+after processing. The app never saves or sends the recording. You can block it in **Windows Settings → Privacy & security → Microphone** and type instead.
 
 Saving a suggested preset stores its name and equalizer settings.
 

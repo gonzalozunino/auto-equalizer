@@ -25,9 +25,9 @@ public sealed class Settings
     public bool ShowDnaComparison { get; set; } = true;
     /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping (experimental).</summary>
     public bool SmoothTransitions { get; set; }
-    /// <summary>Register Ctrl+Alt+B (A/B bypass) system-wide.</summary>
-    public bool BypassHotkey { get; set; } = true;
-    /// <summary>Register Ctrl+Alt+S (quick voice) system-wide. Explicit opt-in since it opens the microphone globally.</summary>
+    /// <summary>Register Ctrl+Shift+F9 (A/B bypass) system-wide.</summary>
+    public bool BypassHotkey { get; set; }
+    /// <summary>Register Ctrl+Shift+F10 (quick voice) system-wide. Explicit opt-in since it opens the microphone globally.</summary>
     public bool VoiceHotkey { get; set; }
     /// <summary>Diagnostic mode: remove preamp loudness matching during A/B bypass (true 0 dB preamp).</summary>
     public bool TrueBypass { get; set; }

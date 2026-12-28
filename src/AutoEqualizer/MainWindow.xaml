@@ -249,7 +249,7 @@
                     <ui:Button x:Name="BypassButton" Margin="4,0,4,0" Padding="10,4" VerticalAlignment="Center"
                                Background="#2B2B36" BorderBrush="#464656" Foreground="#DCDCE6" CornerRadius="8"
                                AutomationProperties.Name="Compare original vs AutoEqualizer"
-                               ToolTip="Compare original vs AutoEqualizer (Ctrl+Alt+B)" Click="OnBypass">
+                               ToolTip="Compare original vs AutoEqualizer" Click="OnBypass">
                         <TextBlock x:Name="BypassButtonText" Text="A/B" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                     </ui:Button>
                     <ui:Button x:Name="AssistantButton" Margin="4,0,10,0" Padding="10,4" VerticalAlignment="Center"
@@ -632,12 +632,12 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Global A/B shortcut (Ctrl+Alt+B)" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Global A/B shortcut (Ctrl+Shift+F9)" FontSize="15.5" FontWeight="SemiBold" />
                             <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
                                        Text="Compare original sound against AutoEqualizer from any app." />
                         </StackPanel>
                         <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
-                                         AutomationProperties.Name="Global A/B shortcut (Ctrl+Alt+B)" IsChecked="{Binding BypassHotkey}" />
+                                         AutomationProperties.Name="Global A/B shortcut (Ctrl+Shift+F9)" IsChecked="{Binding BypassHotkey}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
                     <Grid>
@@ -660,7 +660,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Global voice shortcut (Ctrl+Alt+S)" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Global voice shortcut (Ctrl+Shift+F10)" FontSize="15.5" FontWeight="SemiBold" />
                             <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
                                        Text="Open the microphone and talk to Sound Assistant from any app." />
                             <TextBlock Text="{Binding HotkeyWarning}" FontSize="13.5" Foreground="{StaticResource Amber}"
@@ -668,7 +668,7 @@
                                        Visibility="{Binding HasHotkeyWarning, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                         <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
-                                         AutomationProperties.Name="Global voice shortcut (Ctrl+Alt+S)" IsChecked="{Binding VoiceHotkey}" />
+                                         AutomationProperties.Name="Global voice shortcut (Ctrl+Shift+F10)" IsChecked="{Binding VoiceHotkey}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
                     <DockPanel>

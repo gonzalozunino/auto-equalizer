@@ -252,7 +252,8 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         Assert.False(state.TrueBypass);
         Assert.False(new Settings().TrueBypass);
         Assert.False(new Settings().SmoothTransitions);
-        Assert.True(new Settings().BypassHotkey);
+        Assert.False(new Settings().BypassHotkey);
+        Assert.False(state.BypassHotkey);
         Assert.False(new Settings().VoiceHotkey);
 
         controller.ApplyNowForTest(instant: true);
@@ -325,13 +326,14 @@ public class GlideBypassVoiceTests(WpfThread wpf)
     {
         var voice = new FakeVoice();
         voice.AllowTranscribe.Reset();
-        using var quick = new QuickVoiceController(state, controller, voice, showToasts: false);
+        using var quick = new QuickVoiceController(state, controller, voice, showToasts: true);
 
         quick.Toggle();
         await TestDialog.Until(() => voice.Opened.IsSet, "mic to open");
         voice.Say("Dinner with friends", pause: true);
         await TestDialog.Until(() => voice.TranscribeEntered.IsSet, "transcription to start");
 
+        Assert.True(quick.ToastVisible);
         // Audio output changes while transcribing.
         state.Output = new OutputDevice(Guid.NewGuid(), "Different Speakers", OutputStatus.Registered);
         voice.AllowTranscribe.Set();
@@ -339,13 +341,14 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         await TestDialog.Until(() => !quick.IsActive, "quick voice to finish");
         await TestDialog.Idle();
         Assert.False(state.HasSession);
+        Assert.False(quick.ToastVisible);
     });
 
     [Fact]
     public Task Quick_voice_waits_for_modal_assistant_and_microphone_cleanup() => Run(async (state, controller, _) =>
     {
         var voice = new FakeVoice();
-        using var quick = new QuickVoiceController(state, controller, voice, showToasts: false);
+        using var quick = new QuickVoiceController(state, controller, voice, showToasts: true);
         controller.AssistantOpen = true;
         quick.Toggle();
         Assert.False(quick.IsActive);
@@ -360,12 +363,13 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         Assert.False(voice.IsOpen);
         Assert.False(controller.QuickVoiceActive);
         Assert.False(state.HasSession);
+        Assert.False(quick.ToastVisible);
     });
 
     [Fact]
     public Task Disabling_idle_quick_voice_preserves_modal_listening() => Run((state, controller, path) =>
     {
-        using var quick = new QuickVoiceController(state, controller, new FakeVoice(), showToasts: false);
+        using var quick = new QuickVoiceController(state, controller, new FakeVoice(), showToasts: true);
         controller.SetListening(true);
         var quiet = File.ReadAllText(path);
         quick.SetEnabled(false);
@@ -391,6 +395,43 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         Assert.False(controller.ToggleBypass());
         Assert.True(state.Bypassed);
         controller.Apo.WriteFilter = null;
+        return Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Explicit_edits_and_sessions_take_over_bypass(bool edit) => Run((state, controller, path) =>
+    {
+        Assert.True(controller.SetBypass(true));
+        if (edit) state.PreviewGains = DefaultPresets.For(Genre.Metal).Gains;
+        else controller.StartSession(new SoundSession("Dinner", SoundAssistant.Suggest("Dinner with friends")!, 1));
+        controller.ApplyNowForTest(true);
+        Assert.False(state.Bypassed);
+        Assert.DoesNotContain("A/B original", File.ReadAllText(path));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Switching_outputs_drops_previous_correction_immediately() => Run((state, controller, path) =>
+    {
+        controller.RunCalibration(session => Assert.True(session.Save(new SoundProfile(1, [2,2,0,0,0,0,0,0,0,0]), 1)));
+        Assert.Contains("62 6.0", File.ReadAllText(path));
+        controller.PrepareReadyForTest(Path.GetDirectoryName(path)!, new OutputDevice(Guid.NewGuid(), "Speakers", OutputStatus.Registered));
+        Assert.False(controller.IsGlideActive);
+        Assert.Contains("62 4.0", File.ReadAllText(path));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Closing_comparison_clears_bypass_message() => Run((state, controller, path) =>
+    {
+        Assert.True(controller.SetBypass(true));
+        var basis = controller.SessionBasis();
+        Assert.True(controller.CompareSuggestion(basis, basis, true));
+        controller.EndSuggestion();
+        Assert.False(state.Bypassed);
+        Assert.DoesNotContain("Bypassed", state.Status);
         return Task.CompletedTask;
     });
 }
