@@ -101,14 +101,16 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         clock = TimeSpan.FromMilliseconds(315);
         controller.StepGlideForTest();
         Assert.True(controller.HasUnappliedGlideTarget);
-        Assert.DoesNotContain("62 5.0", File.ReadAllText(presetPath));
+        // The 62 Hz band rounds to 5.0 before the other bands have arrived.
+        var target = ApoConfig.RenderPreset(DefaultPresets.For(Genre.Metal), "Metal");
+        Assert.NotEqual(target, File.ReadAllText(presetPath));
 
         // Next tick (360 ms) succeeds and commits the exact Metal target!
         allowWrites = true;
         clock = TimeSpan.FromMilliseconds(360);
         controller.StepGlideForTest();
         Assert.False(controller.HasUnappliedGlideTarget);
-        Assert.Contains("62 5.0", File.ReadAllText(presetPath));
+        Assert.Equal(target, File.ReadAllText(presetPath));
         Assert.DoesNotContain("Couldn't update Equalizer APO", state.Status);
         return Task.CompletedTask;
     });
@@ -146,6 +148,7 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         // Run the remaining 4 retries (5 total failures -> error shown).
         for (var i = 0; i < 4; i++) controller.ApplyNowForTest();
         Assert.StartsWith("Couldn't update Equalizer APO:", state.Status);
+        Assert.False(controller.IsApplyRetryPending);
         Assert.Null(state.AppliedGains);
 
         // Once writes recover, retry succeeds, clears the error, and updates AppliedGains.
@@ -305,7 +308,7 @@ public class GlideBypassVoiceTests(WpfThread wpf)
 
         // Disable while transcribing.
         quick.SetEnabled(false);
-        await TestDialog.Idle();
+        await TestDialog.Until(() => !quick.IsActive, "canceled voice turn to release ownership");
         Assert.False(state.QuickVoiceListening);
         Assert.False(voice.IsOpen);
         Assert.False(quick.IsActive);
@@ -336,5 +339,58 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         await TestDialog.Until(() => !quick.IsActive, "quick voice to finish");
         await TestDialog.Idle();
         Assert.False(state.HasSession);
+    });
+
+    [Fact]
+    public Task Quick_voice_waits_for_modal_assistant_and_microphone_cleanup() => Run(async (state, controller, _) =>
+    {
+        var voice = new FakeVoice();
+        using var quick = new QuickVoiceController(state, controller, voice, showToasts: false);
+        controller.AssistantOpen = true;
+        quick.Toggle();
+        Assert.False(quick.IsActive);
+        controller.AssistantOpen = false;
+        quick.Toggle();
+        await TestDialog.Until(() => voice.Opened.IsSet, "first microphone");
+        quick.SetEnabled(false);
+        quick.SetEnabled(true);
+        quick.Toggle();
+        await TestDialog.Until(() => !quick.IsActive, "microphone cleanup");
+        Assert.Equal(1, voice.OpenCount);
+        Assert.False(voice.IsOpen);
+        Assert.False(controller.QuickVoiceActive);
+        Assert.False(state.HasSession);
+    });
+
+    [Fact]
+    public Task Disabling_idle_quick_voice_preserves_modal_listening() => Run((state, controller, path) =>
+    {
+        using var quick = new QuickVoiceController(state, controller, new FakeVoice(), showToasts: false);
+        controller.SetListening(true);
+        var quiet = File.ReadAllText(path);
+        quick.SetEnabled(false);
+        Assert.True(controller.IsBusyForQuickVoice);
+        Assert.Equal(quiet, File.ReadAllText(path));
+        controller.SetListening(false);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Failed_bypass_does_not_confirm_or_schedule_a_late_switch() => Run((state, controller, path) =>
+    {
+        controller.ApplyNowForTest(instant: true);
+        var before = File.ReadAllText(path);
+        controller.Apo.WriteFilter = () => false;
+        Assert.False(controller.ToggleBypass());
+        Assert.False(state.Bypassed);
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.False(controller.IsApplyRetryPending);
+        controller.Apo.WriteFilter = null;
+        Assert.True(controller.ToggleBypass());
+        controller.Apo.WriteFilter = () => false;
+        Assert.False(controller.ToggleBypass());
+        Assert.True(state.Bypassed);
+        controller.Apo.WriteFilter = null;
+        return Task.CompletedTask;
     });
 }

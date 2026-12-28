@@ -77,13 +77,10 @@ internal sealed class QuickVoiceController : IDisposable
     private void CancelActive()
     {
         _generation++;
-        var active = _turn;
-        _turn = null;
+        _turn?.Cancel();
         _recording = false;
-        _busy = false;
-        active?.Cancel();
-        _state.QuickVoiceListening = false;
-        _controller.SetListening(false);
+        // Keep ownership until the microphone has actually closed.
+        // An idle shortcut must never release the modal assistant's attenuation.
         _toast?.HideToast();
     }
 
@@ -94,9 +91,19 @@ internal sealed class QuickVoiceController : IDisposable
 
     private async Task ListenAsync()
     {
-        var generation = ++_generation;
-        var startOutputId = _state.Output.EndpointId;
-        _busy = true;
+        _busy = _controller.QuickVoiceActive = true;
+        try
+        {
+            await RunTurnAsync(++_generation, _state.Output.EndpointId);
+        }
+        finally
+        {
+            _busy = _controller.QuickVoiceActive = false;
+        }
+    }
+
+    private async Task RunTurnAsync(int generation, Guid? startOutputId)
+    {
         _recording = true;
         using var turn = new ListeningTurn();
         _turn = turn;
@@ -163,12 +170,11 @@ internal sealed class QuickVoiceController : IDisposable
         {
             if (microphone != null) await Task.Run(microphone.Dispose);
             if (_turn == turn) _turn = null;
-            if (generation == _generation)
+            _recording = false;
+            if (_state.QuickVoiceListening)
             {
-                _recording = false;
                 _state.QuickVoiceListening = false;
                 _controller.SetListening(false);
-                _busy = false;
             }
         }
 
@@ -208,7 +214,11 @@ internal sealed class QuickVoiceController : IDisposable
         _turn = null;
         _recording = false;
         _busy = false;
-        _state.QuickVoiceListening = false;
+        if (_state.QuickVoiceListening)
+        {
+            _state.QuickVoiceListening = false;
+            _controller.SetListening(false);
+        }
         _toast?.Close();
         _toast = null;
         _ = Task.Run(_voice.Dispose);

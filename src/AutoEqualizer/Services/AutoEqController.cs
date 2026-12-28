@@ -261,7 +261,7 @@ public sealed partial class AutoEqController : IDisposable
         if (!_comparing) return;
         _comparing = false;
         UpdateMonitor();
-        ApplyToApo();
+        ApplyToApo(instant: true);
     }
 
     /// <summary>How much quieter the music is while the microphone listens, in dB.</summary>
@@ -369,7 +369,7 @@ public sealed partial class AutoEqController : IDisposable
             UpdateMonitor();
             _state.ProfileEnabled = _profiles.Enabled;
             _state.ProfileIntensity = _profiles.Intensity;
-            if (!_disposed) ApplyToApo();
+            if (!_disposed) ApplyToApo(instant: true);
         }
     }
 
@@ -697,7 +697,9 @@ public sealed partial class AutoEqController : IDisposable
     public bool IsBusyForBypass => _disposed || _comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready;
 
     /// <summary>True when a modal edit, comparison, calibration, or voice turn owns audio output so quick voice should wait.</summary>
-    public bool IsBusyForQuickVoice => _disposed || _comparing || _profiles.IsCalibrating || _listening || _state.PreviewGains != null;
+    internal bool AssistantOpen { get; set; }
+    internal bool QuickVoiceActive { get; set; }
+    public bool IsBusyForQuickVoice => AssistantOpen || _disposed || _comparing || _profiles.IsCalibrating || _listening || _state.PreviewGains != null;
 
     /// <summary>Toggles instant A/B bypass so the user can compare the original sound against AutoEqualizer.</summary>
     public bool ToggleBypass() => SetBypass(!_state.Bypassed);
@@ -707,6 +709,12 @@ public sealed partial class AutoEqController : IDisposable
     {
         if (IsBusyForBypass) return false;
         if (_state.Bypassed == bypassed) return false;
+        // Do not confirm a shortcut or queue a delayed switch if the file is locked.
+        if (!TrySwitchPlayback(bypassed))
+        {
+            _state.Status = ApoErrorPrefix + "couldn't switch A/B. Try again.";
+            return false;
+        }
         _state.Bypassed = bypassed;
         return true;
     }
@@ -736,8 +744,9 @@ public sealed partial class AutoEqController : IDisposable
                 break;
             case nameof(AppState.Bypassed):
                 if (_state.Adaptive) UpdateMonitor();
-                ApplyToApo(instant: true);
-                _state.Status = _state.Bypassed ? BypassStatusText : "Equalizer active again.";
+                LayersChanged?.Invoke(this, EventArgs.Empty);
+                if (!_comparing && !_profiles.IsCalibrating)
+                    _state.Status = _state.Bypassed ? BypassStatusText : "Equalizer active again.";
                 break;
             case nameof(AppState.TrueBypass):
                 if (_state.Bypassed)
@@ -824,6 +833,26 @@ public sealed partial class AutoEqController : IDisposable
 
     private int _applyFailures;
 
+    private bool TrySwitchPlayback(bool bypass)
+    {
+        var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
+        var preset = bypass ? DefaultPresets.For(Genre.Flat) : _correction.Apply(active);
+        var listening = _listening ? ListeningCut : 0;
+        var written = bypass && _state.TrueBypass
+            ? _apo.ApplyBypass("Bypass (0 dB)", listening)
+            : _apo.Apply(preset, bypass ? "A/B original (level-matched)" : _state.GenreName,
+                listening + (bypass ? preset.MatchCut(active) : Math.Max(0, preset.Preamp - active.Preamp)));
+        if (!written) return false;
+        _applyTimer.Stop();
+        _glideTimer.Stop();
+        _glide.Snap(preset.Gains);
+        _hasWrittenApo = true;
+        _state.AppliedGains = bypass || _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null
+            ? preset.Gains : null;
+        ClearApplyFailure();
+        return true;
+    }
+
     private void ApplyToApo(bool instant = false)
     {
         if (_disposed) return;
@@ -836,31 +865,7 @@ public sealed partial class AutoEqController : IDisposable
 
         if (_state.Bypassed)
         {
-            _glideTimer.Stop();
-            var flatPreset = DefaultPresets.For(Genre.Flat);
-            var flat = flatPreset.Gains;
-            _glide.Snap(flat, committed: false);
-            var listeningCut = _listening ? ListeningCut : 0;
-            bool applied;
-            if (_state.TrueBypass)
-            {
-                applied = _apo.ApplyBypass("Bypass (0 dB)", listeningCut);
-            }
-            else
-            {
-                var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
-                var bypassCut = flatPreset.MatchCut(active) + listeningCut;
-                applied = _apo.Apply(flatPreset, "A/B original (level-matched)", bypassCut);
-            }
-            if (applied)
-            {
-                _glide.Commit(flat);
-                _hasWrittenApo = true;
-                _state.AppliedGains = flat;
-                ClearApplyFailure();
-                return;
-            }
-            ScheduleApplyRetry();
+            if (!TrySwitchPlayback(true)) ScheduleApplyRetry();
             return;
         }
 
@@ -871,7 +876,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_listening) extraCut += ListeningCut;
         var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null ? preset.Gains : null;
 
-        var snap = instant || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
+        var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
         if (snap)
         {
             _glideTimer.Stop();
@@ -961,6 +966,7 @@ public sealed partial class AutoEqController : IDisposable
             _applyTimer.Start();
             return;
         }
+        _applyTimer.Stop();
         _applyFailures = 0;
         System.Diagnostics.Debug.WriteLine(_apo.LastError);
         _state.Status = ApoErrorPrefix + "check write access in Settings.";

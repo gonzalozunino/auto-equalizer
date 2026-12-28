@@ -470,6 +470,7 @@ public partial class MainWindow : FluentWindow
 
     private void OnAssistant(object sender, RoutedEventArgs e)
     {
+        if (_controller.QuickVoiceActive) return;
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         var draft = _controller.DraftCurrent();
         var basis = _controller.SessionBasis();
@@ -488,6 +489,7 @@ public partial class MainWindow : FluentWindow
         {
             if (args.PropertyName == nameof(AppState.Output)) dialog.Close();
         }
+        _controller.AssistantOpen = true;
         _state.PropertyChanged += OnOutputChanged;
         try
         {
@@ -502,6 +504,7 @@ public partial class MainWindow : FluentWindow
         }
         finally
         {
+            _controller.AssistantOpen = false;
             _state.PropertyChanged -= OnOutputChanged;
             _controller.SetListening(false);
             _controller.EndSuggestion();
