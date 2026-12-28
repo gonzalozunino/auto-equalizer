@@ -427,6 +427,7 @@ public sealed partial class AutoEqController : IDisposable
         _callContext = nextCall;
         if (nextCall is not null && _comparing) _comparing = false;
         SyncAudioContext();
+        if (nextCall is not null) _profiles.CancelCalibration();
         UpdateMonitor(applyOnReset: false);
         if (nextCall is not null)
         {

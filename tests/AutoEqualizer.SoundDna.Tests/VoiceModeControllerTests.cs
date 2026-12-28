@@ -153,4 +153,25 @@ public class VoiceModeControllerTests(WpfThread wpf)
         Assert.Equal("Audiobook", state.AudioContext.Label);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public Task Call_interrupts_an_open_calibration_and_invalidates_old_callbacks() => Run((state, controller, folder) =>
+    {
+        var closed = false;
+        controller.RunCalibration(session =>
+        {
+            session.OutputChanged += () => closed = true;
+            Assert.True(session.Audition(DefaultPresets.For(Genre.Metal)));
+            controller.UpdateCallContext(TeamsCall, TimeSpan.Zero);
+            controller.UpdateCallContext(TeamsCall, TimeSpan.FromSeconds(4));
+            Assert.True(closed);
+            Assert.False(session.Audition(DefaultPresets.For(Genre.Pop)));
+            Assert.Contains("Preset: Call bypass.", ReadPresetFile(folder));
+            controller.OverrideCall();
+            Assert.False(session.Audition(DefaultPresets.For(Genre.Pop)));
+        });
+        Assert.True(controller.CanCalibrate);
+        Assert.Contains("Preset: Rock.", ReadPresetFile(folder));
+        return Task.CompletedTask;
+    });
 }

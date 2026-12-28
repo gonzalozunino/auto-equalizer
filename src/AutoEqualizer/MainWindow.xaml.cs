@@ -465,6 +465,7 @@ public partial class MainWindow : FluentWindow
 
     private void OnAssistant(object sender, RoutedEventArgs e)
     {
+        if (_state.InCall) return;
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         var draft = _controller.DraftCurrent();
         var basis = _controller.SessionBasis();
@@ -481,7 +482,8 @@ public partial class MainWindow : FluentWindow
         }) { Owner = this };
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName == nameof(AppState.Output)) dialog.Close();
+            if (args.PropertyName == nameof(AppState.Output) ||
+                (args.PropertyName == nameof(AppState.InCall) && _state.InCall)) dialog.Close();
         }
         _state.PropertyChanged += OnOutputChanged;
         try
@@ -638,6 +640,7 @@ public partial class MainWindow : FluentWindow
                 RefreshSongButton();
                 break;
             case nameof(AppState.AudioContext):
+                AssistantButton.IsEnabled = !_state.InCall;
                 RefreshSongButton();
                 RefreshCalibration();
                 break;
