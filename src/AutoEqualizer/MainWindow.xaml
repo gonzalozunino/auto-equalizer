@@ -240,7 +240,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar x:Name="AppTitle" Grid.Row="0" Title="AutoEqualizer">
+        <ui:TitleBar Grid.Row="0" Title="AutoEqualizer">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
             </ui:TitleBar.Icon>

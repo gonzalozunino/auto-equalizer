@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using AutoEqualizer.Services;
 
@@ -9,8 +8,11 @@ namespace AutoEqualizer;
 
 public partial class MainWindow
 {
-    private enum Stop { Song, Genre, Menu, Presets, Assistant, Session, Profile, Learning, Why }
-    private record Step(Stop Target, string Icon, string Title, string Detail);
+    internal enum Stop { Song, Genre, Menu, Presets, Assistant, Session, Profile, Learning, Why }
+    internal record Step(Stop Target, string Icon, string Title, string Detail)
+    {
+        public string? Release { get; init; }
+    }
 
     private static readonly Step[] Intro =
     [
@@ -22,7 +24,10 @@ public partial class MainWindow
         new(Stop.Profile, "\uE9E9", "Make it yours", "In Settings, use My Sound to compare short samples and tune each output. Set up Equalizer APO first if Calibrate is unavailable.")
     ];
 
-    private record TourGroup(Version Version, Step[] Steps);
+    internal record TourGroup(Version Version, Step[] Steps)
+    {
+        public IEnumerable<Step> TaggedSteps => Steps.Select(step => step with { Release = Version.ToString() });
+    }
     private static readonly TourGroup[] Catalog = LoadNews();
     private TourGroup[] _news = Catalog;
 
@@ -37,13 +42,12 @@ public partial class MainWindow
 
     private Step[] _tourSteps = [];
     private int _tourIndex;
-    private string? _tourVersion;
     private Action? _markSeen;
     private bool _returnToSettings;
     private double _originalScroll;
     private IInputElement? _previousFocus;
 
-    internal void ScheduleTour(Settings settings, Action save, Version? build = null)
+    internal void ScheduleTour(Settings settings, Action save, Version? build = null, TourGroup[]? catalog = null)
     {
         var firstRun = settings.LastTourVersion == "";
         Version.TryParse(settings.LastTourVersion, out var seen);
@@ -53,9 +57,9 @@ public partial class MainWindow
         build ??= new Version(assembly.Major, assembly.Minor, assembly.Build);
         var preview = new Version(0, 4, 0);
         // Development builds use 0.1.0 and preview the full catalog.
-        if (build >= preview) _news = Catalog.Where(group => group.Version <= build).ToArray();
+        if (build >= preview) _news = (catalog ?? Catalog).Where(group => group.Version <= build).ToArray();
         if (seen == null && build > preview) seen = preview;
-        var updates = _news.Where(group => group.Version > seen).SelectMany(group => group.Steps).ToArray();
+        var updates = _news.Where(group => group.Version > seen).SelectMany(group => group.TaggedSteps).ToArray();
         if (!firstRun && updates.Length == 0) return;
         ContentRendered += StartOnce;
 
@@ -68,14 +72,14 @@ public partial class MainWindow
                 settings.LastTourVersion = _news[^1].Version.ToString();
                 save();
             };
-            StartTour(firstRun ? Intro : updates, !firstRun);
+            StartTour(firstRun ? Intro : updates);
         }
     }
 
-    private void OnReplayTour(object sender, RoutedEventArgs e) => StartTour(Intro, false);
-    private void OnReplayNews(object sender, RoutedEventArgs e) => StartTour(_news[^1].Steps, true);
+    private void OnReplayTour(object sender, RoutedEventArgs e) => StartTour(Intro);
+    private void OnReplayNews(object sender, RoutedEventArgs e) => StartTour(_news[^1].TaggedSteps.ToArray());
 
-    private void StartTour(Step[] steps, bool news)
+    private void StartTour(Step[] steps)
     {
         if (_tourSteps.Length != 0 || _isEditorOpen) return;
         _previousFocus = Keyboard.FocusedElement;
@@ -83,7 +87,6 @@ public partial class MainWindow
         _originalScroll = SettingsScroll.VerticalOffset;
         GenreMenu.IsOpen = false;
         _tourSteps = steps;
-        _tourVersion = news ? _news[^1].Version.ToString() : null;
         Tour.Navigate += MoveTour;
         Tour.Closed += FinishTour;
         PreviewKeyDown += OnTourKey;
@@ -103,7 +106,8 @@ public partial class MainWindow
             // Let the window finish switching outputs and updating bindings before resolving the anchor.
             Dispatcher.BeginInvoke(() =>
             {
-                if (_tourSteps.Length > 0 && _tourSteps[_tourIndex].Target == target) ShowTourStep();
+                if (_tourSteps.Length == 0 || _tourSteps[_tourIndex].Target != target) return;
+                if (Tour.Target != ContextAnchor(_tourSteps[_tourIndex])) ShowTourStep();
             });
         }
     }
@@ -135,9 +139,18 @@ public partial class MainWindow
     private void RestoreMenu()
     {
         if (Tour.MenuSample.Content is not UIElement menu) return;
+        Tour.MenuAnchor = null;
         Tour.MenuSample.Content = null;
         GenreMenu.Child = menu;
     }
+
+    private FrameworkElement ContextAnchor(Step step) => step.Target switch
+    {
+        Stop.Session => SessionChip.IsVisible ? SessionChip : NowPlayingCard,
+        Stop.Profile when step.Release != null && DnaToolbar.IsVisible => DnaPlayback,
+        Stop.Learning when LearningSection.Visibility == Visibility.Visible => LearningSection,
+        _ => CalibrationRow
+    };
 
     private void ShowTourStep()
     {
@@ -155,22 +168,19 @@ public partial class MainWindow
                 var menu = (FrameworkElement)GenreMenu.Child;
                 GenreMenu.Child = null;
                 Tour.MenuSample.Content = menu;
-                Canvas.SetRight(Tour.MenuSample, 12);
-                Canvas.SetTop(Tour.MenuSample, 92);
+                Tour.MenuAnchor = GenrePill;
                 anchor = menu;
                 break;
             case Stop.Presets: anchor = PresetGrid; break;
             case Stop.Assistant: anchor = AssistantButton; break;
-            case Stop.Session: anchor = SessionChip.IsVisible ? SessionChip : NowPlayingCard; break;
-            case Stop.Profile when _tourVersion != null && DnaToolbar.IsVisible:
-                anchor = DnaPlayback;
-                break;
+            case Stop.Session:
             case Stop.Profile:
             case Stop.Learning:
+                anchor = ContextAnchor(step);
+                if (anchor != LearningSection && anchor != CalibrationRow) break;
                 ShowSettings(refreshOutput: false);
                 UpdateLayout();
-                anchor = step.Target == Stop.Learning && LearningSection.IsVisible
-                    ? LearningSection : CalibrationRow;
+                anchor = ContextAnchor(step);
                 anchor.BringIntoView(new Rect(0, 0, anchor.ActualWidth, Math.Min(80, anchor.ActualHeight)));
                 UpdateLayout();
                 break;
@@ -180,7 +190,7 @@ public partial class MainWindow
                 break;
             default: anchor = NowPlayingCard; break;
         }
-        Tour.ShowStep(anchor, _tourVersion, _tourIndex, _tourSteps.Length, step.Icon, step.Title, step.Detail);
+        Tour.ShowStep(anchor, step.Release, _tourIndex, _tourSteps.Length, step.Icon, step.Title, step.Detail);
     }
 
     private void FinishTour()

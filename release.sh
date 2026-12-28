@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Releases a new version: GitHub release + Microsoft Store update, with fresh screenshots and notes.
+#   Add --tour or --no-tour to answer the in-app tour question without prompting.
 #   ./release.sh patch              fixes: 0.3.0 -> 0.3.1
 #   ./release.sh minor              new features: 0.3.0 -> 0.4.0
 #   ./release.sh minor --dry-run    try it without publishing anything

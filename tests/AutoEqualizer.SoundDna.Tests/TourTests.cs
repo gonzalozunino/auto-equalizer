@@ -1,4 +1,7 @@
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -12,7 +15,7 @@ namespace AutoEqualizer.SoundDna.Tests;
 public class TourTests(WpfThread wpf)
 {
     private Task Run(string? seen, Func<MainWindow, Settings, Task> steps, int width = 800, int height = 800,
-        Version? build = null) =>
+        Version? build = null, MainWindow.TourGroup[]? catalog = null) =>
         wpf.Run(async () =>
         {
             var folder = Directory.CreateTempSubdirectory("ae-tour-");
@@ -23,7 +26,7 @@ public class TourTests(WpfThread wpf)
                 using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, settings, folder.FullName);
                 var window = new MainWindow(state, controller) { Width = width, Height = height, AllowClose = true, ShowInTaskbar = false };
                 int saves = 0;
-                window.ScheduleTour(settings, () => saves++, build ?? new Version(0, 4, 0));
+                window.ScheduleTour(settings, () => saves++, build ?? new Version(0, 4, 0), catalog);
                 try
                 {
                     Assert.False(window.Tour.IsVisible);
@@ -50,7 +53,11 @@ public class TourTests(WpfThread wpf)
     {
         var tour = window.Tour;
         await TestDialog.Until(() => tour.IsVisible && tour.Count.Text == $"{index} of {total}", "tour step");
-        await Task.Delay(270);
+        await TestDialog.Idle();
+        var cutout = (RectangleGeometry)tour.Ring.Data;
+        await TestDialog.Until(() => cutout.Rect == (Rect)cutout.GetAnimationBaseValue(RectangleGeometry.RectProperty)
+            && tour.Card.RenderTransform.Value.IsIdentity && tour.Card.Opacity == 1, "tour animation");
+        await TestDialog.Idle();
         var card = tour.Card.TransformToVisual(tour).TransformBounds(new Rect(tour.Card.RenderSize));
         var ring = tour.Ring.Data.Bounds;
         Assert.True(new Rect(tour.RenderSize).Contains(card), $"Clipped card {card} at step {index}");
@@ -78,7 +85,11 @@ public class TourTests(WpfThread wpf)
         for (int i = 1; i <= 6; i++)
         {
             await CheckStep(window, i, 6);
-            if (i == 3) Assert.True(window.ScopeSong.IsVisible);
+            if (i == 3)
+            {
+                Assert.True(window.ScopeSong.IsVisible);
+                CheckMenu(window);
+            }
             if (i == 6) Assert.True(window.SettingsPanel.IsVisible);
             await Click(tour.Next);
         }
@@ -220,4 +231,116 @@ public class TourTests(WpfThread wpf)
         Assert.False(window.Tour.IsVisible);
         Assert.True(window.BrowsePanel.IsVisible);
     });
+
+    private static Rect Bounds(FrameworkElement target, MainWindow window) =>
+        target.TransformToVisual(window.Tour).TransformBounds(new Rect(target.RenderSize));
+
+    private static void CheckMenu(MainWindow window)
+    {
+        var pill = Bounds(window.GenrePill, window);
+        var menu = Bounds((FrameworkElement)window.Tour.MenuSample.Content, window);
+        Assert.InRange(Math.Abs(menu.Right - pill.Right), 0, 2);
+        Assert.InRange(menu.Top - pill.Bottom, 2, 6);
+    }
+
+    [Fact]
+    public Task Genre_preview_tracks_resizing_and_text_scaling() => Run("", async (window, _) =>
+    {
+        await Click(window.Tour.Next);
+        await Click(window.Tour.Next);
+        await CheckStep(window, 3, 6);
+        window.Width = 1600;
+        window.Height = 900;
+        await TestDialog.Idle();
+        await Task.Delay(300);
+        CheckMenu(window);
+        window.Body.LayoutTransform = new System.Windows.Media.ScaleTransform(1.25, 1.25);
+        await TestDialog.Idle();
+        await Task.Delay(300);
+        CheckMenu(window);
+        await Click(window.Tour.Dismiss);
+    });
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern nint SendMessage(nint hwnd, uint message, nint wParam, nint lParam);
+
+    [Theory]
+    [InlineData(null, 5)]
+    [InlineData("", 6)]
+    public Task Assistant_highlight_is_a_client_hit(string? seen, int count) => Run(seen, async (window, _) =>
+    {
+        if (count == 6)
+            for (int i = 0; i < 4; i++) await Click(window.Tour.Next);
+        await CheckStep(window, count == 6 ? 5 : 1, count);
+        var ring = window.Tour.Ring.Data.Bounds;
+        var point = new Point(ring.Left + ring.Width / 2, ring.Top + 12);
+        Assert.Same(window.Tour.Ring, window.Tour.InputHitTest(point));
+        var screen = window.Tour.PointToScreen(point);
+        var packed = ((int)screen.X & 0xffff) | ((int)screen.Y << 16);
+        const uint wmNcHitTest = 0x84;
+        Assert.Equal((nint)1, SendMessage(new WindowInteropHelper(window).Handle, wmNcHitTest, 0, packed));
+        Assert.True(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(window.Tour.Dismiss));
+        await Click(window.Tour.Dismiss);
+    }, 680, 640);
+
+    [Theory]
+    [InlineData(680, 640)]
+    [InlineData(800, 800)]
+    public Task Learning_highlight_stays_inside_viewport(int width, int height) =>
+        Run("0.4.0", async (window, _) =>
+        {
+            var state = (AppState)window.DataContext;
+            await Click(window.SettingsButton);
+            await Click(window.ReplayNews);
+            state.ProfileIntensity = .8;
+            state.ProfileEnabled = true;
+            state.ApoState = ApoState.Ready;
+            for (int i = 0; i < 3; i++) await Click(window.Tour.Next);
+            window.LearningSection.MinHeight = 210;
+            await CheckStep(window, 4, 5);
+            Assert.True(window.LearningSection.IsVisible);
+            Assert.Same(window.LearningSection, window.Tour.Target);
+            var viewport = Bounds(window.SettingsScroll, window);
+            viewport.Inflate(1, 1);
+            Assert.True(viewport.Contains(window.Tour.Ring.Data.Bounds));
+            window.Tour.Back.Focus();
+            state.ProfileIntensity = .6;
+            await TestDialog.Idle();
+            Assert.True(window.Tour.Back.IsKeyboardFocused);
+            await Click(window.Tour.Dismiss);
+            state.ProfileIntensity = null;
+        }, width, height);
+
+    [Fact]
+    public Task Pending_releases_keep_their_labels_in_both_directions() =>
+        Run("0.4.0", async (window, settings) =>
+        {
+            await CheckStep(window, 1, 2);
+            Assert.Contains("0.5.0", window.Tour.Label.Text);
+            await Click(window.Tour.Next);
+            Assert.Contains("0.6.0", window.Tour.Label.Text);
+            await Click(window.Tour.Back);
+            Assert.Contains("0.5.0", window.Tour.Label.Text);
+            await Click(window.Tour.Dismiss);
+            Assert.Equal("0.6.0", settings.LastTourVersion);
+        }, build: new Version(0, 6, 0), catalog:
+        [
+            new(new Version(0, 5, 0), [new(MainWindow.Stop.Song, "A", "Song", "First")]),
+            new(new Version(0, 6, 0), [new(MainWindow.Stop.Genre, "B", "Genre", "Second")])
+        ]);
+
+    [Theory]
+    [InlineData("null", "")]
+    [InlineData("{", "")]
+    [InlineData("{}", null)]
+    public void Distinguish_invalid_settings_from_existing_users(string json, string? marker)
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, json);
+            Assert.Equal(marker, Settings.Load(path).LastTourVersion);
+        }
+        finally { File.Delete(path); }
+    }
 }

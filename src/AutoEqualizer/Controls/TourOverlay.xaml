@@ -32,9 +32,9 @@
     <Canvas x:Name="Layer" Background="Transparent" ClipToBounds="True">
         <ContentControl x:Name="MenuSample" IsHitTestVisible="False" KeyboardNavigation.TabNavigation="None" Focusable="False"/>
         <Path x:Name="Shade" Fill="#AB080911" IsHitTestVisible="False"/>
-        <Path x:Name="Ring" StrokeThickness="2" Fill="Transparent" Cursor="Hand"
+        <Path x:Name="Ring" WindowChrome.IsHitTestVisibleInChrome="True" StrokeThickness="2" Fill="Transparent" Cursor="Hand"
               MouseLeftButtonUp="OnHighlight" ToolTip="Next step"/>
-        <Border x:Name="Card" Background="#2B2B39" BorderThickness="1" CornerRadius="16"
+        <Border x:Name="Card" WindowChrome.IsHitTestVisibleInChrome="True" Background="#2B2B39" BorderThickness="1" CornerRadius="16"
                 Width="364" Padding="20,16,20,17" AutomationProperties.LiveSetting="Polite">
             <Border.Effect><DropShadowEffect Opacity="0.48" BlurRadius="26" ShadowDepth="6"/></Border.Effect>
             <StackPanel>

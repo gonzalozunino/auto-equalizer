@@ -13,6 +13,18 @@ public partial class TourOverlay : UserControl
     private readonly RectangleGeometry _cutout = new() { RadiusX = 11, RadiusY = 11 };
     private readonly RectangleGeometry _bounds = new();
     private FrameworkElement? _target;
+    internal FrameworkElement? Target => _target;
+    internal FrameworkElement? MenuAnchor { get; set; }
+    private static readonly Brush NewsAccent = Frozen(121, 227, 209), IntroAccent = Frozen(181, 173, 255);
+    private static readonly Brush NewsRim = Frozen(72, 120, 121), IntroRim = Frozen(107, 102, 149);
+    private static readonly Brush NewsBadge = Frozen(26, 64, 65), IntroBadge = Frozen(54, 50, 80);
+
+    private static SolidColorBrush Frozen(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
     private Rect _last;
     private Size _cardSize;
     private bool _move;
@@ -34,11 +46,11 @@ public partial class TourOverlay : UserControl
         string icon, string title, string detail)
     {
         bool news = version != null;
-        var accent = new SolidColorBrush(news ? Color.FromRgb(121, 227, 209) : Color.FromRgb(181, 173, 255));
-        var rim = new SolidColorBrush(news ? Color.FromRgb(72, 120, 121) : Color.FromRgb(107, 102, 149));
+        var accent = news ? NewsAccent : IntroAccent;
+        var rim = news ? NewsRim : IntroRim;
         Next.Background = Icon.Foreground = Label.Foreground = Ring.Stroke = accent;
         Card.BorderBrush = Pointer.Stroke = rim;
-        Badge.Background = new SolidColorBrush(news ? Color.FromRgb(26, 64, 65) : Color.FromRgb(54, 50, 80));
+        Badge.Background = news ? NewsBadge : IntroBadge;
         Icon.Text = icon;
         Label.Text = news ? $"WHAT’S NEW · {version}" : "QUICK START";
         Count.Text = $"{index + 1} of {total}";
@@ -82,19 +94,41 @@ public partial class TourOverlay : UserControl
 
     private void OnLayout(object? sender, EventArgs e) => Place();
 
+    private Rect BoundsOf(FrameworkElement element) =>
+        element.TransformToVisual(this).TransformBounds(new Rect(element.RenderSize));
+
     private void Place()
     {
         if (_target is not { IsVisible: true } target || ActualWidth < 350 || ActualHeight < 250) return;
         var area = new Rect(RenderSize);
-        var rect = target.TransformToVisual(this).TransformBounds(new Rect(target.RenderSize));
+        if (target == MenuSample.Content && MenuAnchor is { } pill)
+        {
+            var button = BoundsOf(pill);
+            var margin = target.Margin;
+            double menuLeft = Math.Clamp(button.Right + margin.Right - MenuSample.ActualWidth, 0,
+                Math.Max(0, ActualWidth - MenuSample.ActualWidth));
+            double top = Math.Clamp(button.Bottom - margin.Top + 4, 0,
+                Math.Max(0, ActualHeight - MenuSample.ActualHeight));
+            if (Canvas.GetLeft(MenuSample) != menuLeft || Canvas.GetTop(MenuSample) != top)
+            {
+                Canvas.SetLeft(MenuSample, menuLeft);
+                Canvas.SetTop(MenuSample, top);
+                return;
+            }
+        }
+        var rect = BoundsOf(target);
         // Highlight the beginning of long lists, leaving room for the card on compact displays.
         if (target != MenuSample.Content && rect.Height > 230 && rect.Width > ActualWidth - 400)
             rect.Height = 100;
         rect.Inflate(5, 5);
+        for (var parent = VisualTreeHelper.GetParent(target); parent != null && parent != this;
+             parent = VisualTreeHelper.GetParent(parent))
+            if (parent is ScrollViewer viewer) rect.Intersect(BoundsOf(viewer));
         rect.Intersect(new Rect(3, 3, ActualWidth - 6, ActualHeight - 6));
         if (rect.IsEmpty) return;
         if (_last == rect && _bounds.Rect == area && _cardSize == Card.RenderSize) return;
-        double desiredWidth = target == MenuSample.Content ? Math.Clamp(rect.Left - 30, 288, 364) : 364;
+        double desiredWidth = target == MenuSample.Content
+            ? Math.Clamp(Math.Max(rect.Left, ActualWidth - rect.Right) - 30, 270, 364) : 364;
         if (Card.Width != desiredWidth)
         {
             Card.Width = desiredWidth;
