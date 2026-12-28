@@ -10,6 +10,9 @@
 5. Apply any temporary Adaptive EQ cuts. Recompute the safe preamp and cap it at the level before those cuts.
 6. Write the ten bands and preamp to Equalizer APO at 0.1 dB resolution. Skip an identical rendered file.
 
+A detected call replaces this whole path with a flat preset, and so does A/B. A call comes first. With voice clarity on,
+the speech curve takes the place of the preset in step 1.
+
 Equalizer APO uses a shared configuration. The profile follows the Windows default multimedia output.
 Apps routed to other endpoints may have different audio paths. Registration and file access do not prove
 that every player passes through the filters.
@@ -60,6 +63,36 @@ original song (0 dB). The words come from the average change in three groups of 
 On opening, a line is added every 0.5 seconds and the curve grows with it. With Windows animations off, everything shows at once.
 The view only explains. It doesn't change the sound, and the preamp isn't part of it.
 
+## Calls
+
+**Pause EQ during calls** is off by default. Every two seconds the app reads which processes have active Windows audio
+sessions, on all inputs and outputs. It never reads the audio. `CallDetector` reports a call when a known call app, such as
+Teams, Zoom, Discord or Slack, is using a microphone. Browsers and messaging apps must be capturing and playing at the
+same time. AutoEqualizer itself and recording tools are ignored.
+
+`CallStateTracker` waits four seconds before pausing and four before resuming. During the call the flat preset plays
+at its usual -5 dB preamp. Calibration, A/B and the voice shortcut are unavailable. **Resume EQ** ignores the current call
+until it ends, and turns A/B off. If A/B was on when the call started, it returns afterwards.
+
+## Podcasts and audiobooks
+
+**Voice clarity for podcasts** is off by default and only works in Auto. `SpokenContentDetector` looks at the player and
+at explicit words in the title, artist or album before the genre lookup. After it, it looks at spoken genres and at titles
+that look like episodes. A music genre rules out those later signals. A genre you chose for the song or artist wins.
+
+The curve lowers 31 to 125 Hz and raises 1 to 4 kHz by up to 2.5 dB. Spoken content doesn't teach My Sound a genre.
+
+## A/B
+
+A/B plays a flat preset, attenuated to match the estimated loudness of the sound in use. **True 0 dB bypass** removes the
+EQ and that attenuation. Starting a preset edit or a new session turns A/B off. If Equalizer APO's file can't be
+written, A/B stays as it was and the status line says so.
+
+## Smooth transitions
+
+Off by default and experimental. `EqGlide` moves from one curve to the next in 420 ms with a cubic ease-out, in steps of
+0.1 dB. Live edits, A/B, calls and output changes apply at once.
+
 ## Voice
 
 The microphone button records from the default communications microphone at 16 kHz, for 12 seconds at most. Meanwhile
@@ -71,6 +104,10 @@ list of the assistant's own words is given to it as earlier text. That matters: 
 (five voices, three of them Spanish voices reading English) the wrong words fell from 21% to 10%, about the same as the
 model twice its size. With music 15 dB below the voice, 48 of 60 recordings gave the same suggestion as the typed phrase.
 Most misses came from the Spanish voices. These voices are synthetic: real accents, rooms and microphones are untested.
+
+The global shortcut, Ctrl+Shift+F10, is off by default. It uses the same recorder and model for 8 seconds at most, or 5
+without speech. An understood request starts a session at full intensity. The result is dropped if the output changed
+meanwhile. Turning the shortcut off cancels the recording and releases the model.
 
 ## Adaptive EQ experiment (disabled)
 
