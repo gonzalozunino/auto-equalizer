@@ -55,16 +55,16 @@ public static class CallDetector
         ["webex"] = "Webex",
         ["ciscocollabhost"] = "Webex",
         ["atmgr"] = "Webex",
-        ["whatsapp"] = "WhatsApp",
-        ["telegram"] = "Telegram",
-        ["signal"] = "Signal",
         ["facetime"] = "FaceTime",
         ["gotomeeting"] = "GoTo Meeting",
         ["chime"] = "Amazon Chime",
     };
 
-    private static readonly Dictionary<string, string> KnownBrowsers = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> DuplexApps = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["whatsapp"] = "WhatsApp",
+        ["telegram"] = "Telegram",
+        ["signal"] = "Signal",
         ["chrome"] = "Chrome",
         ["msedge"] = "Edge",
         ["firefox"] = "Firefox",
@@ -89,14 +89,14 @@ public static class CallDetector
     /// <summary>
     /// Returns an active call context if session metadata indicates a real call, otherwise null.
     /// Render-only sessions never trigger a call (prevents notifications or voice messages on shared endpoints).
-    /// Known call apps require active microphone capture; browsers require both capture and render from the same browser.
+    /// Known call apps require active microphone capture; messaging apps and browsers require capture and render from the same app.
     /// </summary>
     public static AudioContext? Detect(IEnumerable<ActiveAudioSession> sessions)
     {
         ArgumentNullException.ThrowIfNull(sessions);
 
-        List<string>? browserCaptures = null;
-        HashSet<string>? browserRenders = null;
+        List<string>? duplexCaptures = null;
+        HashSet<string>? duplexRenders = null;
 
         foreach (var session in sessions)
         {
@@ -112,28 +112,28 @@ public static class CallDetector
                 continue;
             }
 
-            if (KnownBrowsers.ContainsKey(process))
+            if (DuplexApps.ContainsKey(process))
             {
                 if (session.IsCapture)
                 {
-                    browserCaptures ??= [];
-                    if (!browserCaptures.Contains(process, StringComparer.OrdinalIgnoreCase))
-                        browserCaptures.Add(process);
+                    duplexCaptures ??= [];
+                    if (!duplexCaptures.Contains(process, StringComparer.OrdinalIgnoreCase))
+                        duplexCaptures.Add(process);
                 }
                 else
                 {
-                    browserRenders ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    browserRenders.Add(process);
+                    duplexRenders ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    duplexRenders.Add(process);
                 }
             }
         }
 
-        if (browserCaptures is not null && browserRenders is not null)
+        if (duplexCaptures is not null && duplexRenders is not null)
         {
-            foreach (var process in browserCaptures)
+            foreach (var process in duplexCaptures)
             {
-                if (browserRenders.Contains(process))
-                    return new AudioContext(AudioContextKind.Call, "Call", $"{KnownBrowsers[process]} is using your microphone");
+                if (duplexRenders.Contains(process))
+                    return new AudioContext(AudioContextKind.Call, "Call", $"{DuplexApps[process]} is using your microphone");
             }
         }
 
@@ -419,7 +419,7 @@ public static partial class SpokenContentDetector
     [GeneratedRegex(@"\bpodcasts?\b", RegexOptions.IgnoreCase)]
     private static partial Regex PodcastWord();
 
-    [GeneratedRegex(@"\b(?<prefix>episode|ep\.?)\s*#?(?<num>\d{1,4})\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?<prefix>episode|ep\.?)\s*#?(?<num>\d{1,4})\s*[-–—:]\s*\S", RegexOptions.IgnoreCase)]
     private static partial Regex EpisodeInTitle();
 
     [GeneratedRegex(@"^#\d{1,4}\s*[-–—:]\s*\S", RegexOptions.IgnoreCase)]

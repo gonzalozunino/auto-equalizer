@@ -469,7 +469,7 @@ public partial class MainWindow : FluentWindow
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         var draft = _controller.DraftCurrent();
         var basis = _controller.SessionBasis();
-        Genre? source = _state.ActiveCustom == null ? _state.Genre : null;
+        Genre? source = _state.ActiveCustom == null ? draft.Source : null;
         var dialog = new AssistantWindow(new AssistantHost
         {
             Preset = _state.GenreName,
@@ -517,7 +517,7 @@ public partial class MainWindow : FluentWindow
         _editingGenre = null;
         _editorDraft = assistantDraft ?? (preset is null ? _controller.DraftCurrent() : _controller.Draft(preset.Source, preset.Gains));
         Genre? source = assistantDraft != null ? assistantGenre :
-            preset == null && _state.ActiveCustom == null ? _state.Genre : null;
+            preset == null && _state.ActiveCustom == null ? _editorDraft.Source : null;
         _learnOnSave = _controller.BeginLearningEdit(source, _editorDraft.Start);
         LoadSliders(suggestion ?? _editorDraft.Start);
 
@@ -939,7 +939,7 @@ public partial class MainWindow : FluentWindow
     private void RefreshLearning()
     {
         LearningSection.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
-        LearningSection.IsEnabled = _controller.CanCalibrate;
+        LearningSection.IsEnabled = _controller.CanEditProfile;
     }
 
     private async void OnRemoveProfile(object sender, RoutedEventArgs e)

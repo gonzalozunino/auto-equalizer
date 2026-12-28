@@ -71,7 +71,7 @@ public class VoiceModeControllerTests(WpfThread wpf)
         Assert.False(controller.CanCalibrate);
         Assert.False(controller.CompareSuggestion(basis, suggested, after: false));
         Assert.Contains("Preset: Call bypass.", ReadPresetFile(folder));
-        Assert.Contains("Preamp: 0.0 dB", ReadPresetFile(folder));
+        Assert.Contains("Preamp: -5.0 dB", ReadPresetFile(folder));
 
         // Call ends after exit grace -> restores active music EQ cleanly.
         controller.UpdateCallContext(null, TimeSpan.FromSeconds(10));
@@ -90,17 +90,17 @@ public class VoiceModeControllerTests(WpfThread wpf)
         controller.UpdateCallContext(TeamsCall, TimeSpan.FromSeconds(4));
         Assert.True(state.InCall);
         Assert.Contains("Preset: Call bypass.", ReadPresetFile(folder));
-        Assert.Contains("Preamp: 0.0 dB", ReadPresetFile(folder));
+        Assert.Contains("Preamp: -5.0 dB", ReadPresetFile(folder));
 
         controller.SetListening(true);
         var attenuated = ReadPresetFile(folder);
         Assert.Contains("Preset: Call bypass.", attenuated);
-        Assert.Contains("Preamp: -20.0 dB", attenuated);
+        Assert.Contains("Preamp: -25.0 dB", attenuated);
 
         controller.SetListening(false);
         var restored = ReadPresetFile(folder);
         Assert.Contains("Preset: Call bypass.", restored);
-        Assert.Contains("Preamp: 0.0 dB", restored);
+        Assert.Contains("Preamp: -5.0 dB", restored);
         return Task.CompletedTask;
     });
 
@@ -176,6 +176,32 @@ public class VoiceModeControllerTests(WpfThread wpf)
         });
         Assert.True(controller.CanCalibrate);
         Assert.Contains("Preset: Rock.", ReadPresetFile(folder));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Call_preserves_level_and_allows_profile_and_learning_changes() => Run((state, controller, folder) =>
+    {
+        controller.RunCalibration(session => Assert.True(session.Save(new SoundProfile(1, new double[10]), 1)));
+        controller.Learning.SetEnabled(true);
+        controller.UpdateCallContext(TeamsCall, TimeSpan.Zero);
+        controller.UpdateCallContext(TeamsCall, TimeSpan.FromSeconds(4));
+        controller.SetProfilePlayback(true, .55);
+        Assert.Equal(.55, state.ProfileIntensity);
+        Assert.NotNull(controller.BeginLearningEdit(Genre.Rock, state.Gains));
+        Assert.False(controller.CanCalibrate);
+        Assert.Contains("Preamp: -5.0 dB", ReadPresetFile(folder));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Strong_spoken_context_survives_late_genre_result_without_learning_rock() => Run((state, controller, _) =>
+    {
+        var track = new TrackInfo("Interview", "Host", "A Podcast");
+        controller.OnMediaChangedForTesting(track, true, "Spotify");
+        controller.CompleteGenreLookup(track, new GenreResult(Genre.Rock, [new GenreTag("Rock")]));
+        Assert.True(state.SpokenMode);
+        Assert.Null(controller.DraftCurrent().Source);
         return Task.CompletedTask;
     });
 }

@@ -50,9 +50,6 @@ public class VoiceModeTests
     [InlineData("webex", "Webex")]
     [InlineData("CiscoCollabHost", "Webex")]
     [InlineData("atmgr", "Webex")]
-    [InlineData("WhatsApp", "WhatsApp")]
-    [InlineData("Telegram", "Telegram")]
-    [InlineData("Signal", "Signal")]
     [InlineData("FaceTime", "FaceTime")]
     [InlineData("GoToMeeting", "GoTo Meeting")]
     [InlineData("Chime", "Amazon Chime")]
@@ -164,7 +161,7 @@ public class VoiceModeTests
     public void CallStateTracker_DebouncesShortWhatsAppMicBurst()
     {
         var tracker = new CallStateTracker();
-        var whatsapp = CallDetector.Detect([new ActiveAudioSession("WhatsApp", IsCapture: true, IsCommunications: true)]);
+        var whatsapp = CallDetector.Detect([new ActiveAudioSession("WhatsApp", true, false), new ActiveAudioSession("WhatsApp", false, false)]);
         Assert.NotNull(whatsapp);
 
         Assert.Equal(AudioContext.None, tracker.Update(whatsapp, TimeSpan.FromSeconds(0)));
@@ -291,7 +288,7 @@ public class VoiceModeTests
     [Fact]
     public void SpokenContentDetector_WeakTitlesDeferredUntilAfterLookupAndVetoedByMusicTags()
     {
-        var track = new TrackInfo("Episode 1", "The Band", "Debut Album");
+        var track = new TrackInfo("Episode 1: Introduction", "The Band", "Debut Album");
 
         // Strong pre-lookup detection does NOT trigger on weak episode titles.
         Assert.Null(SpokenContentDetector.DetectStrong(track, "Spotify"));
@@ -372,5 +369,22 @@ public class VoiceModeTests
     public void SpokenContentDetector_DoesNotFalsePositiveOnMusic(string title, string artist, string album)
     {
         Assert.Null(SpokenContentDetector.Detect(new TrackInfo(title, artist, album), "Spotify"));
+    }
+
+    [Theory]
+    [InlineData("Main Theme (From Episode 1)")]
+    [InlineData("Duel of the Fates (Episode 1)")]
+    [InlineData("Night Drive EP 2")]
+    public void Song_titles_do_not_trigger_episode_mode(string title) =>
+        Assert.Null(SpokenContentDetector.DetectAfterLookup(new TrackInfo(title, "Artist"), "Spotify", []));
+
+    [Theory]
+    [InlineData("WhatsApp")]
+    [InlineData("Telegram")]
+    [InlineData("Signal")]
+    public void Messaging_requires_duplex_audio(string app)
+    {
+        Assert.Null(CallDetector.Detect([new(app, true, false)]));
+        Assert.NotNull(CallDetector.Detect([new(app, true, false), new(app, false, false)]));
     }
 }

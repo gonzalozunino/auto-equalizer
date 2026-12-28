@@ -56,14 +56,18 @@ internal static class OutputProbe
     internal static IReadOnlyList<ActiveAudioSession> ReadActiveCallSessions()
     {
         var found = new List<ActiveAudioSession>();
-        var seen = new HashSet<(string ProcessName, bool IsCapture, bool IsCommunications)>();
+        var seen = new HashSet<(string ProcessName, bool IsCapture)>();
         try
         {
             using var devices = new MMDeviceEnumerator();
-            CollectActiveSessions(devices, DataFlow.Capture, Role.Communications, isCapture: true, isCommunications: true, found, seen);
-            CollectActiveSessions(devices, DataFlow.Capture, Role.Multimedia, isCapture: true, isCommunications: false, found, seen);
-            CollectActiveSessions(devices, DataFlow.Render, Role.Multimedia, isCapture: false, isCommunications: false, found, seen);
-            CollectActiveSessions(devices, DataFlow.Render, Role.Communications, isCapture: false, isCommunications: true, found, seen);
+            // A call app may select a different input or output than either Windows default.
+            foreach (var flow in new[] { DataFlow.Capture, DataFlow.Render })
+            {
+                foreach (var device in devices.EnumerateAudioEndPoints(flow, DeviceState.Active))
+                {
+                    using (device) CollectActiveSessions(device, flow == DataFlow.Capture, found, seen);
+                }
+            }
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
@@ -73,17 +77,13 @@ internal static class OutputProbe
     }
 
     private static void CollectActiveSessions(
-        MMDeviceEnumerator devices,
-        DataFlow flow,
-        Role role,
+        MMDevice device,
         bool isCapture,
-        bool isCommunications,
         List<ActiveAudioSession> found,
-        HashSet<(string ProcessName, bool IsCapture, bool IsCommunications)> seen)
+        HashSet<(string ProcessName, bool IsCapture)> seen)
     {
         try
         {
-            using var device = devices.GetDefaultAudioEndpoint(flow, role);
             var sessions = device.AudioSessionManager.Sessions;
             for (int i = 0; i < sessions.Count; i++)
             {
@@ -92,9 +92,9 @@ internal static class OutputProbe
                 try
                 {
                     using var process = System.Diagnostics.Process.GetProcessById((int)session.GetProcessID);
-                    var key = (process.ProcessName.ToLowerInvariant(), isCapture, isCommunications);
+                    var key = (process.ProcessName.ToLowerInvariant(), isCapture);
                     if (seen.Add(key))
-                        found.Add(new ActiveAudioSession(process.ProcessName, isCapture, isCommunications));
+                        found.Add(new ActiveAudioSession(process.ProcessName, isCapture, IsCommunications: false));
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
@@ -104,7 +104,7 @@ internal static class OutputProbe
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
-            // No default device for this flow/role, or endpoint changed mid-check.
+            // The endpoint may have disappeared during enumeration.
         }
     }
 

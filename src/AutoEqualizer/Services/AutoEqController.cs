@@ -197,7 +197,8 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     public bool ProfileLoadFailed => _profiles.LoadFailed;
-    public bool CanCalibrate => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready && !_state.InCall;
+    internal bool CanEditProfile => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready;
+    public bool CanCalibrate => CanEditProfile && !_state.InCall;
 
     internal bool WatchingOutputForTesting { set => _watchingOutput = value; }
     internal void SelectOutputForTesting(OutputDevice device, bool resetVolume = false) => SelectOutput(device, resetVolume);
@@ -212,10 +213,10 @@ public sealed partial class AutoEqController : IDisposable
 
     public Action<IReadOnlyList<double>>? BeginLearningEdit(Genre? genre, IReadOnlyList<double> gains)
     {
-        if (!CanCalibrate || _profiles.BeginEdit(genre, gains) is not { } record) return null;
+        if (!CanEditProfile || _profiles.BeginEdit(genre, gains) is not { } record) return null;
         return saved =>
         {
-            if (CanCalibrate && !record(saved))
+            if (CanEditProfile && !record(saved))
                 _state.Status = "Preset saved. My Sound couldn't save this adjustment.";
         };
     }
@@ -231,7 +232,7 @@ public sealed partial class AutoEqController : IDisposable
 
     public bool CompareSuggestion(double[] basis, double[] suggested, bool after)
     {
-        if (_state.InCall || !CanCalibrate) return false;
+        if (!CanCalibrate) return false;
         if (!_comparing)
         {
             _comparing = true;
@@ -329,7 +330,7 @@ public sealed partial class AutoEqController : IDisposable
 
     public void SetProfilePlayback(bool enabled, double intensity)
     {
-        if (!CanCalibrate || !_profiles.SetPlayback(enabled, intensity))
+        if (!CanEditProfile || !_profiles.SetPlayback(enabled, intensity))
         {
             _state.Status = "Couldn't save My Sound changes. Previous settings kept.";
             return;
@@ -600,10 +601,15 @@ public sealed partial class AutoEqController : IDisposable
         }
         if (ct.IsCancellationRequested) return;
 
+        CompleteGenreLookup(track, result);
+    }
+
+    internal void CompleteGenreLookup(TrackInfo track, GenreResult result)
+    {
         _lookingUp = false;
         _lastTags = result.Tags;
         _state.DetectedGenre = result.Genre;
-        if (TryApplySpokenAfterLookup(track, result.Tags)) return;
+        if (TryApplySpokenStrong(track) || TryApplySpokenAfterLookup(track, result.Tags)) return;
 
         _spokenContext = null;
         SyncAudioContext();
@@ -960,7 +966,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_state.InCall)
         {
             var extraCut = _listening ? ListeningCut : 0;
-            if (_apo.ApplyBypass("Call bypass", extraCut))
+            if (_apo.Apply(VoiceMode.CallBypassPreset, "Call bypass", extraCut))
             {
                 _state.AppliedGains = null;
                 _applyFailures = 0;
