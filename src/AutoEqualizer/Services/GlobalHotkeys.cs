@@ -25,13 +25,13 @@ internal sealed class GlobalHotkeys : IDisposable
     public event EventHandler? VoicePressed;
 
     /// <summary>
-    /// Registers or unregisters global shortcuts. Returns a warning if another app already claimed
-    /// one or both shortcuts, or null when everything succeeded (or shortcuts are off).
+    /// Registers or unregisters global shortcuts independently. Returns a warning if another app already claimed
+    /// one or both enabled shortcuts, or null when everything succeeded (or shortcuts are off).
     /// </summary>
-    public string? SetEnabled(bool enabled)
+    public string? SetEnabled(bool bypassEnabled, bool voiceEnabled)
     {
         if (_disposed) return null;
-        if (!enabled)
+        if (!bypassEnabled && !voiceEnabled)
         {
             UnregisterAll();
             return null;
@@ -42,17 +42,36 @@ internal sealed class GlobalHotkeys : IDisposable
             var hwnd = EnsureHandle();
             if (hwnd == IntPtr.Zero) return "Couldn't register global shortcuts.";
 
-            if (!_bypassRegistered)
-                _bypassRegistered = NativeMethods.RegisterHotKey(hwnd, BypassId, Modifiers, VkB);
-            if (!_voiceRegistered)
-                _voiceRegistered = NativeMethods.RegisterHotKey(hwnd, VoiceId, Modifiers, VkS);
-
-            return (_bypassRegistered, _voiceRegistered) switch
+            if (bypassEnabled)
             {
-                (true, true) => null,
-                (false, false) => "Ctrl+Alt+B and Ctrl+Alt+S are already used by another app.",
-                (false, true) => "Ctrl+Alt+B is already used by another app.",
-                (true, false) => "Ctrl+Alt+S is already used by another app.",
+                if (!_bypassRegistered)
+                    _bypassRegistered = NativeMethods.RegisterHotKey(hwnd, BypassId, Modifiers, VkB);
+            }
+            else if (_bypassRegistered)
+            {
+                NativeMethods.UnregisterHotKey(hwnd, BypassId);
+                _bypassRegistered = false;
+            }
+
+            if (voiceEnabled)
+            {
+                if (!_voiceRegistered)
+                    _voiceRegistered = NativeMethods.RegisterHotKey(hwnd, VoiceId, Modifiers, VkS);
+            }
+            else if (_voiceRegistered)
+            {
+                NativeMethods.UnregisterHotKey(hwnd, VoiceId);
+                _voiceRegistered = false;
+            }
+
+            var bypassFailed = bypassEnabled && !_bypassRegistered;
+            var voiceFailed = voiceEnabled && !_voiceRegistered;
+            return (bypassFailed, voiceFailed) switch
+            {
+                (false, false) => null,
+                (true, true) => "Ctrl+Alt+B and Ctrl+Alt+S are already used by another app.",
+                (true, false) => "Ctrl+Alt+B is already used by another app.",
+                (false, true) => "Ctrl+Alt+S is already used by another app.",
             };
         }
         catch (Exception ex)

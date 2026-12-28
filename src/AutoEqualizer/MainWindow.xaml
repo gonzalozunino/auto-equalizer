@@ -618,12 +618,12 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Smooth EQ transitions" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Smooth EQ transitions (experimental)" FontSize="15.5" FontWeight="SemiBold" />
                             <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Text="Glides smoothly between presets when songs or sessions change instead of jumping." />
+                                       Text="Gradually glides between presets over ~420 ms when songs or sessions change." />
                         </StackPanel>
                         <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
-                                         AutomationProperties.Name="Smooth EQ transitions" IsChecked="{Binding SmoothTransitions}" />
+                                         AutomationProperties.Name="Smooth EQ transitions (experimental)" IsChecked="{Binding SmoothTransitions}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
                     <Grid>
@@ -632,15 +632,43 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Global shortcuts" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="Global A/B shortcut (Ctrl+Alt+B)" FontSize="15.5" FontWeight="SemiBold" />
                             <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Text="Use Ctrl+Alt+B to compare original vs AutoEqualizer and Ctrl+Alt+S to talk to Sound Assistant from any app." />
+                                       Text="Compare original sound against AutoEqualizer from any app." />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
+                                         AutomationProperties.Name="Global A/B shortcut (Ctrl+Alt+B)" IsChecked="{Binding BypassHotkey}" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="True 0 dB bypass (not level-matched)" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Text="Diagnostic mode: removes preamp loudness matching during A/B bypass, so Original will sound louder than EQ presets." />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
+                                         AutomationProperties.Name="True 0 dB bypass (not level-matched)" IsChecked="{Binding TrueBypass}" />
+                    </Grid>
+                    <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Global voice shortcut (Ctrl+Alt+S)" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock FontSize="14" Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Text="Open the microphone and talk to Sound Assistant from any app." />
                             <TextBlock Text="{Binding HotkeyWarning}" FontSize="13.5" Foreground="{StaticResource Amber}"
                                        Margin="0,5,0,0" TextWrapping="Wrap"
                                        Visibility="{Binding HasHotkeyWarning, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                         <ui:ToggleSwitch Grid.Column="1" Margin="16,2,0,0" VerticalAlignment="Top"
-                                         AutomationProperties.Name="Global shortcuts" IsChecked="{Binding GlobalHotkeys}" />
+                                         AutomationProperties.Name="Global voice shortcut (Ctrl+Alt+S)" IsChecked="{Binding VoiceHotkey}" />
                     </Grid>
                     <Border Height="1" Background="{StaticResource CardBorder}" Margin="0,10" />
                     <DockPanel>

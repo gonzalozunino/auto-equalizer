@@ -55,24 +55,26 @@ public partial class App : Application
             ShowDnaComparison = _settings.ShowDnaComparison,
             OverlayClickThrough = _settings.OverlayClickThrough,
             SmoothTransitions = _settings.SmoothTransitions,
-            GlobalHotkeys = _settings.GlobalHotkeys,
+            BypassHotkey = _settings.BypassHotkey,
+            VoiceHotkey = _settings.VoiceHotkey,
+            TrueBypass = _settings.TrueBypass,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
         _quickVoice = new QuickVoiceController(_state, _controller);
+        _quickVoice.SetEnabled(_state.VoiceHotkey);
         _hotkeys = new GlobalHotkeys();
         _hotkeys.BypassPressed += (_, _) =>
         {
-            _controller.ToggleBypass();
-            if (_main is not { IsActive: true })
+            if (_controller.ToggleBypass() && _main is not { IsActive: true })
                 _quickVoice.ShowBypassToast(_state.Bypassed);
         };
         _hotkeys.VoicePressed += (_, _) => _quickVoice.Toggle();
-        _state.HotkeyWarning = _hotkeys.SetEnabled(_state.GlobalHotkeys);
+        _state.HotkeyWarning = _hotkeys.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
 
         _main = new MainWindow(_state, _controller);
         _main.ScheduleTour(_settings, _settings.Save);
-        _overlay = new OverlayWindow(_state);
+        _overlay = new OverlayWindow(_state, _controller.SetBypass);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
         _overlay.HideRequested += (_, _) => _overlay.Hide(); // App keeps running in the tray.
         _overlay.ExitRequested += (_, _) => ExitApp();
@@ -125,7 +127,11 @@ public partial class App : Application
     private void CreateTray()
     {
         _trayBypassItem = new MenuItem { Header = "Bypass EQ (A/B)", IsCheckable = true, IsChecked = _state.Bypassed };
-        _trayBypassItem.Click += (_, _) => _controller?.SetBypass(_trayBypassItem.IsChecked);
+        _trayBypassItem.Click += (_, _) =>
+        {
+            if (_controller is null || !_controller.SetBypass(_trayBypassItem.IsChecked))
+                _trayBypassItem.IsChecked = _state.Bypassed;
+        };
 
         _trayOverlayItem = new MenuItem { Header = "Overlay mode", IsCheckable = true };
         _trayOverlayItem.Click += (_, _) => _state.OverlayVisible = _trayOverlayItem.IsChecked;
@@ -211,9 +217,17 @@ public partial class App : Application
             case nameof(AppState.SmoothTransitions):
                 _settings.SmoothTransitions = _state.SmoothTransitions;
                 break;
-            case nameof(AppState.GlobalHotkeys):
-                _settings.GlobalHotkeys = _state.GlobalHotkeys;
-                _state.HotkeyWarning = _hotkeys?.SetEnabled(_state.GlobalHotkeys);
+            case nameof(AppState.BypassHotkey):
+                _settings.BypassHotkey = _state.BypassHotkey;
+                _state.HotkeyWarning = _hotkeys?.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
+                break;
+            case nameof(AppState.VoiceHotkey):
+                _settings.VoiceHotkey = _state.VoiceHotkey;
+                _quickVoice?.SetEnabled(_state.VoiceHotkey);
+                _state.HotkeyWarning = _hotkeys?.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
+                break;
+            case nameof(AppState.TrueBypass):
+                _settings.TrueBypass = _state.TrueBypass;
                 break;
             case nameof(AppState.GenreName):
                 RememberManualPick();

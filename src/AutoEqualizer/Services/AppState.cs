@@ -38,8 +38,10 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
-    private bool _smoothTransitions = true;
-    private bool _globalHotkeys = true;
+    private bool _smoothTransitions;
+    private bool _bypassHotkey = true;
+    private bool _voiceHotkey;
+    private bool _trueBypass;
     private string? _hotkeyWarning;
     private bool _bypassed;
     private bool _quickVoiceListening;
@@ -223,11 +225,17 @@ public sealed class AppState : INotifyPropertyChanged
     public bool Adaptive { get => _adaptive; set => Set(ref _adaptive, value); }
     public string AdaptiveStatus { get => _adaptiveStatus; set => Set(ref _adaptiveStatus, value); }
 
-    /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping.</summary>
+    /// <summary>Glide smoothly between EQ curves when songs or sessions change instead of jumping (experimental).</summary>
     public bool SmoothTransitions { get => _smoothTransitions; set => Set(ref _smoothTransitions, value); }
 
-    /// <summary>System-wide shortcuts (Ctrl+Alt+B and Ctrl+Alt+S).</summary>
-    public bool GlobalHotkeys { get => _globalHotkeys; set => Set(ref _globalHotkeys, value); }
+    /// <summary>System-wide A/B bypass shortcut (Ctrl+Alt+B).</summary>
+    public bool BypassHotkey { get => _bypassHotkey; set => Set(ref _bypassHotkey, value); }
+
+    /// <summary>System-wide quick voice shortcut (Ctrl+Alt+S). Explicit opt-in.</summary>
+    public bool VoiceHotkey { get => _voiceHotkey; set => Set(ref _voiceHotkey, value); }
+
+    /// <summary>Diagnostic mode: remove preamp loudness matching during A/B bypass (true 0 dB preamp).</summary>
+    public bool TrueBypass { get => _trueBypass; set => Set(ref _trueBypass, value); }
 
     /// <summary>Non-null when Windows reported a conflict registering one of the global shortcuts.</summary>
     public string? HotkeyWarning

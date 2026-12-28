@@ -11,13 +11,15 @@ public partial class OverlayWindow : Window
 {
     private static readonly double[] OpacityLevels = [1.0, 0.9, 0.75, 0.6, 0.5, 0.4, 0.3];
     private readonly AppState _state;
+    private readonly Func<bool, bool>? _setBypass;
 
     public event EventHandler? HideRequested;
     public event EventHandler? ExitRequested;
 
-    public OverlayWindow(AppState state)
+    public OverlayWindow(AppState state, Func<bool, bool>? setBypass = null)
     {
         _state = state;
+        _setBypass = setBypass;
         DataContext = state;
         InitializeComponent();
 
@@ -79,7 +81,15 @@ public partial class OverlayWindow : Window
 
     private void OnExpand(object sender, RoutedEventArgs e) => _state.OverlayVisible = false;
 
-    private void OnBypass(object sender, RoutedEventArgs e) => _state.Bypassed = BypassMenuItem.IsChecked;
+    private void OnBypass(object sender, RoutedEventArgs e)
+    {
+        if (_setBypass is not null)
+        {
+            if (!_setBypass(BypassMenuItem.IsChecked)) BypassMenuItem.IsChecked = _state.Bypassed;
+            return;
+        }
+        _state.Bypassed = BypassMenuItem.IsChecked;
+    }
 
     private void OnClickThrough(object sender, RoutedEventArgs e) => _state.OverlayClickThrough = true;
 

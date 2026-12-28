@@ -16,23 +16,38 @@ internal sealed class QuickVoiceController : IDisposable
     private readonly AppState _state;
     private readonly AutoEqController _controller;
     private readonly VoiceInput _voice;
+    private readonly bool _showToasts;
     private QuickToastWindow? _toast;
     private ListeningTurn? _turn;
+    private int _generation;
+    private bool _enabled = true;
+    private bool _recording;
     private bool _busy;
     private bool _disposed;
 
-    public QuickVoiceController(AppState state, AutoEqController controller, VoiceInput? voice = null)
+    public QuickVoiceController(AppState state, AutoEqController controller, VoiceInput? voice = null, bool showToasts = true)
     {
         _state = state;
         _controller = controller;
         _voice = voice ?? new VoiceInput();
+        _showToasts = showToasts;
     }
 
-    /// <summary>Starts listening, or stops early and transcribes if already listening.</summary>
+    internal bool IsActive => _busy || _recording || _turn is not null;
+
+    /// <summary>Enables or disables quick voice. Disabling cancels any active recording or transcription cleanly.</summary>
+    public void SetEnabled(bool enabled)
+    {
+        if (_disposed || _enabled == enabled) return;
+        _enabled = enabled;
+        if (!enabled) CancelActive();
+    }
+
+    /// <summary>Starts listening, or stops early and transcribes if already listening. Ignored while transcribing or busy.</summary>
     public void Toggle()
     {
-        if (_disposed) return;
-        if (_turn is { } active)
+        if (_disposed || !_enabled) return;
+        if (_recording && _turn is { } active)
         {
             active.Stopped = true;
             return;
@@ -46,21 +61,48 @@ internal sealed class QuickVoiceController : IDisposable
     {
         if (_disposed || _busy) return;
         if (bypassed)
-            Toast().ShowToast(QuickToastKind.BypassOn, "Original sound (bypassed)", "Press Ctrl+Alt+B to resume", TimeSpan.FromMilliseconds(1800));
+            ShowToast(QuickToastKind.BypassOn,
+                _state.TrueBypass ? "True bypass (0 dB)" : "Original sound (level-matched)",
+                "Press Ctrl+Alt+B to resume", TimeSpan.FromMilliseconds(1800));
         else
-            Toast().ShowToast(QuickToastKind.BypassOff, "AutoEqualizer active", _state.GenreName, TimeSpan.FromMilliseconds(1800));
+            ShowToast(QuickToastKind.BypassOff, "AutoEqualizer active", _state.GenreName, TimeSpan.FromMilliseconds(1800));
     }
 
-    private QuickToastWindow Toast() => _toast ??= new QuickToastWindow();
+    private void ShowToast(QuickToastKind kind, string title, string? detail = null, TimeSpan? autoHide = null)
+    {
+        if (!_showToasts || _disposed) return;
+        (_toast ??= new QuickToastWindow()).ShowToast(kind, title, detail, autoHide);
+    }
+
+    private void CancelActive()
+    {
+        _generation++;
+        var active = _turn;
+        _turn = null;
+        _recording = false;
+        _busy = false;
+        active?.Cancel();
+        _state.QuickVoiceListening = false;
+        _controller.SetListening(false);
+        _toast?.HideToast();
+    }
+
+    private bool OwnsResult(int generation, Guid? startOutputId) =>
+        !_disposed && _enabled && generation == _generation
+        && !_controller.IsBusyForQuickVoice
+        && _state.Output.EndpointId == startOutputId;
 
     private async Task ListenAsync()
     {
+        var generation = ++_generation;
+        var startOutputId = _state.Output.EndpointId;
         _busy = true;
+        _recording = true;
         using var turn = new ListeningTurn();
         _turn = turn;
         _state.QuickVoiceListening = true;
         _controller.SetListening(true);
-        Toast().ShowToast(QuickToastKind.Listening, "Listening… say how you want it to sound", "Press Ctrl+Alt+S again to stop");
+        ShowToast(QuickToastKind.Listening, "Listening… say how you want it to sound", "Press Ctrl+Alt+S again to stop");
 
         IDisposable? microphone = null;
         string? problem = null;
@@ -72,17 +114,20 @@ internal sealed class QuickVoiceController : IDisposable
             microphone = await Task.Run(() => _voice.Open(turn.Hear, () => turn.Failed = true));
             var clock = Stopwatch.StartNew();
             while (!turn.Stopped && !turn.Failed && !turn.Finished
+                   && !turn.Token.IsCancellationRequested
                    && clock.Elapsed < LongestTalk
                    && (turn.Heard || clock.Elapsed < LongestSilence))
             {
                 await Task.Delay(60, turn.Token);
             }
 
+            _recording = false;
             var device = microphone;
             microphone = null;
             await Task.Run(device.Dispose);
             turn.Token.ThrowIfCancellationRequested();
 
+            if (generation != _generation || !_enabled) return;
             _state.QuickVoiceListening = false;
             _controller.SetListening(false);
             await prepare;
@@ -93,7 +138,7 @@ internal sealed class QuickVoiceController : IDisposable
             }
             else
             {
-                Toast().ShowToast(QuickToastKind.Thinking, "Thinking…");
+                ShowToast(QuickToastKind.Thinking, "Thinking…");
                 var samples = turn.Samples();
                 text = await Task.Run(() => _voice.Transcribe(samples, turn.Token));
                 turn.Token.ThrowIfCancellationRequested();
@@ -118,16 +163,20 @@ internal sealed class QuickVoiceController : IDisposable
         {
             if (microphone != null) await Task.Run(microphone.Dispose);
             if (_turn == turn) _turn = null;
-            _state.QuickVoiceListening = false;
-            _controller.SetListening(false);
-            _busy = false;
+            if (generation == _generation)
+            {
+                _recording = false;
+                _state.QuickVoiceListening = false;
+                _controller.SetListening(false);
+                _busy = false;
+            }
         }
 
-        if (_disposed) return;
+        if (!OwnsResult(generation, startOutputId)) return;
 
         if (problem is not null)
         {
-            Toast().ShowToast(QuickToastKind.Warning, problem, null, TimeSpan.FromSeconds(2.8));
+            ShowToast(QuickToastKind.Warning, problem, null, TimeSpan.FromSeconds(2.8));
             return;
         }
 
@@ -137,16 +186,16 @@ internal sealed class QuickVoiceController : IDisposable
             return (result, message);
         });
 
-        if (_disposed) return;
+        if (!OwnsResult(generation, startOutputId)) return;
 
         if (suggestion is not null)
         {
             _controller.StartSession(new SoundSession(text, suggestion, 1));
-            Toast().ShowToast(QuickToastKind.Success, $"Session on: {text}", suggestion.Description, TimeSpan.FromSeconds(3));
+            ShowToast(QuickToastKind.Success, $"Session on: {text}", suggestion.Description, TimeSpan.FromSeconds(3));
         }
         else
         {
-            Toast().ShowToast(QuickToastKind.Warning, "Couldn't match that", feedback, TimeSpan.FromSeconds(3.2));
+            ShowToast(QuickToastKind.Warning, "Couldn't match that", feedback, TimeSpan.FromSeconds(3.2));
         }
     }
 
@@ -154,8 +203,11 @@ internal sealed class QuickVoiceController : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _generation++;
         _turn?.Cancel();
         _turn = null;
+        _recording = false;
+        _busy = false;
         _state.QuickVoiceListening = false;
         _toast?.Close();
         _toast = null;

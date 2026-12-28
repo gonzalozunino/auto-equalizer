@@ -18,7 +18,10 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
         if (state.Bypassed)
         {
             var flat = DefaultPresets.For(Genre.Flat).Gains;
-            return [new WhyRow(null, "Bypassed (A/B compare)", "Hearing the original sound without EQ", "No change", "Original sound", flat, flat)];
+            var (name, why, graph) = state.TrueBypass
+                ? ("True bypass (0 dB)", "Diagnostic mode: 0 dB preamp without loudness matching", "True bypass (0 dB)")
+                : ("Original sound (level-matched A/B)", "Hearing the original sound matched to the same loudness", "Original sound (level-matched A/B)");
+            return [new WhyRow(null, name, why, "No change", graph, flat, flat)];
         }
         var rows = layers.Select(layer =>
         {

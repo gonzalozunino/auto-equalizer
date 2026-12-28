@@ -13,7 +13,7 @@ public sealed class EqGlide
     private double[] _start = new double[EqBands.Count];
     private double[] _current = new double[EqBands.Count];
     private double[] _target = new double[EqBands.Count];
-    private double[] _lastEmitted = new double[EqBands.Count];
+    private double[] _lastCommitted = new double[EqBands.Count];
     private TimeSpan _startedAt;
 
     public EqGlide() : this(DefaultDuration) { }
@@ -27,46 +27,49 @@ public sealed class EqGlide
 
     public bool IsActive { get; private set; }
 
+    /// <summary>True when the target curve has not yet been confirmed as committed to Equalizer APO.</summary>
+    public bool HasUnappliedTarget => !SameQuantized(_lastCommitted, _target);
+
     /// <summary>Current 10-band gains, quantized to 0.1 dB.</summary>
     public IReadOnlyList<double> Current => _current;
 
     /// <summary>Target 10-band gains, quantized to 0.1 dB.</summary>
     public IReadOnlyList<double> Target => _target;
 
+    /// <summary>Records that <paramref name="gains"/> were actually written to Equalizer APO.</summary>
+    public void Commit(IReadOnlyList<double> gains) => _lastCommitted = Quantize(gains);
+
     /// <summary>Immediately sets current and target gains and stops any active glide.</summary>
-    public void Snap(IReadOnlyList<double> gains)
+    public void Snap(IReadOnlyList<double> gains, bool committed = true)
     {
         var q = Quantize(gains);
         _start = [.. q];
         _current = [.. q];
         _target = [.. q];
-        _lastEmitted = [.. q];
+        if (committed) _lastCommitted = [.. q];
         IsActive = false;
     }
 
     /// <summary>
     /// Starts gliding from the current interpolated position toward <paramref name="target"/>.
-    /// Returns false when already at <paramref name="target"/> (within 0.05 dB on every band).
+    /// Returns false when already at <paramref name="target"/> (within 0.05 dB on every band) and committed.
     /// </summary>
     public bool Start(IReadOnlyList<double> target, TimeSpan now)
     {
         var nextTarget = Quantize(target);
         var from = IsActive ? EvaluateExact(now) : [.. _current];
 
-        var atTarget = SameQuantized(_lastEmitted, nextTarget);
-        if (atTarget)
+        var withinTolerance = true;
+        for (var i = 0; i < EqBands.Count; i++)
         {
-            for (var i = 0; i < EqBands.Count; i++)
+            if (Math.Abs(from[i] - nextTarget[i]) > ToleranceDb)
             {
-                if (Math.Abs(from[i] - nextTarget[i]) > ToleranceDb)
-                {
-                    atTarget = false;
-                    break;
-                }
+                withinTolerance = false;
+                break;
             }
         }
 
-        if (atTarget)
+        if (withinTolerance && SameQuantized(_lastCommitted, nextTarget))
         {
             _start = [.. nextTarget];
             _current = [.. nextTarget];
@@ -84,15 +87,16 @@ public sealed class EqGlide
     }
 
     /// <summary>
-    /// Advances interpolation to <paramref name="now"/>. Returns true only when the quantized 0.1 dB gains
-    /// differ from the last emitted frame. Completes cleanly at t &gt;= 1 with exact target values.
+    /// Advances interpolation to <paramref name="now"/>. Returns true when the quantized 0.1 dB gains
+    /// differ from the last committed frame (call <see cref="Commit"/> only after APO write succeeds).
+    /// Completes cleanly at t &gt;= 1 with exact target values.
     /// </summary>
     public bool Step(TimeSpan now, out double[] gains)
     {
         if (!IsActive)
         {
-            gains = [.. _current];
-            return false;
+            gains = [.. _target];
+            return !SameQuantized(_lastCommitted, _target);
         }
 
         var t = (now - _startedAt).TotalMilliseconds / _duration.TotalMilliseconds;
@@ -102,18 +106,14 @@ public sealed class EqGlide
             _start = [.. _target];
             _current = [.. _target];
             gains = [.. _target];
-            if (SameQuantized(_lastEmitted, _target)) return false;
-            _lastEmitted = [.. _target];
-            return true;
+            return !SameQuantized(_lastCommitted, _target);
         }
 
         var exact = EvaluateExact(now);
         var next = Quantize(exact);
         _current = next;
         gains = [.. next];
-        if (SameQuantized(_lastEmitted, next)) return false;
-        _lastEmitted = [.. next];
-        return true;
+        return !SameQuantized(_lastCommitted, next);
     }
 
     /// <summary>Clamps every band to [MinGain, MaxGain] and rounds to 0.1 dB.</summary>

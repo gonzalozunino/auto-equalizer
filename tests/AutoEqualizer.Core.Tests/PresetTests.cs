@@ -81,13 +81,19 @@ public class ApoConfigTests
     [Fact]
     public void RendersBypassWithZeroPreampAndFlatBands()
     {
-        var bypass = ApoConfig.RenderBypass();
-        Assert.Contains("Preset: Bypass (original).", bypass);
+        var bypass = ApoConfig.RenderBypass("Bypass (0 dB)", 0);
+        Assert.Contains("Preset: Bypass (0 dB).", bypass);
         Assert.Contains("Preamp: 0.0 dB", bypass);
+        Assert.DoesNotContain("Preamp: -0.0 dB", bypass);
         Assert.Contains("GraphicEQ: 31 0.0; 62 0.0; 125 0.0; 250 0.0; 500 0.0; 1000 0.0; 2000 0.0; 4000 0.0; 8000 0.0; 16000 0.0", bypass);
 
-        var ducked = ApoConfig.RenderBypass(extraCutDb: 20);
+        var ducked = ApoConfig.RenderBypass("Bypass (0 dB)", 20);
+        Assert.Contains("Preset: Bypass (0 dB).", ducked);
         Assert.Contains("Preamp: -20.0 dB", ducked);
+
+        Assert.Throws<ArgumentException>(() => ApoConfig.RenderBypass("   "));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ApoConfig.RenderBypass("Bypass (0 dB)", -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ApoConfig.RenderBypass("Bypass (0 dB)", double.NaN));
     }
 
     [Fact]

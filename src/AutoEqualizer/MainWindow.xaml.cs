@@ -616,7 +616,7 @@ public partial class MainWindow : FluentWindow
         // Its reasons depend on the song, Auto and the output, and every change to those also updates one of these.
         if (e.PropertyName is nameof(AppState.Status) or nameof(AppState.GenreName) or nameof(AppState.Output)
             or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)
-            or nameof(AppState.Bypassed)) RefreshWhy();
+            or nameof(AppState.Bypassed) or nameof(AppState.TrueBypass)) RefreshWhy();
         switch (e.PropertyName)
         {
             case nameof(AppState.Bypassed):
