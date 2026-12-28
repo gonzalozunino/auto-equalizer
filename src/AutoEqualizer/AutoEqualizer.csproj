@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <EmbeddedResource Include="WhatsNew.json" LogicalName="AutoEqualizer.WhatsNew.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AutoEqualizer.SoundDna.Tests" />

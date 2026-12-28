@@ -6,6 +6,8 @@ namespace AutoEqualizer.Services;
 /// <summary>User preferences, saved as JSON in %AppData%\AutoEqualizer.</summary>
 public sealed class Settings
 {
+    // Empty survives a setup restart before the first window. Null means a pre-tour installation.
+    public string? LastTourVersion { get; set; }
     public bool OverlayVisible { get; set; }
     public double? OverlayLeft { get; set; }
     public double? OverlayTop { get; set; }
@@ -50,18 +52,20 @@ public sealed class Settings
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    public static Settings Load()
+    public static Settings Load() => Load(FilePath);
+
+    internal static Settings Load(string path)
     {
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+            if (File.Exists(path) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) is { } settings)
+                return settings;
         }
         catch (Exception)
         {
             // A corrupt settings file shouldn't stop the app from starting.
         }
-        return new Settings();
+        return new Settings { LastTourVersion = "" };
     }
 
     public void Save()

@@ -54,6 +54,7 @@ public partial class App : Application
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
         _main = new MainWindow(_state, _controller);
+        _main.ScheduleTour(_settings, _settings.Save);
         _overlay = new OverlayWindow(_state);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
         _overlay.HideRequested += (_, _) => _overlay.Hide(); // App keeps running in the tray.
