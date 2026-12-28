@@ -136,6 +136,8 @@ dotnet run --project src/AutoEqualizer
 ./release.sh patch              # fixes: 0.3.0 -> 0.3.1
 ./release.sh minor              # new features: 0.3.0 -> 0.4.0
 ./release.sh minor --dry-run    # try it without publishing anything
+./release.sh minor --tour       # include the new in-app tour without prompting
+./release.sh patch --no-tour    # keep the existing tours without prompting
 ```
 
 It runs in Git Bash and needs [GitHub CLI](https://cli.github.com). Or open
@@ -145,6 +147,12 @@ takes the Store screenshots from the real windows, publishes the GitHub release 
 Store, where it goes live by itself once certified. If a step fails before the Store accepts the update, nothing is
 published.
 
+- **In-app tours**. Answer “Include a new in-app What's New tour in this release?” in the terminal or choose
+  **yes** or **no** in Actions. For **yes**, append a group with the exact next version and its steps to
+  [WhatsNew.json](src/AutoEqualizer/WhatsNew.json) and merge it into main before releasing. Copy a step and
+  set its target to Song, Genre, Menu, Presets, Assistant, Session, Profile, Learning or Why. For **no**, leave
+  the catalog unchanged. A mismatch stops the build, including dry runs. Existing users can still replay
+  the last tour and see pending updates. Quick Start and Store notes are independent of this choice.
 - **Notes:** taken from the "What's new" section of the pull requests merged since the last release, if they change
   something in `src`. The section is optional. A change without it is announced with its commit's title. If nothing
   users would notice has changed, the release stops.

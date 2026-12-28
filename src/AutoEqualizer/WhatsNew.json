@@ -1,0 +1,37 @@
+[
+  {
+    "Version": "0.4.0",
+    "Steps": [
+      {
+        "Target": "Assistant",
+        "Icon": "\uE945",
+        "Title": "Tell it how you want to listen",
+        "Detail": "Type or say “dinner with friends” in Sound Assistant. Preview the change, then choose Use for this session."
+      },
+      {
+        "Target": "Session",
+        "Icon": "\uE823",
+        "Title": "One mood, every song",
+        "Detail": "An active session appears under the song and stays on as genres change. Select its name to adjust it or × beside it to end it."
+      },
+      {
+        "Target": "Profile",
+        "Icon": "\uE9E9",
+        "Title": "Meet My Sound",
+        "Detail": "Calibrate each output in Settings. After you save, compare the dashed preset with your personalized sound and adjust its strength."
+      },
+      {
+        "Target": "Learning",
+        "Icon": "\uE8B7",
+        "Title": "Choose what gets remembered",
+        "Detail": "After calibration, enable Learn from saved presets. Repeat an edit three times and choose whether it fits one genre or all of them."
+      },
+      {
+        "Target": "Why",
+        "Icon": "\uE946",
+        "Title": "See why it sounds this way",
+        "Detail": "Select a song title or cover to open this panel. Explore the preset and each active adjustment to see how they shape the sound."
+      }
+    ]
+  }
+]

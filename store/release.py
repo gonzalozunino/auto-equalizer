@@ -1,6 +1,6 @@
 """Works out the next release and sends it to the Microsoft Store. Used by .github/workflows/release.yml.
 
-  release.py plan patch|minor|major --latest v0.3.0 --out DIR   next version and its notes (version.txt, notes.txt)
+  release.py plan patch|minor|major --latest v0.3.0 --tour yes|no --out DIR   next version, tour check and notes
   release.py check-pr EVENT.json                                does this pull request say what's new for users?
   release.py resume [--dry-run]                                 finish a release the Store has and GitHub doesn't
   release.py check --version 0.4.0                              can the Store take a submission right now?
@@ -29,6 +29,8 @@ from pathlib import Path
 STORE_ID = "9NMLTRLR9CQ0"
 LANGUAGE = "en-us"
 APP_FOLDER = "src"  # A change outside it never reaches users.
+TOURS = "src/AutoEqualizer/WhatsNew.json"
+TOUR_TARGETS = ("Song", "Genre", "Menu", "Presets", "Assistant", "Session", "Profile", "Learning", "Why")
 NOTES_LIMIT = 1500
 PR_LIMIT = 600
 CAPTION_LIMIT = 200
@@ -160,6 +162,54 @@ def git(*args):
     if result.returncode:
         raise ReleaseError(f"git {' '.join(args)} failed. {result.stderr.strip()}")
     return result.stdout
+
+
+def validate_tours(catalog, latest, version, choice):
+    """Check the same resource that ships in the executable, including in dry runs."""
+    def number(value):
+        if not isinstance(value, str) or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
+            raise ReleaseError(f"Invalid tour version in {TOURS}. Use major.minor.patch.")
+        return tuple(map(int, value.split(".")))
+
+    if not isinstance(catalog, list) or not catalog:
+        raise ReleaseError(f"Keep at least one tour for Settings in {TOURS}.")
+    previous = None
+    for group in catalog:
+        if not isinstance(group, dict) or set(group) != {"Version", "Steps"}:
+            raise ReleaseError(f"Each tour in {TOURS} needs Version and Steps.")
+        current = number(group["Version"])
+        if previous is not None and current <= previous:
+            raise ReleaseError(f"Use unique versions in ascending order in {TOURS}.")
+        previous = current
+        if current > number(latest.removeprefix("v")) and group["Version"] != version:
+            raise ReleaseError(f"{TOURS} has an unreleased tour for {group['Version']}, but this release is {version}. Check the bump.")
+        steps = group["Steps"]
+        if not isinstance(steps, list) or not steps:
+            raise ReleaseError(f"Add at least one step for {group['Version']} in {TOURS}.")
+        for index, step in enumerate(steps, 1):
+            if (not isinstance(step, dict) or set(step) != {"Target", "Icon", "Title", "Detail"}
+                    or not all(isinstance(v, str) and v.strip() for v in step.values())
+                    or step["Target"] not in TOUR_TARGETS or len(step["Icon"]) != 1):
+                raise ReleaseError(f"Invalid step {index} for {group['Version']} in {TOURS}. Check Target, Icon, Title and Detail.")
+
+    has_tour = catalog[-1]["Version"] == version
+    if choice == "yes" and not has_tour:
+        raise ReleaseError(f"Add a {version} group with the new steps to {TOURS} on main or run again with --no-tour.")
+    if choice == "no" and has_tour:
+        raise ReleaseError(f"{TOURS} includes a {version} tour. Run again with --tour or remove the unreleased group.")
+    print(f"New in-app tour for {version}: {len(catalog[-1]['Steps']) if has_tour else 0} steps.")
+
+
+def check_tours(latest, version, choice):
+    try:
+        catalog = json.loads(Path(TOURS).read_text(encoding="utf-8"))
+        validate_tours(catalog, latest, version, choice)
+        if git("ls-tree", "--name-only", latest, "--", TOURS).strip():
+            published = json.loads(git("show", f"{latest}:{TOURS}"))
+            if catalog[:len(published)] != published or len(catalog) != len(published) + (choice == "yes"):
+                raise ReleaseError(f"Keep the published tours from {latest} unchanged in {TOURS}. Append new steps under {version}.")
+    except (OSError, ValueError) as error:
+        raise ReleaseError(f"Cannot read {TOURS}: {error}") from error
 
 
 def section(body):
@@ -444,6 +494,7 @@ def main(argv=None):
     plan = commands.add_parser("plan")
     plan.add_argument("bump", choices=["patch", "minor", "major"])
     plan.add_argument("--latest", required=True)
+    plan.add_argument("--tour", required=True, choices=["yes", "no"])
     plan.add_argument("--out", required=True, type=Path)
     plan.add_argument("--dry-run", action="store_true", help="don't stop when there are no new notes")
     commands.add_parser("check-pr").add_argument("event", type=Path)
@@ -458,6 +509,7 @@ def main(argv=None):
 
     if args.command == "plan":
         version = next_version(args.latest, args.bump)
+        check_tours(args.latest, version, args.tour)
         notes = format_notes(notes_since(args.latest, GitHub().pull_request))
         if not notes and not args.dry_run:
             raise ReleaseError(f"Nothing that users would notice has changed since {args.latest}, so there's nothing to release.")

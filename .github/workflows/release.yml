@@ -10,6 +10,11 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
+      tour:
+        description: "Include a new in-app What's New tour for this version?"
+        type: choice
+        required: true
+        options: ['choose', 'yes', 'no']
       dry_run:
         description: 'Only try it: nothing is published and nothing is left in the Store.'
         type: boolean
@@ -33,6 +38,11 @@ jobs:
         if: github.ref != 'refs/heads/main' && !inputs.dry_run
         run: |
           echo "::error::Releases come from main. Use a dry run to try another branch."
+          exit 1
+      - name: Require an explicit tour decision
+        if: inputs.tour != 'yes' && inputs.tour != 'no'
+        run: |
+          echo "::error::Choose yes or no for the in-app What's New tour."
           exit 1
       - uses: actions/checkout@v4
       - name: Was a release left halfway?
@@ -67,14 +77,16 @@ jobs:
       - name: Version and notes
         env:
           BUMP: ${{ inputs.bump }}
+          TOUR: ${{ inputs.tour }}
         run: |
           $latest = gh release view --json tagName --jq .tagName
           if ($LASTEXITCODE) { throw "Couldn't read the latest release." }
           $dry = @(if ($env:DRY_RUN -eq 'true') { '--dry-run' })
-          python store/release.py plan $env:BUMP --latest $latest --out plan @dry
+          python store/release.py plan $env:BUMP --latest $latest --tour $env:TOUR --out plan @dry
           if ($LASTEXITCODE) { exit 1 }
           $version = Get-Content plan/version.txt
           "VERSION=$version" >> $env:GITHUB_ENV
+          "New in-app What's New tour for $version — $env:TOUR" >> $env:GITHUB_STEP_SUMMARY
           "## AutoEqualizer $version`n`n$(Get-Content plan/notes.txt -Raw)`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Is the Store ready?

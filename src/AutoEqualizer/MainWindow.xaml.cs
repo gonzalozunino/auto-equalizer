@@ -749,13 +749,18 @@ public partial class MainWindow : FluentWindow
     {
         // Clicking the label while the menu is open already closed it on mouse down; don't open it again.
         if (DateTime.UtcNow - _genreMenuClosedAt < TimeSpan.FromMilliseconds(250)) return;
+        PrepareGenreMenu();
+        GenreMenu.IsOpen = true;
+        (_scope == ChoiceScope.Song ? ScopeSong : ScopeArtist).Focus();
+    }
+
+    private void PrepareGenreMenu()
+    {
         var choice = _controller.CurrentChoice;
         _scope = choice?.Scope ?? ChoiceScope.Song;
         var inUse = _state.ActiveCustom is null ? _state.Genre : (Genre?)null;
         foreach (var (genre, option) in _genreOptions) option.Background = genre == inUse ? OptionBg : Brushes.Transparent;
         RefreshScope();
-        GenreMenu.IsOpen = true;
-        (_scope == ChoiceScope.Song ? ScopeSong : ScopeArtist).Focus();
     }
 
     private static readonly Brush OptionBg = Frozen(Color.FromRgb(0x3B, 0x3B, 0x78));
@@ -984,11 +989,16 @@ public partial class MainWindow : FluentWindow
             CloseSettings();
             return;
         }
+        ShowSettings(refreshOutput: true);
+    }
+
+    private void ShowSettings(bool refreshOutput)
+    {
         if (_isEditorOpen) CloseEditor();
         CloseWhy();
         BrowsePanel.Visibility = Visibility.Collapsed;
         RefreshCalibration();
-        _controller.RefreshOutput();
+        if (refreshOutput) _controller.RefreshOutput();
         UpdateSettingsHeight();
         SettingsPanel.Visibility = Visibility.Visible;
         RefreshApoBanner();
