@@ -52,16 +52,18 @@ internal static class OutputProbe
         return sessions.Count == 0 ? null : CallDetector.Detect(sessions);
     }
 
-    /// <summary>Reads active capture and communications session process names without opening any audio stream.</summary>
+    /// <summary>Reads active capture and render session process names without opening any audio stream.</summary>
     internal static IReadOnlyList<ActiveAudioSession> ReadActiveCallSessions()
     {
         var found = new List<ActiveAudioSession>();
+        var seen = new HashSet<(string ProcessName, bool IsCapture, bool IsCommunications)>();
         try
         {
             using var devices = new MMDeviceEnumerator();
-            CollectActiveSessions(devices, DataFlow.Capture, Role.Communications, isCapture: true, isCommunications: true, found);
-            CollectActiveSessions(devices, DataFlow.Capture, Role.Multimedia, isCapture: true, isCommunications: false, found);
-            CollectActiveSessions(devices, DataFlow.Render, Role.Communications, isCapture: false, isCommunications: true, found);
+            CollectActiveSessions(devices, DataFlow.Capture, Role.Communications, isCapture: true, isCommunications: true, found, seen);
+            CollectActiveSessions(devices, DataFlow.Capture, Role.Multimedia, isCapture: true, isCommunications: false, found, seen);
+            CollectActiveSessions(devices, DataFlow.Render, Role.Multimedia, isCapture: false, isCommunications: false, found, seen);
+            CollectActiveSessions(devices, DataFlow.Render, Role.Communications, isCapture: false, isCommunications: true, found, seen);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
         {
@@ -76,7 +78,8 @@ internal static class OutputProbe
         Role role,
         bool isCapture,
         bool isCommunications,
-        List<ActiveAudioSession> found)
+        List<ActiveAudioSession> found,
+        HashSet<(string ProcessName, bool IsCapture, bool IsCommunications)> seen)
     {
         try
         {
@@ -89,7 +92,9 @@ internal static class OutputProbe
                 try
                 {
                     using var process = System.Diagnostics.Process.GetProcessById((int)session.GetProcessID);
-                    found.Add(new ActiveAudioSession(process.ProcessName, isCapture, isCommunications));
+                    var key = (process.ProcessName.ToLowerInvariant(), isCapture, isCommunications);
+                    if (seen.Add(key))
+                        found.Add(new ActiveAudioSession(process.ProcessName, isCapture, isCommunications));
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {

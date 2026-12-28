@@ -38,8 +38,8 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
-    private bool _pauseForCalls = true;
-    private bool _voiceModeForPodcasts = true;
+    private bool _pauseForCalls;
+    private bool _voiceModeForPodcasts;
     private AudioContext _audioContext = AudioContext.None;
 
     public event PropertyChangedEventHandler? PropertyChanged;

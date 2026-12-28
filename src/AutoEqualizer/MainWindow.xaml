@@ -374,6 +374,12 @@
                                 </Style>
                             </Border.Style>
                             <DockPanel VerticalAlignment="Center">
+                                <Button x:Name="ResumeEqButton" DockPanel.Dock="Right" Style="{StaticResource ChipButton}"
+                                        Padding="8,0,6,0" Margin="6,0,-6,0" Click="OnOverrideCall"
+                                        Visibility="{Binding InCall, Converter={StaticResource BoolToVisibility}}"
+                                        AutomationProperties.Name="Resume EQ for this call" ToolTip="Resume EQ for this call">
+                                    <TextBlock Text="Resume EQ" FontSize="12" FontWeight="SemiBold" Foreground="#FFDF9E" VerticalAlignment="Center" />
+                                </Button>
                                 <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">

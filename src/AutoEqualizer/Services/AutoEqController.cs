@@ -42,6 +42,7 @@ public sealed partial class AutoEqController : IDisposable
     private Action? _undo;
     private string? _currentKey;
     private TrackInfo? _currentTrack;
+    private readonly CallStateTracker _callTracker = new();
     private AudioContext? _callContext;
     private AudioContext? _spokenContext;
     private string? _statusBeforeCall;
@@ -192,11 +193,15 @@ public sealed partial class AutoEqController : IDisposable
         var boostChanged = resetVolume && UpdateBoost();
         // ResetAdaptive can write a preset. It must already belong to the new endpoint.
         if (stopAdaptive) _state.Adaptive = false;
-        if (boostChanged || restore || _profiles.Intensity != null) ApplyToApo();
+        if (boostChanged || restore || _profiles.Intensity != null || _state.InCall) ApplyToApo();
     }
 
     public bool ProfileLoadFailed => _profiles.LoadFailed;
-    public bool CanCalibrate => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready;
+    public bool CanCalibrate => !_disposed && _watchingOutput && _profiles.CanCalibrate && _state.ApoState == ApoState.Ready && !_state.InCall;
+
+    internal bool WatchingOutputForTesting { set => _watchingOutput = value; }
+    internal void SelectOutputForTesting(OutputDevice device, bool resetVolume = false) => SelectOutput(device, resetVolume);
+    internal void OnMediaChangedForTesting(TrackInfo? track, bool playing, string app) => OnMediaChanged(track, playing, app);
 
     private bool _selectingOutput;
     public LearningModel Learning => _profiles.Learning;
@@ -226,7 +231,7 @@ public sealed partial class AutoEqController : IDisposable
 
     public bool CompareSuggestion(double[] basis, double[] suggested, bool after)
     {
-        if (!CanCalibrate) return false;
+        if (_state.InCall || !CanCalibrate) return false;
         if (!_comparing)
         {
             _comparing = true;
@@ -395,27 +400,46 @@ public sealed partial class AutoEqController : IDisposable
             await _ui.InvokeAsync(() =>
             {
                 if (_disposed || ct.IsCancellationRequested || !_state.PauseForCalls || _listening) return;
-                UpdateCallContext(detected);
+                UpdateCallContext(detected, TimeSpan.FromMilliseconds(Environment.TickCount64));
             });
         });
     }
 
-    internal void UpdateCallContext(AudioContext? detected)
+    internal void UpdateCallContext(AudioContext? detected, TimeSpan now)
     {
-        if (_callContext == detected) return;
+        var next = _callTracker.Update(detected, now);
+        ApplyCallState(next, overridden: false);
+    }
+
+    /// <summary>Resumes normal EQ for the current call until it ends.</summary>
+    public void OverrideCall()
+    {
+        if (!_state.InCall) return;
+        _callTracker.Override();
+        ApplyCallState(_callTracker.Current, overridden: true);
+    }
+
+    private void ApplyCallState(AudioContext next, bool overridden)
+    {
+        var nextCall = next.Kind == AudioContextKind.Call ? next : null;
+        if (_callContext == nextCall) return;
         var wasInCall = _callContext is not null;
-        _callContext = detected;
+        _callContext = nextCall;
+        if (nextCall is not null && _comparing) _comparing = false;
         SyncAudioContext();
-        if (detected is not null)
+        UpdateMonitor(applyOnReset: false);
+        if (nextCall is not null)
         {
             if (!wasInCall) _statusBeforeCall = _state.Status;
-            _state.Status = $"Paused for your call ({detected.Reason}). Music EQ resumes when it ends.";
+            _state.Status = $"Paused for your call ({nextCall.Reason}). Music EQ resumes when it ends.";
         }
         else if (wasInCall)
         {
-            _state.Status = _spokenContext is not null
-                ? "Voice clarity active for spoken audio."
-                : _statusBeforeCall ?? "Call ended. Equalizer resumed.";
+            _state.Status = overridden
+                ? "Equalizer resumed for this call."
+                : _spokenContext is not null
+                    ? "Voice clarity active for spoken audio."
+                    : _statusBeforeCall ?? "Call ended. Equalizer resumed.";
             _statusBeforeCall = null;
         }
         ApplyToApo();
@@ -434,24 +458,39 @@ public sealed partial class AutoEqController : IDisposable
         else _state.Status = status;
     }
 
-    private bool TryApplySpoken(TrackInfo track, IReadOnlyList<GenreTag>? tags)
+    private bool TryApplySpokenStrong(TrackInfo track)
     {
         if (!_state.AutoMode || !_state.VoiceModeForPodcasts || _spokenSuppressedKey == track.CacheKey)
             return false;
-        if (SpokenContentDetector.Detect(track, _player, tags) is not { } spoken)
+        if (SpokenContentDetector.DetectStrong(track, _player) is not { } spoken)
             return false;
+        ApplySpoken(spoken);
+        return true;
+    }
 
+    private bool TryApplySpokenAfterLookup(TrackInfo track, IReadOnlyList<GenreTag>? tags)
+    {
+        if (!_state.AutoMode || !_state.VoiceModeForPodcasts || _spokenSuppressedKey == track.CacheKey)
+            return false;
+        if (SpokenContentDetector.DetectAfterLookup(track, _player, tags) is not { } spoken)
+            return false;
+        ApplySpoken(spoken);
+        return true;
+    }
+
+    private void ApplySpoken(AudioContext spoken)
+    {
         _spokenContext = spoken;
         SyncAudioContext();
         _state.GenreNotFound = false;
         SetStatusUnlessInCall("Voice clarity active for spoken audio.");
         ApplyToApo();
-        return true;
     }
 
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
         if (_disposed) return;
+        var prevPlayer = _player;
         if (_player != app) _state.PlayerOnDefaultOutput = false;
         _player = app;
         if (track?.CacheKey != _currentKey) Learning.Hide();
@@ -473,14 +512,21 @@ public sealed partial class AutoEqController : IDisposable
             return;
         }
 
-        if (track.CacheKey == _currentKey) return;
+        var sameKey = track.CacheKey == _currentKey;
+        var samePlayer = string.Equals(app, prevPlayer, StringComparison.Ordinal);
+        var sameAlbum = string.Equals(track.Album, _currentTrack?.Album, StringComparison.OrdinalIgnoreCase);
+        if (sameKey && samePlayer && sameAlbum) return;
+
         _currentKey = track.CacheKey;
         _currentTrack = track;
         _spokenContext = null;
-        _spokenSuppressedKey = null;
-        _lastTags = [];
+        if (!sameKey || !samePlayer) _spokenSuppressedKey = null;
+        if (!sameKey)
+        {
+            _lastTags = [];
+            ClearUndo();
+        }
         SyncAudioContext();
-        ClearUndo();
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
 
@@ -506,13 +552,18 @@ public sealed partial class AutoEqController : IDisposable
             else SetStatusUnlessInCall(AutoOffStatus);
             return;
         }
-        if (TryApplySpoken(track, tags: null))
+        if (TryApplySpokenStrong(track))
         {
             _state.DetectedGenre = null;
             return;
         }
         if (!_state.OnlineLookup)
         {
+            if (TryApplySpokenAfterLookup(track, tags: null))
+            {
+                _state.DetectedGenre = null;
+                return;
+            }
             // Nothing leaves the PC: Auto uses Default for every song.
             _spokenContext = null;
             SyncAudioContext();
@@ -551,7 +602,7 @@ public sealed partial class AutoEqController : IDisposable
         _lookingUp = false;
         _lastTags = result.Tags;
         _state.DetectedGenre = result.Genre;
-        if (TryApplySpoken(track, result.Tags)) return;
+        if (TryApplySpokenAfterLookup(track, result.Tags)) return;
 
         _spokenContext = null;
         SyncAudioContext();
@@ -817,7 +868,8 @@ public sealed partial class AutoEqController : IDisposable
                 else
                 {
                     _callCheck.Cancel();
-                    UpdateCallContext(null);
+                    _callTracker.Reset();
+                    ApplyCallState(AudioContext.None, overridden: false);
                 }
                 break;
             case nameof(AppState.VoiceModeForPodcasts):
@@ -825,8 +877,9 @@ public sealed partial class AutoEqController : IDisposable
                 {
                     if (_currentTrack is { } spokenCandidate && _state.AutoMode && _choices.For(spokenCandidate) is null)
                     {
-                        if (!TryApplySpoken(spokenCandidate, _lastTags.Count > 0 ? _lastTags : null))
-                            ApplyToApo();
+                        var applied = TryApplySpokenStrong(spokenCandidate)
+                            || (!_lookingUp && TryApplySpokenAfterLookup(spokenCandidate, _lastTags.Count > 0 ? _lastTags : null));
+                        if (!applied) ApplyToApo();
                     }
                 }
                 else if (_spokenContext is not null)
@@ -902,9 +955,11 @@ public sealed partial class AutoEqController : IDisposable
         if (_disposed) return;
         LayersChanged?.Invoke(this, EventArgs.Empty);
         if (_comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready) return;
+        _applyTimer.Stop();
         if (_state.InCall)
         {
-            if (_apo.ApplyBypass("Call bypass"))
+            var extraCut = _listening ? ListeningCut : 0;
+            if (_apo.ApplyBypass("Call bypass", extraCut))
             {
                 _state.AppliedGains = null;
                 _applyFailures = 0;

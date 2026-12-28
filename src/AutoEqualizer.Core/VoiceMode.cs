@@ -86,13 +86,17 @@ public static class CallDetector
         "nvidiabroadcast",
     };
 
-    /// <summary>Returns an active call context if any session indicates a call, otherwise null.</summary>
+    /// <summary>
+    /// Returns an active call context if session metadata indicates a real call, otherwise null.
+    /// Render-only sessions never trigger a call (prevents notifications or voice messages on shared endpoints).
+    /// Known call apps require active microphone capture; browsers require both capture and render from the same browser.
+    /// </summary>
     public static AudioContext? Detect(IEnumerable<ActiveAudioSession> sessions)
     {
         ArgumentNullException.ThrowIfNull(sessions);
 
-        AudioContext? browserCapture = null;
-        AudioContext? commsCall = null;
+        List<string>? browserCaptures = null;
+        HashSet<string>? browserRenders = null;
 
         foreach (var session in sessions)
         {
@@ -104,16 +108,36 @@ public static class CallDetector
                 if (session.IsCapture)
                     return new AudioContext(AudioContextKind.Call, "Call", $"{callApp} is using your microphone");
 
-                if (session.IsCommunications && commsCall is null)
-                    commsCall = new AudioContext(AudioContextKind.Call, "Call", $"Active call in {callApp}");
+                // Render-only never triggers a call.
                 continue;
             }
 
-            if (session.IsCapture && browserCapture is null && KnownBrowsers.TryGetValue(process, out var browser))
-                browserCapture = new AudioContext(AudioContextKind.Call, "Call", $"{browser} is using your microphone");
+            if (KnownBrowsers.ContainsKey(process))
+            {
+                if (session.IsCapture)
+                {
+                    browserCaptures ??= [];
+                    if (!browserCaptures.Contains(process, StringComparer.OrdinalIgnoreCase))
+                        browserCaptures.Add(process);
+                }
+                else
+                {
+                    browserRenders ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    browserRenders.Add(process);
+                }
+            }
         }
 
-        return browserCapture ?? commsCall;
+        if (browserCaptures is not null && browserRenders is not null)
+        {
+            foreach (var process in browserCaptures)
+            {
+                if (browserRenders.Contains(process))
+                    return new AudioContext(AudioContextKind.Call, "Call", $"{KnownBrowsers[process]} is using your microphone");
+            }
+        }
+
+        return null;
     }
 
     private static string NormalizeProcessName(string? name)
@@ -123,6 +147,109 @@ public static class CallDetector
         if (trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             trimmed = trimmed[..^4];
         return trimmed.Trim();
+    }
+}
+
+/// <summary>
+/// Pure, time-injected state machine for call detection with entry debounce, dropout hold, and manual override.
+/// </summary>
+public sealed class CallStateTracker
+{
+    public static readonly TimeSpan DefaultEnterDelay = TimeSpan.FromSeconds(4);
+    public static readonly TimeSpan DefaultExitGrace = TimeSpan.FromSeconds(4);
+
+    private TimeSpan? _candidateSince;
+    private TimeSpan? _absentSince;
+
+    public CallStateTracker(TimeSpan? enterDelay = null, TimeSpan? exitGrace = null)
+    {
+        EnterDelay = enterDelay ?? DefaultEnterDelay;
+        ExitGrace = exitGrace ?? DefaultExitGrace;
+    }
+
+    public TimeSpan EnterDelay { get; }
+    public TimeSpan ExitGrace { get; }
+
+    public AudioContext Current { get; private set; } = AudioContext.None;
+    public bool IsOverridden { get; private set; }
+
+    public AudioContext Update(AudioContext? detected, TimeSpan now)
+    {
+        if (detected is { Kind: AudioContextKind.Call })
+        {
+            _absentSince = null;
+
+            if (IsOverridden)
+            {
+                Current = AudioContext.None;
+                return Current;
+            }
+
+            if (Current.Kind == AudioContextKind.Call)
+            {
+                Current = detected;
+                return Current;
+            }
+
+            _candidateSince ??= now;
+            if (now - _candidateSince.Value >= EnterDelay)
+            {
+                Current = detected;
+                _candidateSince = null;
+            }
+            return Current;
+        }
+
+        _candidateSince = null;
+
+        if (IsOverridden)
+        {
+            _absentSince ??= now;
+            if (now - _absentSince.Value >= ExitGrace)
+            {
+                IsOverridden = false;
+                _absentSince = null;
+            }
+            Current = AudioContext.None;
+            return Current;
+        }
+
+        if (Current.Kind == AudioContextKind.Call)
+        {
+            _absentSince ??= now;
+            if (now - _absentSince.Value >= ExitGrace)
+            {
+                Current = AudioContext.None;
+                _absentSince = null;
+            }
+            return Current;
+        }
+
+        _absentSince = null;
+        Current = AudioContext.None;
+        return Current;
+    }
+
+    /// <summary>
+    /// Manually overrides the current active call, immediately returning to normal EQ until the call
+    /// stays absent for <see cref="ExitGrace"/>.
+    /// </summary>
+    public void Override()
+    {
+        if (Current.Kind != AudioContextKind.Call) return;
+        IsOverridden = true;
+        Current = AudioContext.None;
+        _candidateSince = null;
+        _absentSince = null;
+    }
+
+    /// <summary>Clears all call detection, debounce, and override state.</summary>
+    public void Reset()
+    {
+        Current = AudioContext.None;
+        IsOverridden = false;
+        _candidateSince = null;
+        _absentSince = null;
     }
 }
 
@@ -158,19 +285,42 @@ public static partial class SpokenContentDetector
         "news & politics",
     };
 
+    /// <summary>
+    /// Strong spoken-content signals safe to apply immediately before online genre lookup:
+    /// dedicated podcast/audiobook apps or explicit "podcast"/"audiobook" metadata.
+    /// </summary>
+    public static AudioContext? DetectStrong(TrackInfo? track, string? playerApp)
+    {
+        if (DetectFromApp(playerApp) is { } fromApp) return fromApp;
+        if (track is null || track.IsEmpty) return null;
+        return DetectStrongFromTrack(track);
+    }
+
+    /// <summary>
+    /// Post-lookup spoken-content signals: explicit spoken genre tags and weak episode-style title heuristics.
+    /// Explicit music genre tags veto weak spoken heuristics.
+    /// </summary>
+    public static AudioContext? DetectAfterLookup(TrackInfo? track, string? playerApp, IReadOnlyList<GenreTag>? tags)
+    {
+        if (tags is { Count: > 0 } && GenreClassifier.Classify(tags) is not null)
+            return null;
+
+        if (tags is { Count: > 0 } && DetectFromTags(tags) is { } fromTags)
+            return fromTags;
+
+        if (track is null || track.IsEmpty) return null;
+        return DetectWeakFromTrack(track);
+    }
+
     /// <summary>Returns a spoken-audio context if the player, tags, or metadata clearly indicate spoken content.</summary>
     public static AudioContext? Detect(TrackInfo? track, string? playerApp, IReadOnlyList<GenreTag>? tags = null)
     {
         if (DetectFromApp(playerApp) is { } fromApp) return fromApp;
 
         var hasMusicGenre = tags is { Count: > 0 } && GenreClassifier.Classify(tags) is not null;
+        if (hasMusicGenre) return null;
 
-        if (!hasMusicGenre && tags is { Count: > 0 } && DetectFromTags(tags) is { } fromTags)
-            return fromTags;
-
-        if (track is null || track.IsEmpty || hasMusicGenre) return null;
-
-        return DetectFromTrack(track);
+        return DetectStrong(track, playerApp) ?? DetectAfterLookup(track, playerApp, tags);
     }
 
     private static AudioContext? DetectFromApp(string? playerApp)
@@ -210,7 +360,7 @@ public static partial class SpokenContentDetector
         return null;
     }
 
-    private static AudioContext? DetectFromTrack(TrackInfo track)
+    private static AudioContext? DetectStrongFromTrack(TrackInfo track)
     {
         var title = track.Title.Trim();
         var artist = track.Artist.Trim();
@@ -227,6 +377,15 @@ public static partial class SpokenContentDetector
         // Multi-word title containing "podcast" (avoids a one-word song titled "Podcast").
         if (HasMultipleWords(title) && PodcastWord().IsMatch(title))
             return new AudioContext(AudioContextKind.Spoken, "Podcast", "Podcast detected");
+
+        return null;
+    }
+
+    private static AudioContext? DetectWeakFromTrack(TrackInfo track)
+    {
+        var title = track.Title.Trim();
+        var artist = track.Artist.Trim();
+        var album = track.Album.Trim();
 
         // Episode marker in title ("Episode 42: ...", "Ep. 105 - ...", "Ep 7: ...").
         // Ignore 4-digit years after bare "ep " (e.g. "Summer EP 2024").

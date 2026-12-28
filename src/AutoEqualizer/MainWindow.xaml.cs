@@ -639,6 +639,7 @@ public partial class MainWindow : FluentWindow
                 break;
             case nameof(AppState.AudioContext):
                 RefreshSongButton();
+                RefreshCalibration();
                 break;
             case nameof(AppState.ApoState):
             case nameof(AppState.Output):
@@ -911,6 +912,8 @@ public partial class MainWindow : FluentWindow
         DnaPlayback.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(12, 0, 4, 0);
     }
 
+    private void OnOverrideCall(object sender, RoutedEventArgs e) => _controller.OverrideCall();
+
     private void RefreshCalibration()
     {
         RefreshLearning();
@@ -920,9 +923,11 @@ public partial class MainWindow : FluentWindow
         CalibrateButton.Content = _state.ProfileIntensity.HasValue ? "Recalibrate" : "Calibrate";
         CalibrationInfo.Text = _controller.ProfileLoadFailed ? "Couldn’t read this profile. Reopen Settings to retry, or start over to calibrate again. Your file is unchanged."
             : !_controller.CanCalibrate
-            ? _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
-                ? "Set up Equalizer APO on the default output to calibrate."
-                : "Restart AutoEqualizer to reconnect to Windows audio notifications."
+            ? _state.InCall
+                ? "Equalizer is paused for your call. End or override the call to calibrate."
+                : _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
+                    ? "Set up Equalizer APO on the default output to calibrate."
+                    : "Restart AutoEqualizer to reconnect to Windows audio notifications."
             : _state.ProfileIntensity is double intensity
                 ? $"{(_state.ProfileEnabled ? "On" : "Off")} · {intensity:P0} intensity. Recalibrating keeps learned preferences."
                 : "Compare up to 12 pairs to personalize the sound of this output.";

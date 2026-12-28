@@ -104,14 +104,21 @@ public sealed class ApoService
         return error is null;
     }
 
-    /// <summary>Writes a clean 0 dB flat bypass (0 dB preamp, no EQ) while paused for a call.</summary>
-    public bool ApplyBypass(string name = "Call bypass")
+    /// <summary>Writes a flat bypass (0 dB curve, with optional listening attenuation) while paused for a call.</summary>
+    public bool ApplyBypass(string label, double extraCutDb = 0)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
-        var error = ApoConfig.WriteBypass(path, name);
+        var error = ApoConfig.WriteBypass(path, label, extraCutDb);
         LastError = error?.Message;
         return error is null;
+    }
+
+    internal void UseConfigDirForTesting(string configDir)
+    {
+        ConfigDir = configDir;
+        State = ApoState.Ready;
+        LastError = null;
     }
 
     /// <summary>
