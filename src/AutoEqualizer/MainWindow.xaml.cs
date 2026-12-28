@@ -64,7 +64,7 @@ public partial class MainWindow : FluentWindow
         PreferenceCard.Model = LearningSection.Model = _controller.Learning;
         PreferenceCard.IsVisibleChanged += (_, _) =>
             StatusLine.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        Body.SizeChanged += (_, _) => UpdateSettingsHeight();
+        Body.SizeChanged += (_, _) => UpdateWhyHeight();
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
@@ -150,14 +150,14 @@ public partial class MainWindow : FluentWindow
         }
         if (wide == _isWide)
         {
-            UpdateSettingsHeight();
+            UpdateWhyHeight();
             return;
         }
         _isWide = wide;
 
-        // Wide: song and EQ on the left, presets (or the editor / settings) in a column on the right.
+        // Wide: song and EQ on the left, presets (or the editor / explanation) in a column on the right.
         SideColumn.Width = wide ? new GridLength(760) : new GridLength(0);
-        foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, SettingsPanel, WhyPanel })
+        foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, WhyPanel })
         {
             Grid.SetColumn(panel, wide ? 1 : 0);
             Grid.SetRow(panel, wide ? 0 : 3);
@@ -169,17 +169,15 @@ public partial class MainWindow : FluentWindow
         Resources["TileHeight"] = wide ? 120.0 : 86.0;
         RefreshSelection();
         UpdateTrackHeight();
-        UpdateSettingsHeight();
+        UpdateWhyHeight();
     }
 
-    /// <summary>Keeps Settings and the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
-    private void UpdateSettingsHeight()
+    /// <summary>Keeps the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
+    private void UpdateWhyHeight()
     {
         if (Body.Parent is not Grid root) return;
         var free = root.RowDefinitions[1].ActualHeight / _scale - Body.Margin.Top - Body.Margin.Bottom - Body.RowDefinitions[4].ActualHeight;
-        var padding = SettingsPanel.Margin.Top + SettingsPanel.Padding.Top + SettingsPanel.Padding.Bottom;
         if (_isWide != true) free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
-        SettingsScroll.MaxHeight = Math.Max(120, free - padding);
         WhyPanel.MaxHeight = Math.Max(150, free - WhyPanel.Margin.Top);
     }
 
@@ -426,8 +424,8 @@ public partial class MainWindow : FluentWindow
         EditorResetButton.Visibility = genre ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(EditorActions, genre ? 0 : 1);
         EditorActions.Margin = new Thickness(0, genre ? 0 : 10, 0, 0);
+        if (SettingsPanel.Visibility == Visibility.Visible) CloseSettings();
         BrowsePanel.Visibility = Visibility.Collapsed;
-        SettingsPanel.Visibility = Visibility.Collapsed;
         CloseWhy(browse: false);
         EditorPanel.Visibility = Visibility.Visible;
         RefreshSongButton();
@@ -827,7 +825,7 @@ public partial class MainWindow : FluentWindow
         }
         if (SettingsPanel.Visibility == Visibility.Visible) CloseSettings();
         BrowsePanel.Visibility = Visibility.Collapsed;
-        UpdateSettingsHeight();
+        UpdateWhyHeight();
         WhyPanel.Open(WhyRows());
         UpdateComparison();
         RefreshSongButton();
@@ -939,6 +937,7 @@ public partial class MainWindow : FluentWindow
     private void RefreshLearning()
     {
         LearningSection.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        LearningHint.Visibility = _state.ProfileIntensity.HasValue ? Visibility.Collapsed : Visibility.Visible;
         LearningSection.IsEnabled = _controller.CanEditProfile;
     }
 
@@ -1011,8 +1010,15 @@ public partial class MainWindow : FluentWindow
         BrowsePanel.Visibility = Visibility.Collapsed;
         RefreshCalibration();
         if (refreshOutput) _controller.RefreshOutput();
-        UpdateSettingsHeight();
+        Body.Visibility = Visibility.Collapsed;
+        // Move the existing setup actions with the active view so they keep their state.
+        if (Body.Children.Contains(ApoBanner))
+        {
+            Body.Children.Remove(ApoBanner);
+            SetupSlot.Content = ApoBanner;
+        }
         SettingsPanel.Visibility = Visibility.Visible;
+        FilterSettings();
         RefreshApoBanner();
     }
 
@@ -1021,11 +1027,21 @@ public partial class MainWindow : FluentWindow
     private void CloseSettings()
     {
         SettingsPanel.Visibility = Visibility.Collapsed;
+        if (SetupSlot.Content == ApoBanner)
+        {
+            SetupSlot.Content = null;
+            Body.Children.Add(ApoBanner);
+        }
+        Body.Visibility = Visibility.Visible;
         BrowsePanel.Visibility = Visibility.Visible;
         RefreshApoBanner();
     }
 
-    private void OnClearCache(object sender, RoutedEventArgs e) => _controller.ClearGenreCache();
+    private void OnClearCache(object sender, RoutedEventArgs e)
+    {
+        _controller.ClearGenreCache();
+        CacheHint.Text = "Genre cache cleared.";
+    }
 
     private void OnOpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
     {
