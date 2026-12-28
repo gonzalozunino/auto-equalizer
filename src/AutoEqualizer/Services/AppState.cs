@@ -93,6 +93,7 @@ public sealed class AppState : INotifyPropertyChanged
             if (!Set(ref _session, value)) return;
             OnPropertyChanged(nameof(HasSession));
             OnPropertyChanged(nameof(ShowOverlayContext));
+            OnPropertyChanged(nameof(ShowOverlaySession));
             OnSoundChanged();
         }
     }
@@ -245,6 +246,7 @@ public sealed class AppState : INotifyPropertyChanged
             OnPropertyChanged(nameof(AudioContextLabel));
             OnPropertyChanged(nameof(AudioContextDetail));
             OnPropertyChanged(nameof(ShowOverlayContext));
+            OnPropertyChanged(nameof(ShowOverlaySession));
             OnPropertyChanged(nameof(ShowNotFound));
             OnSoundChanged();
         }
@@ -253,7 +255,8 @@ public sealed class AppState : INotifyPropertyChanged
     public bool InCall => _audioContext.Kind == AudioContextKind.Call;
     public bool SpokenMode => _audioContext.Kind == AudioContextKind.Spoken;
     public bool HasAudioContext => _audioContext.Kind != AudioContextKind.None;
-    public bool ShowOverlayContext => HasAudioContext && !HasSession;
+    public bool ShowOverlaySession => HasSession && !InCall;
+    public bool ShowOverlayContext => HasAudioContext && !ShowOverlaySession;
 
     public string AudioContextLabel => _audioContext.Kind switch
     {

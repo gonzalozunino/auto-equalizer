@@ -120,12 +120,16 @@ public class VoiceModeControllerTests(WpfThread wpf)
         var speakers = new OutputDevice(Guid.NewGuid(), "Desk Speakers", OutputStatus.Registered);
         controller.SelectOutputForTesting(speakers, resetVolume: true);
         Assert.Equal(speakers, state.Output);
+        Assert.True(state.ShowOverlayContext);
+        Assert.False(state.ShowOverlaySession);
         Assert.True(state.InCall);
         Assert.True(state.HasSession);
         Assert.Contains("Preset: Call bypass.", ReadPresetFile(folder));
 
         // End call via manual override -> session EQ resumes cleanly on the new output.
         controller.OverrideCall();
+        Assert.False(state.ShowOverlayContext);
+        Assert.True(state.ShowOverlaySession);
         Assert.False(state.InCall);
         Assert.True(state.HasSession);
         Assert.Contains("Preset: Rock.", ReadPresetFile(folder));

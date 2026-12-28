@@ -544,7 +544,7 @@ public partial class MainWindow : FluentWindow
         _learnOnSave = null;
         _editorDraft = null;
         _endSessionOnSave = false;
-        AssistantButton.IsEnabled = true;
+        AssistantButton.IsEnabled = !_state.InCall;
         _isEditorOpen = false;
         _editing = null;
         _editingGenre = null;
@@ -640,7 +640,7 @@ public partial class MainWindow : FluentWindow
                 RefreshSongButton();
                 break;
             case nameof(AppState.AudioContext):
-                AssistantButton.IsEnabled = !_state.InCall;
+                AssistantButton.IsEnabled = !_state.InCall && !_isEditorOpen;
                 RefreshSongButton();
                 RefreshCalibration();
                 break;
