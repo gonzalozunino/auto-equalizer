@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Listening;
 
 namespace AutoEqualizer.Controls;
 
@@ -36,6 +37,7 @@ public sealed class EqVisualizer : FrameworkElement
     private static readonly Pen PresetPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(193, 190, 205)), 2)
         { DashStyle = new DashStyle([3, 2], 0) });
     private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xCF, 0xCF, 0xD8)));
+    private static readonly Brush ZoneBrush = Freeze(new SolidColorBrush(Color.FromArgb(41, 0x8C, 0x8C, 0xFF)));
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
 
     private readonly double[] _display = new double[EqBands.Count];
@@ -75,7 +77,24 @@ public sealed class EqVisualizer : FrameworkElement
     /// <summary>A change to explain: from the dashed curve to the solid one, with the difference shaded.</summary>
     /// <param name="ShowChange">The numbers are what each band changes, not where it ends.</param>
     /// <param name="Range">The scale, in dB, that fits every change shown together, so it doesn't jump between them.</param>
-    public sealed record Change(IReadOnlyList<double> Before, IReadOnlyList<double> After, bool ShowChange, double Range);
+    public sealed record Change(IReadOnlyList<double> Before, IReadOnlyList<double> After, bool ShowChange, double Range)
+    {
+        /// <summary>A song against typical music: named zones take the place of the bands and their numbers.</summary>
+        public bool IsSong { get; private init; }
+        /// <summary>There's no song to draw yet, only typical music.</summary>
+        public bool IsEmpty { get; private init; }
+        /// <summary>The zone to point out, or -1.</summary>
+        public int Zone { get; private init; } = -1;
+
+        public static Change OfSong(IReadOnlyList<double>? bands, int zone)
+        {
+            var flat = new double[EqBands.Count];
+            // A band without any sound would fall off the graph.
+            var song = bands?.Select(db => Math.Clamp(db, -EqPreset.MaxGain, EqPreset.MaxGain)).ToArray() ?? flat;
+            return new Change(flat, song, false, song.All(db => Math.Abs(db) <= 6) ? 6 : EqPreset.MaxGain)
+                { IsSong = true, IsEmpty = bands is null, Zone = zone };
+        }
+    }
 
     private Change? _change;
     private readonly double[] _before = new double[EqBands.Count];
@@ -178,7 +197,9 @@ public sealed class EqVisualizer : FrameworkElement
     private void SelectBand(int band)
     {
         _band = band;
-        var text = band >= 0 && _change != null
+        var text = band >= 0 && _change is { IsSong: true }
+            ? _change.IsEmpty ? null : $"{EqBands.Frequencies[band]} Hz    {Db(_change.After[band])} dB against typical music"
+            : band >= 0 && _change != null
             ? $"{EqBands.Frequencies[band]} Hz    Before {Db(_change.Before[band])} dB    After {Db(_change.After[band])} dB"
             : band >= 0 && OutputGains != null && Gains != null
             ? $"{EqBands.Frequencies[band]} Hz    Preset {Db(Gains[band])} dB    Output {Db(OutputGains[band])} dB"
@@ -278,7 +299,7 @@ public sealed class EqVisualizer : FrameworkElement
         var big = ActualHeight >= 400;
         var left = ShowLabels ? (big ? 60.0 : 50.0) : 4;
         var bottom = ShowLabels ? (big ? 34.0 : 30.0) : 4;
-        if (Compares && ActualHeight >= 104) bottom += 20;
+        if (Compares && _change is not { IsSong: true } && ActualHeight >= 104) bottom += 20;
         return new Rect(left, 6, Math.Max(1, ActualWidth - left - 6), Math.Max(1, ActualHeight - bottom - 12));
     }
 
@@ -295,11 +316,20 @@ public sealed class EqVisualizer : FrameworkElement
         var dashed = _change != null ? _before : _target;
         if (compare) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         var plot = Plot();
+        var song = _change is { IsSong: true };
         var labelSize = compare && plot.Width < 395 ? 11 : big ? 16 : 14;
         var zeroY = plot.Top + plot.Height / 2;
         var range = _change != null ? _change.Range : compare && _target.All(v => Math.Abs(v) <= 6) && _display.All(v => Math.Abs(v) <= 6)
             ? 6 : EqPreset.MaxGain;
         double Y(double gain) => zeroY - gain / range * (plot.Height / 2);
+
+        // Where a frequency falls: the bands are an octave apart, each in the middle of its slot.
+        double X(double hz) => plot.Left + Math.Clamp((0.5 + Math.Log2(hz / 31.25)) / EqBands.Count, 0, 1) * plot.Width;
+        if (song && _change!.Zone >= 0)
+        {
+            var zone = SongZone.All[_change.Zone];
+            dc.DrawRoundedRectangle(ZoneBrush, null, new Rect(X(zone.From), plot.Top, X(zone.To) - X(zone.From), plot.Height), 6, 6);
+        }
 
         // Grid
         foreach (var g in new[] { -range, -range / 2, range / 2, range })
@@ -330,15 +360,19 @@ public sealed class EqVisualizer : FrameworkElement
                 dc.DrawRoundedRectangle(_barBrushes[i], null, new Rect(cx - barW / 2, top, barW, height), barW / 3, barW / 3);
             if (compare && i == _band)
                 dc.DrawLine(PresetPen, new Point(cx, plot.Top), new Point(cx, plot.Bottom));
-            if (labels)
+            if (labels && !song)
                 DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
-            if (compare && h >= 104)
+            if (compare && !song && h >= 104)
                 DrawText(dc, Db(_change is { ShowChange: true } ? _change.After[i] - _change.Before[i] : _change?.After[i] ?? gain),
                     new Point(cx, plot.Bottom + 28), dpi, TextAlignment.Center, labelSize,
                     Freeze(new SolidColorBrush(ColorAt(i / (double)(n - 1)))));
         }
         if (labels && h >= 104 && _change is { ShowChange: true })
             DrawText(dc, "Change", new Point(2, plot.Bottom + 28), dpi, TextAlignment.Left, Math.Min(labelSize, 14));
+
+        if (labels && song)
+            foreach (var zone in SongZone.All)
+                DrawText(dc, zone.Name, new Point((X(zone.From) + X(zone.To)) / 2, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
 
         if (compare)
         {
@@ -351,6 +385,7 @@ public sealed class EqVisualizer : FrameworkElement
             }
             dc.DrawGeometry(null, PresetPen, MiniCurve.Smooth(from));
         }
+        if (_change is { IsEmpty: true }) return;
         var curve = MiniCurve.Smooth(points);
 
         dc.PushOpacity(0.18);

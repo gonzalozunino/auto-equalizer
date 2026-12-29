@@ -87,6 +87,26 @@ public class ParametricEqTests
         }
     }
 
+    /// <summary>On a flat curve every point ties with its neighbors, and looking for the top of each would be very slow.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(4, -4)] // They cancel out, except for rounding.
+    public void AFlatCurveIsAsFastAsAnyOther(double gain, double opposite)
+    {
+        static ParametricEq Chain(double a, double b) =>
+            new(Enumerable.Range(0, 20).Select(i => new PeqFilter(FilterType.Peak, 100 * (i / 2 + 1), i % 2 == 0 ? a : b, 1)));
+        static TimeSpan Fastest(ParametricEq eq) => Enumerable.Range(0, 8).Min(_ =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            eq.PeakDb(Flat);
+            return clock.Elapsed;
+        });
+        var usual = Fastest(Chain(4, 4));
+        Assert.Equal(0, Chain(gain, opposite).PeakDb(Flat), 6);
+        var flat = Fastest(Chain(gain, opposite));
+        Assert.True(flat < usual * 6, $"{flat.TotalMilliseconds:0.0} ms, against {usual.TotalMilliseconds:0.0} ms.");
+    }
+
     [Fact]
     public void PeakFindsANarrowFilterBetweenGridSteps() =>
         Assert.Equal(6, new ParametricEq([new(FilterType.Peak, 1013.7, 6, 10)]).PeakDb(Flat), 0.01);

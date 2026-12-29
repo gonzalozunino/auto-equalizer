@@ -61,8 +61,11 @@ public class GlideBypassVoiceTests(WpfThread wpf)
         var apoDir = Directory.CreateTempSubdirectory("ae-apo-");
         try
         {
-            var state = new AppState { Genre = Genre.Rock, SmoothTransitions = true };
-            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName);
+            var state = new AppState { Genre = Genre.Rock, SmoothTransitions = true, PauseForCalls = true };
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName)
+            {
+                IgnoresRealCallsForTesting = true,
+            };
             controller.PrepareReadyForTest(apoDir.FullName);
             await steps(state, controller, Path.Combine(apoDir.FullName, ApoConfig.PresetFileName));
         }

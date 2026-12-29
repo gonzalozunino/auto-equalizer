@@ -29,6 +29,9 @@ public sealed class ParametricEq
         if (Filters.Count > MaxFilters) throw new ArgumentException($"Up to {MaxFilters} filters.", nameof(filters));
     }
 
+    /// <summary>Without the filters that do nothing, such as a peak of 0 dB.</summary>
+    private IEnumerable<PeqFilter> Active => Filters.Where(f => f.GainDb != 0 || f.Type is FilterType.LowPass or FilterType.HighPass);
+
     /// <summary>Gain of the whole chain at a frequency, in dB.</summary>
     public double ResponseDb(double hz, int sampleRate = 48000) => Filters.Sum(f => f.ResponseDb(hz, sampleRate));
 
@@ -40,7 +43,7 @@ public sealed class ParametricEq
 
     private double PeakDb(EqPreset preset, int rate)
     {
-        var filters = Filters.Select(f => f.Coefficients(rate)).ToArray();
+        var filters = Active.Select(f => f.Coefficients(rate)).ToArray();
         double At(double t)
         {
             var phi = double.IsPositiveInfinity(t) ? 1 : t * t / (1 + t * t);
@@ -66,6 +69,10 @@ public sealed class ParametricEq
     /// <summary>Highest value between two points with at most one peak in between (golden-section search).</summary>
     private static double Climb(Func<double, double> at, double low, double high)
     {
+        // Where the curve is flat every point is as high as the next, and there's nothing to climb.
+        var middle = at((low + high) / 2);
+        if (Math.Abs(middle - at(low)) < 1e-6 && Math.Abs(middle - at(high)) < 1e-6) return middle;
+
         const double ratio = 0.6180339887498949;
         double left = high - ratio * (high - low), right = low + ratio * (high - low);
         double atLeft = at(left), atRight = at(right);
@@ -92,7 +99,7 @@ public sealed class ParametricEq
     internal double LoudnessEffect(EqPreset preset, IReadOnlyList<double> share)
     {
         const int rate = 48000;
-        var filters = Filters.Select(f => f.Coefficients(rate)).ToArray();
+        var filters = Active.Select(f => f.Coefficients(rate)).ToArray();
         double before = 0, after = 0;
         for (var band = 0; band < EqBands.Count; band++)
             for (var i = 0; i < BandPoints; i++)

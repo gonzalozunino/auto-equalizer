@@ -77,7 +77,7 @@ public sealed partial class AutoEqController : IDisposable
         _sessionTimer = new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background,
             (_, _) => RefreshSession(), ui) { IsEnabled = false };
         _callTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background,
-            (_, _) => RefreshCallState(), ui) { IsEnabled = _state.PauseForCalls };
+            (_, _) => RefreshCallState(), ui) { IsEnabled = WatchesCalls };
         _silenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background,
             (_, _) => ResetAdaptive(), ui) { IsEnabled = false };
         _idleTimer = new DispatcherTimer(SoundSession.IdleLimit, DispatcherPriority.Background,
@@ -141,7 +141,7 @@ public sealed partial class AutoEqController : IDisposable
             // Settings and Check again still refresh the output on demand.
         }
         CheckApo();
-        if (_state.PauseForCalls) RefreshCallState();
+        RefreshCallState();
         try
         {
             await _media.StartAsync();
@@ -289,7 +289,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_listening == listening) return;
         _listening = listening;
         ApplyToApo();
-        if (!listening && _state.PauseForCalls) RefreshCallState();
+        if (!listening) RefreshCallState();
     }
 
     /// <summary>Puts a suggestion on top of every preset until it ends. Auto stays as it is and nothing is saved.</summary>
@@ -421,22 +421,31 @@ public sealed partial class AutoEqController : IDisposable
         });
     }
 
+    /// <summary>The tests make up their calls, so the real ones on that computer must not mix in.</summary>
+    internal bool IgnoresRealCallsForTesting { private get; set; }
+    internal Func<AudioContext?> FindCallForTesting { private get; set; } = OutputProbe.FindActiveCallApp;
+
     private void RefreshCallState()
     {
-        if (_disposed || !_state.PauseForCalls || _listening) return;
+        if (IgnoresRealCallsForTesting || _disposed || !WatchesCalls || (_listening && !_state.ListenToSongs)) return;
         _ = _callCheck.Start(async ct =>
         {
-            var detected = await Task.Run(OutputProbe.FindActiveCallApp, ct);
+            var detected = await Task.Run(FindCallForTesting, ct);
             await _ui.InvokeAsync(() =>
             {
-                if (_disposed || ct.IsCancellationRequested || !_state.PauseForCalls || _listening) return;
-                UpdateCallContext(detected, TimeSpan.FromMilliseconds(Environment.TickCount64));
+                if (_disposed || ct.IsCancellationRequested || !WatchesCalls || (_listening && !_state.ListenToSongs)) return;
+                var now = TimeSpan.FromMilliseconds(Environment.TickCount64);
+                // While the user speaks to the app, the EQ waits but the song must not keep a call in its reading.
+                if (_listening) PauseEarForCall(detected, now);
+                else UpdateCallContext(detected, now);
             });
         });
     }
 
     internal void UpdateCallContext(AudioContext? detected, TimeSpan now)
     {
+        PauseEarForCall(detected, now);
+        if (!_state.PauseForCalls) return;
         var next = _callTracker.Update(detected, now);
         ApplyCallState(next, overridden: false);
     }
@@ -543,13 +552,18 @@ public sealed partial class AutoEqController : IDisposable
             ClearUndo();
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
+            RefreshEar();
             return;
         }
 
         var sameKey = track.CacheKey == _currentKey;
         var samePlayer = string.Equals(app, prevPlayer, StringComparison.Ordinal);
         var sameAlbum = string.Equals(track.Album, _currentTrack?.Album, StringComparison.OrdinalIgnoreCase);
-        if (sameKey && samePlayer && sameAlbum) return;
+        if (sameKey && samePlayer && sameAlbum)
+        {
+            RefreshEar();
+            return;
+        }
 
         _currentKey = track.CacheKey;
         _currentTrack = track;
@@ -563,6 +577,7 @@ public sealed partial class AutoEqController : IDisposable
         SyncAudioContext();
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
+        RefreshEar();
 
         StartLookup(track);
     }
@@ -940,6 +955,10 @@ public sealed partial class AutoEqController : IDisposable
                     else FollowDetected();
                 }
                 break;
+            case nameof(AppState.ListenToSongs):
+                WatchCalls();
+                RefreshEar();
+                break;
             case nameof(AppState.LowVolumeBoost):
                 _volumeTimer.IsEnabled = _state.LowVolumeBoost;
                 RefreshBoostForOutput();
@@ -948,11 +967,9 @@ public sealed partial class AutoEqController : IDisposable
                 if (_currentTrack is { } track) StartLookup(track);
                 break;
             case nameof(AppState.PauseForCalls):
-                _callTimer.IsEnabled = _state.PauseForCalls;
-                if (_state.PauseForCalls) RefreshCallState();
-                else
+                WatchCalls();
+                if (!_state.PauseForCalls)
                 {
-                    _callCheck.Cancel();
                     _callTracker.Reset();
                     ApplyCallState(AudioContext.None, overridden: false);
                 }
@@ -1208,6 +1225,7 @@ public sealed partial class AutoEqController : IDisposable
         _glideTimer.Stop();
         _monitor?.Dispose();
         _monitor = null;
+        StopEar();
         if (_watchingOutput) MediaDevice.DefaultAudioRenderDeviceChanged -= OnOutputChanged;
         _outputCheck.Cancel();
         _sessionCheck.Cancel();

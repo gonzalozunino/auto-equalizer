@@ -361,6 +361,29 @@
                                 </Button>
                             </DockPanel>
                         </Border>
+                        <!-- What the song itself sounds like. Opens the details. -->
+                        <Button x:Name="EarChip" Height="28" Margin="0,5,12,0" HorizontalAlignment="Left" Cursor="Hand" Click="OnEarChip"
+                                AutomationProperties.Name="{Binding Ear.Label, StringFormat='What\'s in this song. {0}'}"
+                                Visibility="{Binding ShowEarChip, Converter={StaticResource BoolToVisibility}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Bd" CornerRadius="14" Background="#343150" BorderBrush="#6A65A0" BorderThickness="1" Padding="9,0,12,0">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#4A4670" /></Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#D8D8FF" /></Trigger>
+                                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <DockPanel>
+                                <Path Data="M3,10 V14 M7,8 V16 M11,4 V20 M15,9 V15 M19,7 V17 M22,11 V13" Stroke="#C0B9FF" StrokeThickness="1.6" Width="15" Height="13"
+                                      Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                <TextBlock Text="{Binding Ear.Label}" FontSize="13.5" Foreground="#ECEBFF" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </Button>
                         <!-- Active call bypass or spoken-word voice clarity indicator -->
                         <Border x:Name="AudioContextChip" Height="28" Margin="0,5,12,0" Padding="10,0,11,0" CornerRadius="14"
                                 BorderThickness="1" HorizontalAlignment="Left"
@@ -414,11 +437,11 @@
                             </DockPanel>
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                    Visibility="{Binding ShowNotFound, Converter={StaticResource BoolToVisibility}}">
+                                    Visibility="{Binding ShowNotFoundText, Converter={StaticResource BoolToVisibility}}">
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{StaticResource Amber}"
                                   StrokeThickness="1.5" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            <TextBlock Text="{Binding NotFoundText}" FontSize="14"
+                            <TextBlock Text="Genre not found. Click Default to choose one." FontSize="14"
                                        Foreground="{StaticResource Amber}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </StackPanel>
@@ -527,7 +550,7 @@
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                             <Line X2="22" Stroke="#C1BECD" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
                             <TextBlock x:Name="WhyBefore" Foreground="{StaticResource Hint}" Margin="6,0,14,0" FontSize="14" />
-                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
+                            <Rectangle x:Name="WhyAfterLine" Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
                             <TextBlock x:Name="WhyAfter" Margin="6,0,14,0" FontSize="14" MaxWidth="260" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <TextBlock x:Name="WhyEffect" FontSize="14" Foreground="#B9B9FF" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
@@ -718,6 +741,16 @@
                                         <StackPanel>
                                             <TextBlock Text="Fuller sound at low volume" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
                                             <TextBlock Text="Bring back bass and treble when you turn the volume down." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="analyze spectrum song capture">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Listen to your music" IsChecked="{Binding ListenToSongs, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Listen to your music" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="See how much bass, mids and treble each song has. It hears your music app only, pauses during calls and records nothing. In a browser it hears every tab." Style="{StaticResource SettingHint}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>

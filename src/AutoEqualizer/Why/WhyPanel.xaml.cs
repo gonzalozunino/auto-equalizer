@@ -11,7 +11,8 @@ namespace AutoEqualizer.Why;
 
 /// <summary>
 /// Lists what shapes the sound of the playing song, in the order it's applied. The window's graph shows one line at a
-/// time: the one under the mouse, or the last one clicked. It only explains; nothing here changes the sound.
+/// time: the one under the mouse, or the last one clicked. Another tab, <see cref="SongView"/>, tells what the song itself
+/// sounds like. It only explains; nothing here changes the sound.
 /// </summary>
 public partial class WhyPanel : UserControl
 {
@@ -29,6 +30,7 @@ public partial class WhyPanel : UserControl
     private static readonly Brush Lilac = Frozen(0xC0, 0xB9, 0xFF);
     private static readonly Brush Dark = Frozen(0x1D, 0x1B, 0x24);
     private static readonly Brush Rail = Frozen(0x56, 0x52, 0x7E);
+    private static readonly Brush Ink = Frozen(0xF3, 0xF3, 0xF5);
     private static readonly Brush Muted = Frozen(0xC8, 0xC8, 0xD2);
     private static readonly Brush EffectColor = Frozen(0xC9, 0xC9, 0xFF);
 
@@ -48,7 +50,13 @@ public partial class WhyPanel : UserControl
 
     public bool IsOpen => Visibility == Visibility.Visible;
 
+    /// <summary>It's open on the song's own sound, not on what the app does to it.</summary>
+    public bool ShowsSong { get; private set; }
+
     public event EventHandler? Done;
+
+    /// <summary>The user chose the other tab: true for the song's own sound.</summary>
+    public event Action<bool>? TabChosen;
 
     public delegate void ShowRow(WhyRow row, double range, TimeSpan time, bool grow);
 
@@ -60,6 +68,7 @@ public partial class WhyPanel : UserControl
         _rows = rows;
         _pinned = null;
         _shown = null;
+        ShowTab(song: false);
         Visibility = Visibility.Visible;
         _step = rows.Count > 1 && Animates() ? 0 : -1;
         Build();
@@ -67,11 +76,47 @@ public partial class WhyPanel : UserControl
         ShowCurrent();
     }
 
+    /// <summary>Opens on what the song itself sounds like.</summary>
+    public void OpenSong()
+    {
+        _steps.Stop();
+        _step = -1;
+        _hovered = null;
+        ShowTab(song: true);
+        Visibility = Visibility.Visible;
+    }
+
+    private void ShowTab(bool song)
+    {
+        if (song != ShowsSong) Scroll.ScrollToTop();
+        ShowsSong = song;
+        Song.Visibility = song ? Visibility.Visible : Visibility.Collapsed;
+        Lines.Visibility = song ? Visibility.Collapsed : Visibility.Visible;
+        if (song) Note.Visibility = Visibility.Collapsed;
+        foreach (var (tab, open) in new[] { (SongTab, song), (WhyTab, !song) })
+        {
+            tab.Background = open ? ChosenBg : Brushes.Transparent;
+            tab.Foreground = open ? Ink : Muted;
+            AutomationProperties.SetItemStatus(tab, open ? "Selected" : "");
+        }
+    }
+
+    private void OnSongTab(object sender, RoutedEventArgs e)
+    {
+        if (!ShowsSong) TabChosen?.Invoke(true);
+    }
+
+    private void OnWhyTab(object sender, RoutedEventArgs e)
+    {
+        if (ShowsSong) TabChosen?.Invoke(false);
+    }
+
     public void Close()
     {
         _steps.Stop();
         _step = -1;
         _hovered = null;
+        ShowsSong = false;
         Visibility = Visibility.Collapsed;
     }
 

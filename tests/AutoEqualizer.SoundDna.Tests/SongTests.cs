@@ -1,0 +1,392 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using AutoEqualizer.Core;
+using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Services;
+
+namespace AutoEqualizer.SoundDna.Tests;
+
+/// <summary>The view that tells what the playing song sounds like. A fake ear takes the place of Windows' capture.</summary>
+[Collection(WpfCollection.Name)]
+public class SongTests(WpfThread wpf)
+{
+    private sealed class Ear : IDisposable
+    {
+        public required string Player;
+        public required SongListener Listener;
+        public required Action<SongMonitor.Report> Report;
+        public required Action Failed;
+        public bool Closed;
+        public void Dispose() => Closed = true;
+    }
+
+    private static readonly SongReading Reading = new([5.5, 5, 3, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [5.3, 3.4, 0.3, -1, -3.5, 0.9], 8.4, null, 21);
+    private readonly List<Ear> _ears = [];
+
+    private Task Run(Func<AppState, AutoEqController, MainWindow, Task> steps, double width = 800, double height = 800) => wpf.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ae-song-");
+        try
+        {
+            var state = new AppState { OnlineLookup = false };
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName)
+            {
+                WatchingOutputForTesting = true,
+                IgnoresRealCallsForTesting = true,
+                EarForTesting = (player, listener, report, failed) =>
+                {
+                    var ear = new Ear { Player = player, Listener = listener, Report = report, Failed = failed };
+                    _ears.Add(ear);
+                    return ear;
+                },
+            };
+            controller.Apo.UseConfigDirForTesting(folder.FullName);
+            var window = new MainWindow(state, controller) { AllowClose = true, ShowInTaskbar = false, Width = width, Height = height };
+            try
+            {
+                window.Show();
+                await TestDialog.Idle();
+                await steps(state, controller, window);
+            }
+            finally { window.Close(); }
+        }
+        finally { folder.Delete(true); }
+    });
+
+    private static void Play(AppState state, AutoEqController controller, string title = "Paper Lanterns", bool playing = true,
+        string album = "", string player = "Spotify") =>
+        controller.OnMediaChangedForTesting(new TrackInfo(title, "The Night Trams", album), playing, player);
+
+    private async Task Hear(double seconds, SongReading? reading = null, double quiet = 0)
+    {
+        _ears[^1].Report(new SongMonitor.Report(seconds, reading, quiet));
+        await TestDialog.Idle();
+    }
+
+    [Fact]
+    public Task Nothing_is_heard_until_the_user_turns_it_on() => Run(async (state, controller, window) =>
+    {
+        Play(state, controller);
+        await TestDialog.Idle();
+        Assert.True(window.EarChip.IsVisible);
+        Assert.Equal("What's in this song. What's in this song?", AutomationProperties.GetName(window.EarChip));
+        TestDialog.Invoke(window.EarChip);
+        await TestDialog.Idle();
+        Assert.True(window.WhyPanel.Song.TurnOnButton.IsVisible);
+        Assert.False(window.BrowsePanel.IsVisible);
+        Assert.Empty(_ears);
+
+        TestDialog.Invoke(window.WhyPanel.Song.NotNowButton);
+        await TestDialog.Idle();
+        Assert.False(window.WhyPanel.IsVisible);
+        Assert.False(state.ListenToSongs);
+        Assert.Empty(_ears);
+
+        TestDialog.Invoke(window.EarChip);
+        TestDialog.Invoke(window.WhyPanel.Song.TurnOnButton);
+        await TestDialog.Idle();
+        Assert.True(state.ListenToSongs);
+        Assert.Equal("Spotify", Assert.Single(_ears).Player);
+        Assert.True(window.WhyPanel.Song.Progress.IsVisible);
+
+        state.ListenToSongs = false; // From Settings.
+        Assert.True(_ears[0].Closed);
+        Assert.Equal(EarStatus.Off, state.Ear.Status);
+    });
+
+    [Fact]
+    public Task Shows_the_reading_and_points_at_a_zone() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await TestDialog.Idle();
+        TestDialog.Invoke(window.EarChip);
+        await Hear(10);
+        Assert.Equal(0.5, window.WhyPanel.Song.Progress.Value);
+        Assert.False(window.WhyAfter.IsVisible); // Only typical music so far.
+
+        await Hear(21, Reading);
+        Assert.Equal("Deep bass · Soft detail", state.Ear.Label);
+        Assert.Equal("Deep bass · Soft detail", window.WhyEffect.Text);
+        var rows = window.WhyPanel.Song.Zones.Children.Cast<Button>().ToArray();
+        Assert.Equal(6, rows.Length);
+        Assert.StartsWith("Presence, 2–6 kHz. Less. ", AutomationProperties.GetName(rows[4]));
+        Assert.Equal(Reading.Bands, window.MainEq.Explained!.After);
+        Assert.Equal(-1, window.MainEq.Explained!.Zone);
+
+        TestDialog.Invoke(rows[4]);
+        await TestDialog.Idle();
+        Assert.Equal(4, window.MainEq.Explained!.Zone);
+        Assert.StartsWith("Makes words clear.", window.WhyPanel.Song.Meaning.Text);
+
+        TestDialog.Invoke(window.WhyPanel.WhyTab);
+        await TestDialog.Idle();
+        Assert.False(window.WhyPanel.Song.IsVisible);
+        Assert.True(window.WhyPanel.Lines.IsVisible);
+        Assert.False(window.MainEq.Explained!.IsSong);
+        await Hear(22, Reading); // Doesn't take the graph back.
+        Assert.False(window.MainEq.Explained!.IsSong);
+        TestDialog.Invoke(window.WhyPanel.SongTab);
+        await TestDialog.Idle();
+        Assert.True(window.MainEq.Explained!.IsSong);
+        TestDialog.Invoke(window.WhyPanel.DoneButton);
+        await TestDialog.Idle();
+        Assert.Null(window.MainEq.Explained);
+        Assert.True(window.BrowsePanel.IsVisible);
+    });
+
+    [Fact]
+    public Task Each_song_starts_over_and_a_pause_does_not() => Run(async (state, controller, _) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await Hear(12);
+        Play(state, controller, playing: false);
+        Assert.True(_ears[0].Closed);
+        Assert.Equal(EarStatus.Paused, state.Ear.Status);
+        await Hear(13); // Too late.
+        Assert.Equal(EarStatus.Paused, state.Ear.Status);
+        Play(state, controller);
+        Assert.Equal(2, _ears.Count);
+        Assert.Same(_ears[0].Listener, _ears[1].Listener);
+        Assert.Equal(0.6, state.Ear.Progress, 3);
+        await Hear(21, Reading);
+        Play(state, controller, playing: false);
+        Assert.Equal(EarStatus.Ready, state.Ear.Status); // Still true of the song.
+
+        Play(state, controller, "Another song");
+        Assert.NotSame(_ears[1].Listener, _ears[2].Listener);
+        Assert.Equal(EarStatus.Listening, state.Ear.Status);
+        Assert.Null(state.Ear.Reading);
+        controller.OnMediaChangedForTesting(null, false, "");
+        Assert.True(_ears[2].Closed);
+        Assert.Equal(3, _ears.Count);
+    });
+
+    [Fact]
+    public Task Says_when_it_cant_hear() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await TestDialog.Idle();
+        TestDialog.Invoke(window.EarChip);
+        await Hear(0, quiet: 9);
+        Assert.Equal("No reading here", state.Ear.Label);
+        Assert.True(window.WhyPanel.Song.MessageRetryButton.IsVisible);
+        await Hear(1); // The sound came back.
+        Assert.Equal(EarStatus.Listening, state.Ear.Status);
+
+        _ears[^1].Failed();
+        await TestDialog.Idle();
+        Assert.Equal(EarStatus.Interrupted, state.Ear.Status);
+        TestDialog.Invoke(window.WhyPanel.Song.MessageRetryButton);
+        await TestDialog.Idle();
+        Assert.Equal(2, _ears.Count);
+        Assert.True(_ears[0].Closed);
+        Assert.Equal(EarStatus.Listening, state.Ear.Status);
+    });
+
+    [Fact]
+    public Task Can_go_on_after_a_failure() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await TestDialog.Idle();
+        TestDialog.Invoke(window.EarChip);
+        await Hear(21, Reading);
+        _ears[0].Failed();
+        await TestDialog.Idle();
+        Assert.True(_ears[0].Closed);
+        Assert.Equal(EarStatus.Interrupted, state.Ear.Status);
+        Assert.True(window.WhyPanel.Song.RetryButton.IsVisible);
+        Assert.Equal(Reading, state.Ear.Reading); // Still true of the song.
+        Assert.True(window.WhyPanel.Song.Zones.IsVisible);
+        Play(state, controller); // The player repeats itself: no loop of failures.
+        Assert.Single(_ears);
+
+        TestDialog.Invoke(window.WhyPanel.Song.RetryButton);
+        await TestDialog.Idle();
+        Assert.Equal(2, _ears.Count);
+        Assert.Same(_ears[0].Listener, _ears[1].Listener);
+        await Hear(22, Reading);
+        Assert.Equal(EarStatus.Ready, state.Ear.Status);
+    });
+
+    [Fact]
+    public Task Says_when_the_sound_stops_after_a_reading() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await TestDialog.Idle();
+        TestDialog.Invoke(window.EarChip);
+        await Hear(21, Reading);
+        Assert.False(window.WhyPanel.Song.RetryButton.IsVisible);
+        await Hear(21, Reading, quiet: 12);
+        Assert.Equal(EarStatus.Interrupted, state.Ear.Status);
+        Assert.True(window.WhyPanel.Song.RetryButton.IsVisible);
+        Assert.True(window.WhyPanel.Song.Zones.IsVisible);
+        Assert.Equal(Reading.Bands, window.MainEq.Explained!.After);
+
+        await Hear(22, Reading with { Seconds = 22 }); // The sound came back by itself.
+        Assert.Equal(EarStatus.Ready, state.Ear.Status);
+        Assert.False(window.WhyPanel.Song.RetryButton.IsVisible);
+
+        await Hear(22, Reading, quiet: 12);
+        TestDialog.Invoke(window.WhyPanel.Song.RetryButton);
+        await TestDialog.Idle();
+        Assert.True(_ears[0].Closed);
+        Assert.Same(_ears[0].Listener, _ears[1].Listener);
+        Assert.Equal(EarStatus.Ready, state.Ear.Status);
+        await Hear(22, Reading, quiet: 12);
+        Play(state, controller, playing: false);
+        Assert.Equal(EarStatus.Ready, state.Ear.Status); // A pause isn't a failure.
+    });
+
+    [Fact]
+    public Task Another_album_is_another_recording() => Run(async (state, controller, _) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await Hear(12);
+        Play(state, controller, album: "Studio"); // The player sent it late.
+        Assert.Single(_ears);
+        Play(state, controller);
+        Assert.Single(_ears);
+        await Hear(21, Reading);
+
+        Play(state, controller, album: "Live");
+        Assert.True(_ears[0].Closed);
+        Assert.Null(state.Ear.Reading);
+        Assert.NotSame(_ears[0].Listener, _ears[1].Listener);
+    });
+
+    private static readonly AudioContext Call = new(AudioContextKind.Call, "Call", "Google Chrome is using your microphone");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Never_listens_during_a_call(bool pauseEq) => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        state.PauseForCalls = pauseEq;
+        Play(state, controller, player: "Chrome");
+        await Hear(12);
+        controller.UpdateCallContext(Call, TimeSpan.Zero);
+        Assert.True(_ears[0].Closed); // At the first sign, before the EQ pauses.
+        Assert.Equal(EarStatus.InCall, state.Ear.Status);
+        controller.UpdateCallContext(Call, TimeSpan.FromSeconds(5));
+        Assert.Equal(pauseEq, state.InCall);
+        controller.OverrideCall(); // "Resume EQ" is about the EQ.
+        controller.UpdateCallContext(Call, TimeSpan.FromSeconds(7));
+        await Hear(21, Reading); // Too late.
+        Play(state, controller, "Another song", player: "Chrome");
+        Assert.Single(_ears);
+        Assert.Equal(EarStatus.InCall, state.Ear.Status);
+        await TestDialog.Idle();
+        TestDialog.Invoke(window.EarChip);
+        await TestDialog.Idle();
+        Assert.Equal("Paused for your call", window.WhyPanel.Song.MessageTitle.Text);
+
+        controller.UpdateCallContext(null, TimeSpan.FromSeconds(9));
+        Assert.Single(_ears);
+        controller.UpdateCallContext(null, TimeSpan.FromSeconds(13));
+        Assert.Equal(2, _ears.Count);
+        Assert.Equal(EarStatus.Listening, state.Ear.Status);
+    });
+
+    [Fact]
+    public Task Notices_a_call_while_the_user_speaks_to_the_assistant() => Run(async (state, controller, _) =>
+    {
+        AudioContext? call = null;
+        controller.FindCallForTesting = () => call;
+        controller.IgnoresRealCallsForTesting = false;
+        state.PauseForCalls = state.ListenToSongs = true;
+        Play(state, controller, player: "Chrome");
+        controller.SetListening(true);
+        Assert.False(_ears[0].Closed);
+        call = Call;
+        for (var i = 0; i < 100 && !_ears[0].Closed; i++) await Task.Delay(100);
+        Assert.True(_ears[0].Closed);
+        Assert.Equal(EarStatus.InCall, state.Ear.Status);
+        await Task.Delay(5000); // Longer than the EQ waits before it pauses.
+        Assert.False(state.InCall); // The EQ stays as it is until the user finishes speaking.
+        controller.SetListening(false);
+        for (var i = 0; i < 100 && !state.InCall; i++) await Task.Delay(100);
+        Assert.True(state.InCall);
+    });
+
+    [Fact]
+    public Task Goes_on_with_the_same_song_after_a_call() => Run(async (state, controller, _) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await Hear(12);
+        controller.UpdateCallContext(Call, TimeSpan.Zero);
+        controller.UpdateCallContext(null, TimeSpan.FromSeconds(2));
+        controller.UpdateCallContext(null, TimeSpan.FromSeconds(6));
+        Assert.Same(_ears[0].Listener, _ears[1].Listener);
+        Assert.Equal(0.6, state.Ear.Progress, 3);
+    });
+
+    [Fact]
+    public Task The_chip_stays_when_the_genre_is_unknown() => Run(async (state, controller, window) =>
+    {
+        Play(state, controller); // The online lookup is off.
+        await TestDialog.Idle();
+        Assert.True(state.ShowNotFound);
+        Assert.False(state.ShowNotFoundText);
+        Assert.True(window.EarChip.IsVisible);
+    });
+
+    [Theory]
+    [InlineData(800, 800)]
+    [InlineData(680, 640)]
+    public Task Fits_with_an_interruption_and_the_unknown_genre_message(double width, double height) => Run(async (state, _, window) =>
+    {
+        // Without a real track, so nothing is looked up online.
+        state.HasTrack = state.OnlineLookup = state.GenreNotFound = true;
+        state.Ear = new SongEar(EarStatus.Interrupted, 1, Reading);
+        await TestDialog.Idle();
+        Assert.True(state.ShowNotFoundText);
+        TestDialog.Invoke(window.EarChip);
+        await TestDialog.Idle();
+        var panel = window.WhyPanel;
+        var bottom = panel.TranslatePoint(new Point(0, panel.ActualHeight), window.Body).Y;
+        Assert.True(bottom <= window.Body.ActualHeight + 0.5, $"The panel ends at {bottom} of {window.Body.ActualHeight}.");
+        Assert.True(window.MainEq.ActualHeight > 60);
+    }, width, height);
+
+    /// <summary>Windows' real capture, on a computer that may have no sound: it must answer or fail, never hang or throw.</summary>
+    [Fact]
+    public async Task The_real_capture_starts_and_stops()
+    {
+        var listener = new SongListener();
+        var answer = new TaskCompletionSource();
+        using (new SongMonitor(System.Diagnostics.Process.GetCurrentProcess().ProcessName, listener, _ => answer.TrySetResult(), () => answer.TrySetResult()))
+            await answer.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var missing = new TaskCompletionSource();
+        using (new SongMonitor("no such app", listener, _ => { }, () => missing.TrySetResult()))
+            await missing.Task.WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [Theory]
+    [InlineData(800, 800)]
+    [InlineData(680, 640)]
+    [InlineData(1400, 900)]
+    public Task Fits_or_scrolls(double width, double height) => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await TestDialog.Idle();
+        TestDialog.Invoke(window.EarChip);
+        await Hear(70, Reading with { Contrast = 4 });
+        var panel = window.WhyPanel;
+        var bottom = panel.TranslatePoint(new Point(0, panel.ActualHeight), window.Body).Y;
+        Assert.True(bottom <= window.Body.ActualHeight + 0.5, $"The panel ends at {bottom} of {window.Body.ActualHeight}.");
+        Assert.True(window.MainEq.ActualHeight > 60);
+        foreach (Button row in panel.Song.Zones.Children) Assert.InRange(row.ActualWidth, 300, panel.ActualWidth);
+    }, width, height);
+}

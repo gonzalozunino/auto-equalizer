@@ -7,5 +7,6 @@
   { "file": "6-settings.png", "caption": "Fuller sound at low volume, and private by design: no account, no ads." },
   { "file": "7-session.png", "caption": "Say what you're doing, like dinner with friends, and every song adapts to it." },
   { "file": "8-my-sound.png", "caption": "Compare your preset with My Sound and adjust how much of your personal profile you hear." },
-  { "file": "9-why.png", "caption": "Click the song title to see how the preset and your listening session shape the sound." }
+  { "file": "9-why.png", "caption": "Click the song title to see how the preset and your listening session shape the sound." },
+  { "file": "10-song.png", "caption": "See how much bass, mids and treble each song has, before the equalizer." }
 ]
