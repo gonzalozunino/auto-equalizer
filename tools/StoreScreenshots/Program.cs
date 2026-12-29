@@ -143,6 +143,18 @@ static class Program
             await Settle();
         }, "10-song", window => ((TextBlock)window.FindName("WhyAfter")).Text == "This song" &&
             LogicalTreeHelper.FindLogicalNode(window, "EaseButton") is FrameworkElement { IsVisible: true });
+
+        for (var tab = 0; tab < 3; tab++)
+        {
+            var index = tab;
+            state = Playing("Tidal Lights", "Ora Fields", Genre.Rock, Color.FromRgb(0x2B, 0x9C, 0xC9), Color.FromRgb(0x5A, 0x2A, 0x7C));
+            await WithMainWindow(state, async window =>
+            {
+                Click((ButtonBase)window.FindName("SettingsButton"));
+                ((ListBox)window.FindName("SettingsNav")).SelectedIndex = index;
+                await Settle();
+            }, $"9{index}-settings");
+        }
     }
 
     // ---------- Scenes ----------
