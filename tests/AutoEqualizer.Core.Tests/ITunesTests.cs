@@ -64,5 +64,35 @@ public class ITunesTests
     public void CleansTitles(string raw, string clean) => Assert.Equal(clean, ITunesGenreSource.CleanTitle(raw));
 
     [Fact]
+    public async Task Finds_classical_music_credited_to_its_composer()
+    {
+        const string results = """
+            {"resultCount":2,"results":[
+              {"artistName":"Yo-Yo Ma","trackName":"Cello Suite No. 1 in G Major","primaryGenreName":"Classical"},
+              {"artistName":"Mischa Maisky","trackName":"Cello Suite No. 1 in G Major","primaryGenreName":"%"}]}
+            """;
+        var track = new TrackInfo("Cello Suite No. 1 in G Major", "Johann Sebastian Bach", "");
+        var tags = await Source(results.Replace("%", "Classical")).GetTagsAsync(track, default);
+        Assert.Equal(Genre.Classical, GenreClassifier.Classify(Assert.Single(tags).Name));
+        Assert.Empty(await Source(results.Replace("%", "Rock")).GetTagsAsync(track, default));
+    }
+
+    [Fact]
+    public async Task A_cover_of_a_classical_piece_has_the_artists_genre()
+    {
+        var source = new ITunesGenreSource(new HttpClient(new SourceTests.FakeHandler(url => url.ToString()!.Contains("artistTerm")
+            ? """{"results":[{"artistName":"The Night Trams","trackName":"Paper Lanterns","primaryGenreName":"Rock"}]}"""
+            : """
+              {"results":[{"artistName":"Harbor Orchestra","trackName":"Canon in D Major","primaryGenreName":"Classical"},
+                {"artistName":"Velvet Quartet","trackName":"Canon in D Major","primaryGenreName":"Classical"}]}
+              """)));
+        var tags = await source.GetTagsAsync(new TrackInfo("Canon in D Major", "The Night Trams"), default);
+        Assert.Equal("Rock", Assert.Single(tags).Name);
+    }
+
+    [Fact]
+    public void Tropical_music_is_latin() => Assert.Equal(Genre.Latin, GenreClassifier.Classify("Música tropical"));
+
+    [Fact]
     public void MatchesAccentsAndCase() => Assert.True(ITunesGenreSource.SameArtist("Beyoncé", "beyonce"));
 }

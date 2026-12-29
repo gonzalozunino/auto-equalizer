@@ -3,7 +3,7 @@ using AutoEqualizer.Core.Listening;
 
 namespace AutoEqualizer.Services;
 
-/// <summary>Listens to the playing song to tell what it sounds like. It never changes the sound.</summary>
+/// <summary>Listens to the playing song to tell what it sounds like.</summary>
 public sealed partial class AutoEqController
 {
     /// <summary>Playing this long without a sound means that the song plays somewhere else.</summary>
@@ -34,6 +34,7 @@ public sealed partial class AutoEqController
             StopEar();
             _song = null;
             _songKey = null;
+            ForgetPlayback();
             _state.Ear = new SongEar(_state.ListenToSongs ? EarStatus.Paused : EarStatus.Off);
             return;
         }
@@ -42,14 +43,18 @@ public sealed partial class AutoEqController
         var sameAlbum = album.Length == 0 || string.IsNullOrEmpty(_songAlbum) || album.Equals(_songAlbum, StringComparison.OrdinalIgnoreCase);
         if (_song is not null && key == _songKey && sameAlbum)
         {
+            var late = album.Length > 0 && string.IsNullOrEmpty(_songAlbum);
             if (album.Length > 0) _songAlbum = album;
+            if (late) Recall();
         }
         else
         {
             StopEar();
             _song = new SongListener();
             (_songKey, _songAlbum) = (key, album);
+            ForgetPlayback();
             _state.Ear = new SongEar(EarStatus.Paused);
+            Recall();
         }
         var inCall = _earCalls.Current.Kind == AudioContextKind.Call;
         if (!_state.IsPlaying || inCall)
@@ -73,14 +78,16 @@ public sealed partial class AutoEqController
                 if (_disposed || generation != _earGeneration) return;
                 StopEar();
                 // It may have worked for a while. The totals are kept, so trying again goes on from there.
-                var heardBefore = _state.Ear.Progress > 0;
+                var heardBefore = _state.Ear.Progress > 0 || _state.Ear.Reading is not null;
                 _state.Ear = new SongEar(heardBefore ? EarStatus.Interrupted : EarStatus.CantHear, _state.Ear.Progress, _state.Ear.Reading);
             }));
     }
 
     private void OnHeard(SongMonitor.Report heard)
     {
-        if (heard.Reading is { } reading)
+        (_live, _liveSeconds) = (heard.Reading, heard.Seconds);
+        if (heard.Reading is { } measured) Judge(measured);
+        if ((_judged ?? heard.Reading) is { } reading)
         {
             var done = heard.Seconds >= SongListener.SecondsMax;
             _state.Ear = new SongEar(heard.Quiet >= QuietLimit && !done ? EarStatus.Interrupted : EarStatus.Ready, 1, reading);

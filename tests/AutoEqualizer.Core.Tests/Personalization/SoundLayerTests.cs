@@ -69,6 +69,19 @@ public sealed class SoundLayerTests : IDisposable
     }
 
     [Fact]
+    public void What_the_song_gives_back_comes_before_the_session()
+    {
+        double[] change = [-2, -1, 0, 0, 0, 0, 0, 0, 0, 0];
+        var profiles = Profiles(0.5);
+        var layers = profiles.Stack(Rock, 0.6, true, Dinner(), change);
+        Assert.Equal([SoundLayerKind.Preset, SoundLayerKind.MySound, SoundLayerKind.LowVolume, SoundLayerKind.Song, SoundLayerKind.Session],
+            layers.Select(l => l.Kind));
+        for (var i = 1; i < layers.Count; i++) Assert.Equal(layers[i - 1].After, layers[i].Before);
+        Assert.Equal(profiles.SessionBasis(Rock, 0.6, true, change), layers[^1].Before);
+        Assert.Equal(Rock.Gains.Select((g, i) => g + change[i]), Profiles(0).Stack(Rock, 0, true, null, change)[^1].After);
+    }
+
+    [Fact]
     public void A_profile_that_is_off_or_at_zero_is_left_out()
     {
         Assert.Single(Profiles(0).Stack(Rock, 0, true, null));

@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using Windows.Media.Devices;
 
@@ -29,6 +30,7 @@ public sealed partial class AutoEqController : IDisposable
     private Genre _glideGenre;
     private string _glideName = "";
     private double _glideExtraCut;
+    private double _glideCeiling = double.PositiveInfinity;
     private IReadOnlyList<double>? _glideAppliedGains;
     private readonly VolumeMemory _volume = new();
     private readonly OutputProfiles _profiles;
@@ -98,6 +100,8 @@ public sealed partial class AutoEqController : IDisposable
         _resolver = new GenreResolver([new ITunesGenreSource(_http)], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
+        _memory = new SongMemory(Path.Combine(folder, "song-memory.json"));
+        _state.RememberedSongs = _memory.Count;
         _presetStore = new CustomPresetStore(Path.Combine(folder, "presets.json"));
         foreach (var p in _presetStore.Load()) _state.Customs.Add(p);
         if (!_state.AutoMode) RestoreManualPick();
@@ -246,7 +250,16 @@ public sealed partial class AutoEqController : IDisposable
 
     private EqPreset CurrentPreset => new(LearnedGenre ?? _state.Genre, _state.Gains);
 
-    public double[] SessionBasis() => _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue);
+    // The song can change while the assistant is open, so what easing held back goes with the basis it gave.
+    private (double[]? Basis, double Cut) _heldBack;
+
+    public double[] SessionBasis()
+    {
+        var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
+        var preset = EqPreset.Create(_state.Genre, basis);
+        _heldBack = (basis, preset.Preamp - PreampCeiling(preset, session: null));
+        return basis;
+    }
 
     internal void PrepareReadyForTest(string apoDir, OutputDevice? output = null)
     {
@@ -269,7 +282,9 @@ public sealed partial class AutoEqController : IDisposable
         var original = EqPreset.Create(Genre.Flat, basis);
         var changed = EqPreset.Create(Genre.Flat, suggested);
         var (play, other) = after ? (changed, original) : (original, changed);
-        return _apo.Apply(play, "Sound assistant", play.MatchCut(other));
+        // Both sides are as quiet as the eased sound that was playing, so only the tone changes.
+        var heldBack = ReferenceEquals(basis, _heldBack.Basis) ? _heldBack.Cut : 0;
+        return _apo.Apply(play, "Sound assistant", play.MatchCut(other) + heldBack);
     }
 
     public void EndSuggestion()
@@ -553,6 +568,7 @@ public sealed partial class AutoEqController : IDisposable
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
             RefreshEar();
+            SetGenreKnown(false);
             return;
         }
 
@@ -567,6 +583,7 @@ public sealed partial class AutoEqController : IDisposable
 
         _currentKey = track.CacheKey;
         _currentTrack = track;
+        _genreKnown = false;
         _spokenContext = null;
         if (!sameKey || !samePlayer) _spokenSuppressedKey = null;
         if (!sameKey)
@@ -582,10 +599,14 @@ public sealed partial class AutoEqController : IDisposable
         StartLookup(track);
     }
 
+    /// <summary>The online lookups never end, and nothing is sent.</summary>
+    internal bool HoldsLookupsForTesting { private get; set; }
+
     private void StartLookup(TrackInfo track)
     {
         _lookup?.Cancel();
         _lookingUp = false;
+        _genreKnown = false;
         if (_choices.For(track) is { } choice)
         {
             // The user already said what this is: nothing to look up.
@@ -599,11 +620,13 @@ public sealed partial class AutoEqController : IDisposable
                 FollowDetected();
             }
             else SetStatusUnlessInCall(AutoOffStatus);
+            SetGenreKnown(true);
             return;
         }
         if (TryApplySpokenStrong(track))
         {
             _state.DetectedGenre = null;
+            SetGenreKnown(true);
             return;
         }
         if (!_state.OnlineLookup)
@@ -611,6 +634,7 @@ public sealed partial class AutoEqController : IDisposable
             if (TryApplySpokenAfterLookup(track, tags: null))
             {
                 _state.DetectedGenre = null;
+                SetGenreKnown(true);
                 return;
             }
             // Nothing leaves the PC: Auto uses Default for every song.
@@ -620,10 +644,11 @@ public sealed partial class AutoEqController : IDisposable
             _state.GenreNotFound = true;
             SetStatusUnlessInCall("Online lookup is off: nothing is sent. Auto uses Default for every song.");
             if (_state.AutoMode) FollowDetected();
+            SetGenreKnown(true);
             return;
         }
         _lookup = new CancellationTokenSource();
-        _ = LookUpAsync(track, _lookup.Token);
+        if (!HoldsLookupsForTesting) _ = LookUpAsync(track, _lookup.Token);
     }
 
     /// <summary>Forgets genres found so far; they are only stored on this PC.</summary>
@@ -656,7 +681,11 @@ public sealed partial class AutoEqController : IDisposable
         _lookingUp = false;
         _lastTags = result.Tags;
         _state.DetectedGenre = result.Genre;
-        if (TryApplySpokenStrong(track) || TryApplySpokenAfterLookup(track, result.Tags)) return;
+        if (TryApplySpokenStrong(track) || TryApplySpokenAfterLookup(track, result.Tags))
+        {
+            SetGenreKnown(true);
+            return;
+        }
 
         _spokenContext = null;
         SyncAudioContext();
@@ -665,6 +694,7 @@ public sealed partial class AutoEqController : IDisposable
             ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()}){PlusSession}");
         if (_state.AutoMode) FollowDetected();
+        SetGenreKnown(true);
     }
 
     /// <summary>Auto mode: the detected genre's preset, or the Default preset when no genre was found.</summary>
@@ -913,6 +943,19 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.Session):
                 RefreshIdle();
                 break;
+            case nameof(AppState.Ear):
+            case nameof(AppState.Genre):
+            case nameof(AppState.ActiveCustom):
+            case nameof(AppState.DetectedGenre):
+            case nameof(AppState.GenreNotFound):
+            case nameof(AppState.GenrePresets):
+            case nameof(AppState.SpokenMode):
+            case nameof(AppState.SuggestEasing):
+                RefreshFit();
+                break;
+            case nameof(AppState.RememberSongs):
+                RefreshMemory();
+                break;
             case nameof(AppState.Adaptive):
                 UpdateMonitor();
                 break;
@@ -941,6 +984,7 @@ public sealed partial class AutoEqController : IDisposable
                 if (!_state.SmoothTransitions && _glide.IsActive) ApplyToApo(instant: true);
                 break;
             case nameof(AppState.AutoMode):
+                RefreshFit();
                 ClearUndo();
                 if (!_state.AutoMode)
                 {
@@ -1012,7 +1056,7 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     private IReadOnlyList<SoundLayer> ActiveLayers() =>
-        _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse);
+        _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse);
 
     /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
     public IReadOnlyList<SoundLayer> Layers()
@@ -1055,21 +1099,34 @@ public sealed partial class AutoEqController : IDisposable
 
     private int _applyFailures;
 
+    /// <summary>
+    /// The highest pre-amp for the sound in use. Easing leaves room that the pre-amp would use to play everything else
+    /// louder, so it stays where it was before.
+    /// </summary>
+    private double PreampCeiling(EqPreset active, SoundSession? session)
+    {
+        if (EaseInUse is null) return active.Preamp;
+        var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, session)[^1].After;
+        return Math.Min(active.Preamp, new EqPreset(_state.Genre, before).Preamp);
+    }
+
     private bool TrySwitchPlayback(bool bypass)
     {
         var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = bypass ? DefaultPresets.For(Genre.Flat) : _correction.Apply(active);
+        var ceiling = PreampCeiling(active, _state.SessionInUse);
+        var match = Math.Max(0, preset.LoudnessChange + preset.Preamp - (active.LoudnessChange + ceiling));
         var listening = _listening ? ListeningCut : 0;
         var written = bypass && _state.TrueBypass
             ? _apo.ApplyBypass("Bypass (0 dB)", listening)
             : _apo.Apply(preset, bypass ? "A/B original (level-matched)" : PlayingName,
-                listening + (bypass ? preset.MatchCut(active) : Math.Max(0, preset.Preamp - active.Preamp)));
+                listening + (bypass ? match : Math.Max(0, preset.Preamp - ceiling)));
         if (!written) return false;
         _applyTimer.Stop();
         _glideTimer.Stop();
         _glide.Snap(preset.Gains);
         _hasWrittenApo = true;
-        _state.AppliedGains = bypass || _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null
+        _state.AppliedGains = bypass || _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null
             ? preset.Gains : null;
         ClearApplyFailure();
         return true;
@@ -1102,9 +1159,10 @@ public sealed partial class AutoEqController : IDisposable
         var basis = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
-        var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
+        var ceiling = PreampCeiling(basis, _state.SessionInUse);
+        var extraCut = Math.Max(0, preset.Preamp - ceiling);
         if (_listening) extraCut += ListeningCut;
-        var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null ? preset.Gains : null;
+        var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;
 
         var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
         if (snap)
@@ -1115,7 +1173,9 @@ public sealed partial class AutoEqController : IDisposable
 
         _glideGenre = _state.Genre;
         _glideName = PlayingName;
-        _glideExtraCut = extraCut;
+        // Each step has its own pre-amp, so what easing holds back is worked out on the way.
+        _glideExtraCut = Math.Max(0, preset.Preamp - basis.Preamp);
+        _glideCeiling = EaseInUse is null ? double.PositiveInfinity : ceiling;
         _glideAppliedGains = appliedGains;
         if (!_glide.Start(preset.Gains, GlideNow()))
         {
@@ -1158,7 +1218,7 @@ public sealed partial class AutoEqController : IDisposable
         if (shouldWrite)
         {
             var step = new EqPreset(_glideGenre, gains);
-            if (_apo.Apply(step, _glideName, _glideExtraCut))
+            if (_apo.Apply(step, _glideName, Math.Max(_glideExtraCut, step.Preamp - _glideCeiling)))
             {
                 _glide.Commit(gains);
                 _hasWrittenApo = true;
@@ -1207,7 +1267,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _glideTimer.Stop();
         var pendingWrite = _glide.IsActive || _glide.HasUnappliedTarget || pendingApply || _applyTimer.IsEnabled || _state.Bypassed || _applyFailures > 0;
-        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var baseGains = (IReadOnlyList<double>?)_state.ActiveCustom?.Gains ?? _state.GenrePresets.GainsFor(_state.Genre);

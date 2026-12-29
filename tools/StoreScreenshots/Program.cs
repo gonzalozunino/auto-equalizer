@@ -137,10 +137,12 @@ static class Program
         {
             // A sample reading. Nothing is played or captured here.
             state.Ear = new SongEar(EarStatus.Ready, 1, new SongReading(
-                [6.5, 6, 3.4, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [6.3, 3.6, 0.3, -1, -3.5, 0.9], 8.4, 4.2, 95));
+                [11.2, 5, 2.2, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [11.2, 2.6, 0.3, -1, -3.5, 0.9], 8.4, 4.2, 95));
+            state.Fit = SongFit.Of(state.Genre, state.Gains, state.Ear.Reading!);
             Click((ButtonBase)window.FindName("EarChip"));
             await Settle();
-        }, "10-song", window => ((TextBlock)window.FindName("WhyAfter")).Text == "This song");
+        }, "10-song", window => ((TextBlock)window.FindName("WhyAfter")).Text == "This song" &&
+            LogicalTreeHelper.FindLogicalNode(window, "EaseButton") is FrameworkElement { IsVisible: true });
     }
 
     // ---------- Scenes ----------

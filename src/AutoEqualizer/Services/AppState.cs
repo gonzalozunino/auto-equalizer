@@ -50,6 +50,11 @@ public sealed class AppState : INotifyPropertyChanged
     private AudioContext _audioContext = AudioContext.None;
     private bool _listenToSongs;
     private SongEar _ear = new(EarStatus.Off);
+    private bool _suggestEasing = true;
+    private bool _rememberSongs = true;
+    private int _rememberedSongs;
+    private SongFit _fit = SongFit.None;
+    private SongFit? _easing;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -114,8 +119,18 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>The session, unless a preset is being edited: the editor plays only what it shows.</summary>
     public SoundSession? SessionInUse => _previewGains == null ? _session : null;
 
-    /// <summary>The preset in use with the session on top. <see cref="AppliedGains"/> also has this output's own changes.</summary>
-    public IReadOnlyList<double> SessionGains => SessionInUse?.Apply(Gains) ?? Gains;
+    /// <summary>
+    /// The preset in use, eased for the song and with the session on top. <see cref="AppliedGains"/> also has this output's
+    /// own changes.
+    /// </summary>
+    public IReadOnlyList<double> SessionGains
+    {
+        get
+        {
+            var gains = _previewGains is null && _easing?.Ease is { } ease ? Gains.Zip(ease.Change, (gain, change) => gain + change).ToArray() : Gains;
+            return SessionInUse?.Apply(gains) ?? gains;
+        }
+    }
 
     /// <summary>The sound of each genre, with the user's edits. Set once at startup.</summary>
     public GenrePresets GenrePresets { get; set; } = new();
@@ -294,6 +309,45 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>What the playing song sounds like, as far as the app heard it.</summary>
     public SongEar Ear { get => _ear; set => Set(ref _ear, value); }
 
+    /// <summary>How that compares with other songs of its genre.</summary>
+    public SongFit Fit { get => _fit; set => Set(ref _fit, value); }
+
+    /// <summary>What the preset gives back in the sound that plays. Between songs it's still the previous one's.</summary>
+    public SongFit? Easing
+    {
+        get => _easing;
+        set
+        {
+            if (Set(ref _easing, value)) OnPropertyChanged(nameof(SessionGains));
+        }
+    }
+
+    /// <summary>The genre of the playing song isn't known yet, so the sound still has the previous song's change.</summary>
+    public bool EasingIsPrevious => _easing is not null && _fit.Kind != FitKind.Eased;
+
+    /// <summary>What the line under the artist says about the song.</summary>
+    public string SongLabel => _fit.Label ?? _ear.Label;
+
+    /// <summary>Offer to ease the preset when a song already has a lot of what it adds. Only while listening to songs.</summary>
+    public bool SuggestEasing { get => _suggestEasing; set => Set(ref _suggestEasing, value); }
+
+    /// <summary>Keep what was measured in each song, and the user's answers, on this PC.</summary>
+    public bool RememberSongs { get => _rememberSongs; set => Set(ref _rememberSongs, value); }
+
+    public int RememberedSongs
+    {
+        get => _rememberedSongs;
+        set
+        {
+            if (!Set(ref _rememberedSongs, value)) return;
+            OnPropertyChanged(nameof(RememberedSongsText));
+            OnPropertyChanged(nameof(HasRememberedSongs));
+        }
+    }
+
+    public string RememberedSongsText => _rememberedSongs switch { 0 => "No songs remembered", 1 => "1 song remembered", _ => $"{_rememberedSongs} songs remembered" };
+    public bool HasRememberedSongs => _rememberedSongs > 0;
+
     /// <summary>The line under the artist holds one chip. A session or a call matters more.</summary>
     public bool ShowEarChip => _hasTrack && !HasSession && !HasAudioContext;
 
@@ -352,6 +406,8 @@ public sealed class AppState : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         if (name is nameof(HasTrack) or nameof(HasSession) or nameof(HasAudioContext))
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowEarChip)));
+        if (name is nameof(Ear) or nameof(Fit))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SongLabel)));
         if (name is nameof(ShowNotFound))
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowNotFoundText)));
     }

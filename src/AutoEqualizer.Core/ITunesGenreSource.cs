@@ -35,8 +35,13 @@ public sealed class ITunesGenreSource(HttpClient http) : IGenreSource
                 $"https://itunes.apple.com/search?media=music&entity=song&attribute=artistTerm&limit=25&term={artistTerm}", ct);
             byArtist = (artistResult?.Results ?? []).Where(r => SameArtist(r.ArtistName, track.PrimaryArtist)).ToList();
         }
-        var usual = MostCommonGenre(byArtist);
-        return usual is null ? [] : [new GenreTag(usual, 0.8)];
+        if (MostCommonGenre(byArtist) is { } usual) return [new GenreTag(usual, 0.8)];
+
+        // Players credit the composer of classical music and the store credits who plays it.
+        var sameTitle = songs.Where(r => title.Length >= 10 && SameTitle(r.TrackName, title)).ToList();
+        if (sameTitle.Count >= 2 && sameTitle.All(r => GenreClassifier.Classify(r.PrimaryGenreName ?? "") == Genre.Classical))
+            return [new GenreTag(sameTitle[0].PrimaryGenreName!, 0.8)];
+        return [];
     }
 
     internal static string? MostCommonGenre(IEnumerable<Song> songs) =>

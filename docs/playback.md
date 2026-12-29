@@ -66,7 +66,7 @@ The view only explains. It doesn't change the sound, and the preamp isn't part o
 ## What's in this song
 
 The line under the artist opens what the song itself sounds like, before AutoEqualizer changes anything. It is off until the
-user turns it on (`Settings.ListenToSongs`) and never changes the sound.
+user turns it on (`Settings.ListenToSongs`). Only an offer that the user accepts changes the sound, as told below.
 
 - **Capture.** `MusicCapture` uses Windows' process loopback (Windows 10 2004 and later) on the music app and its child
   processes. It comes before Equalizer APO, the output's own effects and the Windows volume, so every speaker gives the same
@@ -82,13 +82,32 @@ user turns it on (`Settings.ListenToSongs`) and never changes the sound.
   "Typical" and from 6 dB it's "Much more" or "Much less". Both limits are design choices.
 - **Typical music.** From 100 Hz to 4 kHz it falls 5 dB per octave, as measured on 772 hits (Pestana, Ma, Reiss, Barbosa
   and Black, "Spectral characteristics of popular commercial recordings 1950-2010", AES 135, 2013). The paper describes the ends without numbers, so
-  those are estimates: the sub and the top of the brilliance zone are the least certain. It isn't split by genre.
+  those are estimates: the sub and the top of the brilliance zone are the least certain. The comparison with each genre is apart, below.
 - **Peaks and contrast.** Peaks are given over the integrated loudness, and contrast is the loudness range of EBU Tech 3342,
   from the first minute on. Neither depends on the player's volume. Absolute loudness does, so it isn't shown.
 - **Can't hear.** After eight seconds of silence while the player says that it's playing, or if Windows refuses the
   capture. If the sound stops later, the reading stays on screen with "Try again", which goes on from the
   totals so far. It also recovers by itself if the sound comes back.
 - **Words.** They name zones, not instruments: the app can't tell a voice from a guitar.
+
+### Easing the preset for a song
+
+After a minute of a song, `GenreRange` compares each zone with the songs of its genre. If the song already has more of
+something than most, and the preset adds more of it, the app offers to take part of that back.
+
+- **Ranges.** Eight of every ten songs of the genre are inside. They come from 1,356 songs of the FMA dataset (Defferrard,
+  Benzi, Vandergheynst and Bresson, 2017), measured with `SongListener`, at most 160 per genre and two per artist. The app has the
+  ranges, not the songs. R&B (38 songs) and Latin (47) are the least certain, so they lean more on the rest.
+- **Rule.** Half of what is over the range, up to 2 dB and up to what the preset adds. If no
+  zone gets 1 dB it doesn't ask, and zones under 0.5 dB are left alone.
+  It never raises anything and never touches what the preset lowers. The pre-amp stays where it was, so the rest
+  doesn't get louder either. All the limits are design choices.
+- **How often.** On artists that weren't used for the ranges, 17% of songs get an offer: from 9% in Classical to 24% in R&B.
+- **When.** At 60 seconds, and again each time twice as much was heard, until the user answers. With 20 seconds, more songs
+  got an offer that the whole song didn't justify: 10 of 78, against 3 at 60.
+- **The answer** is for that song and genre, and `SongMemory` keeps it on the PC. The preset itself doesn't change.
+  An unknown genre, a preset of your own, Flat and spoken content are never compared.
+- **Not proven by ear.** The rule was checked against measurements, not with blind listening.
 
 ## Calls
 

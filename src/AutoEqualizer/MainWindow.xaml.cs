@@ -101,6 +101,7 @@ public partial class MainWindow : FluentWindow
         WhyPanel.Song.NotNow += (_, _) => CloseWhy();
         WhyPanel.Song.TurnedOn += (_, _) => _state.ListenToSongs = true;
         WhyPanel.Song.Retried += (_, _) => _controller.ListenAgain();
+        WhyPanel.Song.Answered += choice => _controller.AnswerOffer(choice);
         WhyPanel.Song.ZoneChanged += (_, _) => ShowSongInGraph();
         controller.LayersChanged += (_, _) => RefreshWhy();
         RefreshSongButton();
@@ -650,7 +651,15 @@ public partial class MainWindow : FluentWindow
                 RefreshSelection();
                 break;
             case nameof(AppState.Ear):
+            case nameof(AppState.RememberSongs):
+            case nameof(AppState.Fit):
                 RefreshSong();
+                RefreshWhy();
+                UpdateComparison();
+                break;
+            case nameof(AppState.Easing):
+            case nameof(AppState.PreviewGains):
+                UpdateComparison();
                 break;
             case nameof(AppState.TrackTitle):
             case nameof(AppState.HasTrack):
@@ -889,7 +898,7 @@ public partial class MainWindow : FluentWindow
     private void RefreshSong()
     {
         if (WhyPanel is not { IsOpen: true, ShowsSong: true }) return;
-        WhyPanel.Song.Show(_state.Ear, _state.HasTrack);
+        WhyPanel.Song.Show(_state.Ear, _state.HasTrack, _state.Fit, _state.RememberSongs);
         ShowSongInGraph();
     }
 
@@ -941,9 +950,16 @@ public partial class MainWindow : FluentWindow
         DnaToolbar.Visibility = show && !why ? Visibility.Visible : Visibility.Collapsed;
         var session = _state.SessionInUse != null;
         SessionLegend.Visibility = session && !show && !why ? Visibility.Visible : Visibility.Collapsed;
+        var ease = _state.Easing is { Ease: { } eased } && !session && !show && _state.PreviewGains is null ? eased.Change : null;
+        EaseLegend.Visibility = ease != null && !why ? Visibility.Visible : Visibility.Collapsed;
+        if (ease != null)
+        {
+            EaseChanges.Text = _state.Easing!.Changes(" · ");
+            EaseName.Text = _state.EasingIsPrevious ? "Eased for the last song" : "Eased for this song";
+        }
         // Without the comparison, only the session: the changes for this output would need explaining.
         MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains
-            : session ? _state.SessionGains : null;
+            : session || ease != null ? _state.SessionGains : null;
         MainEq.Opacity = _state.HearingBypass && !why ? 0.45 : 1;
     }
 
@@ -1117,6 +1133,9 @@ public partial class MainWindow : FluentWindow
         _controller.ClearGenreCache();
         CacheHint.Text = "Genre cache cleared.";
     }
+
+    private void OnForgetSongs(object sender, RoutedEventArgs e) =>
+        ForgetSongsHint.Text = _controller.ForgetSongs() ? "Songs and accepted changes forgotten." : "Couldn't delete them. Try again.";
 
     private void OnOpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
     {
