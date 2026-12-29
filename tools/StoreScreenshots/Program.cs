@@ -155,8 +155,11 @@ static class Program
             return Task.CompletedTask;
         }
         await WithMainWindow(state, _ => Ease(), "91-eased");
+        state = Playing("Tidal Lights", "Ora Fields", Genre.Rock, Color.FromRgb(0x2B, 0x9C, 0xC9), Color.FromRgb(0x5A, 0x2A, 0x7C));
         await WithMainWindow(state, async window => { await Ease(); Click((ButtonBase)window.FindName("EarChip")); await Settle(); }, "92-eased-panel");
+        state = Playing("Tidal Lights", "Ora Fields", Genre.Rock, Color.FromRgb(0x2B, 0x9C, 0xC9), Color.FromRgb(0x5A, 0x2A, 0x7C));
         await WithMainWindow(state, async window => { await Ease(); Click((ButtonBase)window.FindName("SongButton")); await Settle(); }, "93-why");
+        state = Playing("Tidal Lights", "Ora Fields", Genre.Rock, Color.FromRgb(0x2B, 0x9C, 0xC9), Color.FromRgb(0x5A, 0x2A, 0x7C));
         await WithMainWindow(state, async window =>
         {
             Click((ButtonBase)window.FindName("SettingsButton"));
