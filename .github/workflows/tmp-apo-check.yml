@@ -1,0 +1,25 @@
+name: tmp-apo-check
+on:
+  push:
+    branches: [claude/project-thread-5bgd8l]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - shell: pwsh
+        run: |
+          Invoke-WebRequest -UserAgent "Wget/1.21" -MaximumRedirection 10 -OutFile apo.exe "https://sourceforge.net/projects/equalizerapo/files/1.4.2/EqualizerAPO-x64-1.4.2.exe/download"
+          if ((Get-FileHash apo.exe).Hash -ne "7403BE7427BBE1936A40DDED082829B6E217FC4F5990FEE5CBA501F0AE055AFA") { throw "hash" }
+          7z x apo.exe -oC:\apo -y | Out-Null
+          Get-ChildItem C:\apo | Select-Object Name, Length | Format-Table
+          New-Item -Force HKLM:\SOFTWARE\EqualizerAPO | Out-Null
+          Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO ConfigPath C:\apo\config
+          Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO InstallPath C:\apo
+          Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO EnableTrace false
+          dotnet run -c Release --project tmp/apo-check -- C:\apo
