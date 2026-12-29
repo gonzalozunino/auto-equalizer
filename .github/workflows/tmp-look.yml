@@ -1,0 +1,25 @@
+name: Temporary look
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    env:
+      AE_SETTINGS_SHOTS: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: |
+          dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --filter "SettingsTests|SongTests"
+          foreach ($n in '800-0','wide-2560-0','wide-2560-1','wide-2560-2','wide-1600-0') {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/settings-$n.png"))
+            Write-Output "BEGIN $n"
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Output ("B64:" + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+            Write-Output "END $n"
+          }
+          exit 0
