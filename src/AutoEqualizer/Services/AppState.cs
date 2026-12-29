@@ -48,6 +48,8 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _pauseForCalls;
     private bool _voiceModeForPodcasts;
     private AudioContext _audioContext = AudioContext.None;
+    private bool _listenToSongs;
+    private SongEar _ear = new(EarStatus.Off);
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -287,6 +289,15 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>Automatically switch to voice clarity for podcasts and audiobooks while Auto is on.</summary>
     public bool VoiceModeForPodcasts { get => _voiceModeForPodcasts; set => Set(ref _voiceModeForPodcasts, value); }
 
+    /// <summary>Listen to the music app to tell what each song sounds like.</summary>
+    public bool ListenToSongs { get => _listenToSongs; set => Set(ref _listenToSongs, value); }
+
+    /// <summary>What the playing song sounds like, as far as the app heard it.</summary>
+    public SongEar Ear { get => _ear; set => Set(ref _ear, value); }
+
+    /// <summary>The line under the artist holds one thing. A session, a call or a missing genre matter more.</summary>
+    public bool ShowEarChip => _hasTrack && !HasSession && !HasAudioContext && !ShowNotFound;
+
     /// <summary>Active call bypass or spoken-word voice mode, or <see cref="AudioContext.None"/>.</summary>
     public AudioContext AudioContext
     {
@@ -337,6 +348,10 @@ public sealed class AppState : INotifyPropertyChanged
         return true;
     }
 
-    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+    {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name is nameof(HasTrack) or nameof(HasSession) or nameof(HasAudioContext) or nameof(ShowNotFound))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowEarChip)));
+    }
 }

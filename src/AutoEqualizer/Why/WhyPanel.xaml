@@ -1,7 +1,8 @@
 <UserControl x:Class="AutoEqualizer.Why.WhyPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:why="clr-namespace:AutoEqualizer.Why">
     <UserControl.Resources>
         <!-- One line. Its background when chosen is set from code. -->
         <Style x:Key="WhyLine" TargetType="Button">
@@ -27,16 +28,31 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- The two views. The colors of the open one are set from code. -->
+        <Style x:Key="ViewTab" TargetType="Button" BasedOn="{StaticResource WhyLine}">
+            <Setter Property="Height" Value="33" />
+            <Setter Property="FontSize" Value="15.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
     </UserControl.Resources>
     <Border Background="#26262F" CornerRadius="10" Padding="8,10,8,8">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="8,0,8,4">
                 <ui:Button x:Name="DoneButton" DockPanel.Dock="Right" Content="Done" Click="OnDone" />
-                <TextBlock Text="Why it sounds this way" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Margin="-6,0,0,0">
+                    <Button x:Name="SongTab" Style="{StaticResource ViewTab}" Click="OnSongTab">
+                        <TextBlock Text="What's in this song" VerticalAlignment="Center" />
+                    </Button>
+                    <Button x:Name="WhyTab" Style="{StaticResource ViewTab}" Margin="4,0,0,0" Click="OnWhyTab">
+                        <TextBlock Text="Why it sounds this way" VerticalAlignment="Center" />
+                    </Button>
+                </StackPanel>
             </DockPanel>
             <!-- Scrolls when the window is too short to show every line. -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+            <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel>
+                    <why:SongView x:Name="Song" Visibility="Collapsed" />
                     <StackPanel x:Name="Lines" Background="Transparent" MouseLeave="OnLeave" />
                     <TextBlock x:Name="Note" FontSize="14.5" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="10,8,10,8" Visibility="Collapsed" />
                 </StackPanel>

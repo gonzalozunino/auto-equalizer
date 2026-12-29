@@ -29,6 +29,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   and name it. Each card has a pencil to edit it and a bin to delete it.
 - **See why it sounds that way.** Click a song's title or cover to see what shapes its sound, step by step: the
   preset, My Sound, the low-volume boost and your session.
+- **See what's in each song.** Optional: AutoEqualizer listens to your music app, on your PC only, and shows how much bass,
+  voice and treble the song has next to typical music, before the equalizer. Nothing is recorded or sent.
 - **A/B comparison.** One button switches between your EQ and the original sound at a similar volume.
 - **Calls and podcasts.** Optional: pause the EQ during calls, and make speech clearer in podcasts and audiobooks.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,

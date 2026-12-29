@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AutoEqualizer;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Services;
 using Wpf.Ui.Appearance;
@@ -130,6 +131,16 @@ static class Program
             await Settle();
         }, "9-why", window => ((FrameworkElement)window.FindName("WhyPanel")).IsVisible &&
             ((TextBlock)window.FindName("WhyAfter")).Text == "What you hear");
+
+        state = Playing("Tidal Lights", "Ora Fields", Genre.HipHop, Color.FromRgb(0x2B, 0x9C, 0xC9), Color.FromRgb(0x5A, 0x2A, 0x7C));
+        await WithMainWindow(state, async window =>
+        {
+            // A sample reading. Nothing is played or captured here.
+            state.Ear = new SongEar(EarStatus.Ready, 1, new SongReading(
+                [6.5, 6, 3.4, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [6.3, 3.6, 0.3, -1, -3.5, 0.9], 8.4, 4.2, 95));
+            Click((ButtonBase)window.FindName("EarChip"));
+            await Settle();
+        }, "10-song", window => ((TextBlock)window.FindName("WhyAfter")).Text == "This song");
     }
 
     // ---------- Scenes ----------

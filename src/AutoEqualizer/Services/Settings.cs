@@ -38,6 +38,9 @@ public sealed class Settings
     /// <summary>Automatically switches to a clearer voice curve for podcasts and audiobooks while Auto is on. Off until the user turns it on.</summary>
     public bool VoiceModeForPodcasts { get; set; }
 
+    /// <summary>Listen to the music app to tell what each song sounds like. Off until the user turns it on.</summary>
+    public bool ListenToSongs { get; set; }
+
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }
 

@@ -69,6 +69,7 @@ public partial class MainWindow : FluentWindow
         PreferenceCard.IsVisibleChanged += (_, _) =>
             StatusLine.Visibility = SettingsStatus.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         Body.SizeChanged += (_, _) => UpdateWhyHeight();
+        ApoBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded); // After the new layout.
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
@@ -96,6 +97,11 @@ public partial class MainWindow : FluentWindow
         BuildSliders();
         WhyPanel.Done += (_, _) => CloseWhy();
         WhyPanel.Shown += ShowInGraph;
+        WhyPanel.TabChosen += OpenWhy;
+        WhyPanel.Song.NotNow += (_, _) => CloseWhy();
+        WhyPanel.Song.TurnedOn += (_, _) => _state.ListenToSongs = true;
+        WhyPanel.Song.Retried += (_, _) => _controller.ListenAgain();
+        WhyPanel.Song.ZoneChanged += (_, _) => ShowSongInGraph();
         controller.LayersChanged += (_, _) => RefreshWhy();
         RefreshSongButton();
         state.PropertyChanged += OnStateChanged;
@@ -643,8 +649,12 @@ public partial class MainWindow : FluentWindow
                 foreach (var (genre, tile) in _genreTiles) tile.Curve.Gains = _state.GenrePresets.GainsFor(genre);
                 RefreshSelection();
                 break;
+            case nameof(AppState.Ear):
+                RefreshSong();
+                break;
             case nameof(AppState.TrackTitle):
             case nameof(AppState.HasTrack):
+                RefreshSong();
                 GenreMenu.IsOpen = false; // It was about the previous song.
                 RefreshSongButton();
                 break;
@@ -840,6 +850,7 @@ public partial class MainWindow : FluentWindow
     {
         // While a preset is being edited, the graph belongs to the editor.
         SongButton.IsEnabled = CoverButton.IsEnabled = WhyPanel.IsOpen || ((_state.HasTrack || _state.InCall) && !_isEditorOpen);
+        EarChip.IsEnabled = !_isEditorOpen;
         SongButton.ToolTip = CoverButton.ToolTip = WhyPanel.IsOpen ? "Back to presets" : "See why it sounds this way";
         SongArrow.RenderTransform = WhyPanel.IsOpen ? new ScaleTransform(1, -1) : Transform.Identity;
     }
@@ -851,12 +862,46 @@ public partial class MainWindow : FluentWindow
             CloseWhy();
             return;
         }
+        OpenWhy(song: false);
+    }
+
+    private void OnEarChip(object sender, RoutedEventArgs e)
+    {
+        if (WhyPanel is { IsOpen: true, ShowsSong: true }) CloseWhy();
+        else OpenWhy(song: true);
+    }
+
+    private void OpenWhy(bool song)
+    {
         if (SettingsPanel.Visibility == Visibility.Visible) CloseSettings();
         BrowsePanel.Visibility = Visibility.Collapsed;
         UpdateWhyHeight();
-        WhyPanel.Open(WhyRows());
+        if (song)
+        {
+            WhyPanel.OpenSong();
+            RefreshSong();
+        }
+        else WhyPanel.Open(WhyRows());
         UpdateComparison();
         RefreshSongButton();
+    }
+
+    private void RefreshSong()
+    {
+        if (WhyPanel is not { IsOpen: true, ShowsSong: true }) return;
+        WhyPanel.Song.Show(_state.Ear, _state.HasTrack);
+        ShowSongInGraph();
+    }
+
+    private void ShowSongInGraph()
+    {
+        if (WhyPanel is not { IsOpen: true, ShowsSong: true }) return;
+        var reading = _state.Ear.Reading;
+        WhyBefore.Text = "Typical music";
+        WhyAfter.Text = "This song";
+        WhyAfterLine.Visibility = WhyAfter.Visibility = reading is null ? Visibility.Collapsed : Visibility.Visible;
+        WhyEffect.Text = reading?.Headline ?? "";
+        MainEq.Explain(EqVisualizer.Change.OfSong(reading?.Bands, WhyPanel.Song.Zone), TimeSpan.FromSeconds(0.22));
     }
 
     private void CloseWhy(bool browse = true)
@@ -871,7 +916,7 @@ public partial class MainWindow : FluentWindow
 
     private void RefreshWhy()
     {
-        if (WhyPanel.IsOpen) WhyPanel.Update(WhyRows());
+        if (WhyPanel is { IsOpen: true, ShowsSong: false }) WhyPanel.Update(WhyRows());
     }
 
     private IReadOnlyList<WhyRow> WhyRows() =>
@@ -881,6 +926,7 @@ public partial class MainWindow : FluentWindow
     {
         WhyBefore.Text = row.Kind is null or SoundLayerKind.Preset ? "Original" : "Before";
         WhyAfter.Text = row.GraphName;
+        WhyAfterLine.Visibility = WhyAfter.Visibility = Visibility.Visible;
         WhyEffect.Text = row.Effect;
         MainEq.Explain(new EqVisualizer.Change(row.Before, row.After, row.Kind is not (null or SoundLayerKind.Preset), range), time, grow);
     }

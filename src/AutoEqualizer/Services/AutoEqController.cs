@@ -543,13 +543,18 @@ public sealed partial class AutoEqController : IDisposable
             ClearUndo();
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
+            RefreshEar();
             return;
         }
 
         var sameKey = track.CacheKey == _currentKey;
         var samePlayer = string.Equals(app, prevPlayer, StringComparison.Ordinal);
         var sameAlbum = string.Equals(track.Album, _currentTrack?.Album, StringComparison.OrdinalIgnoreCase);
-        if (sameKey && samePlayer && sameAlbum) return;
+        if (sameKey && samePlayer && sameAlbum)
+        {
+            RefreshEar();
+            return;
+        }
 
         _currentKey = track.CacheKey;
         _currentTrack = track;
@@ -563,6 +568,7 @@ public sealed partial class AutoEqController : IDisposable
         SyncAudioContext();
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
+        RefreshEar();
 
         StartLookup(track);
     }
@@ -940,6 +946,9 @@ public sealed partial class AutoEqController : IDisposable
                     else FollowDetected();
                 }
                 break;
+            case nameof(AppState.ListenToSongs):
+                RefreshEar();
+                break;
             case nameof(AppState.LowVolumeBoost):
                 _volumeTimer.IsEnabled = _state.LowVolumeBoost;
                 RefreshBoostForOutput();
@@ -1208,6 +1217,7 @@ public sealed partial class AutoEqController : IDisposable
         _glideTimer.Stop();
         _monitor?.Dispose();
         _monitor = null;
+        StopEar();
         if (_watchingOutput) MediaDevice.DefaultAudioRenderDeviceChanged -= OnOutputChanged;
         _outputCheck.Cancel();
         _sessionCheck.Cancel();

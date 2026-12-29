@@ -60,6 +60,7 @@ public partial class App : Application
             TrueBypass = _settings.TrueBypass,
             PauseForCalls = _settings.PauseForCalls,
             VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
+            ListenToSongs = _settings.ListenToSongs,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
@@ -221,6 +222,9 @@ public partial class App : Application
                 break;
             case nameof(AppState.VoiceModeForPodcasts):
                 _settings.VoiceModeForPodcasts = _state.VoiceModeForPodcasts;
+                break;
+            case nameof(AppState.ListenToSongs):
+                _settings.ListenToSongs = _state.ListenToSongs;
                 break;
             case nameof(AppState.ShowDnaComparison):
                 _settings.ShowDnaComparison = _state.ShowDnaComparison;

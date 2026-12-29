@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: December 24, 2026_
+_Last updated: December 29, 2026_
 
 AutoEqualizer has no accounts, no analytics, no ads and no telemetry. It does not run any server of its own.
 This page explains the one thing it sends over the internet, and how to turn it off.
@@ -40,6 +40,15 @@ Both options use a speech model included in the app. Audio stays in memory on th
 after processing. The app never saves or sends the recording. You can block it in **Windows Settings → Privacy & security → Microphone** and type instead.
 
 Saving a suggested preset stores its name and equalizer settings.
+
+## Listening to your music
+
+This is off by default. If you turn on **Listen to your music**, AutoEqualizer measures what the music app is playing, to
+show how much bass, voice and treble each song has. Windows gives it the sound of that app and nothing else. If the player
+is a web browser, that includes its other tabs. The microphone isn't used.
+
+Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent, and the totals are
+forgotten when the song changes or the app closes. Turn it off in **Settings → Playback**.
 
 ## What is kept on your computer
 
