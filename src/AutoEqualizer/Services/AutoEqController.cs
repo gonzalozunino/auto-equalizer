@@ -250,7 +250,16 @@ public sealed partial class AutoEqController : IDisposable
 
     private EqPreset CurrentPreset => new(LearnedGenre ?? _state.Genre, _state.Gains);
 
-    public double[] SessionBasis() => _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
+    // The song can change while the assistant is open, so what easing held back goes with the basis it gave.
+    private (double[]? Basis, double Cut) _heldBack;
+
+    public double[] SessionBasis()
+    {
+        var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
+        var preset = EqPreset.Create(_state.Genre, basis);
+        _heldBack = (basis, preset.Preamp - PreampCeiling(preset, session: null));
+        return basis;
+    }
 
     internal void PrepareReadyForTest(string apoDir, OutputDevice? output = null)
     {
@@ -273,7 +282,9 @@ public sealed partial class AutoEqController : IDisposable
         var original = EqPreset.Create(Genre.Flat, basis);
         var changed = EqPreset.Create(Genre.Flat, suggested);
         var (play, other) = after ? (changed, original) : (original, changed);
-        return _apo.Apply(play, "Sound assistant", play.MatchCut(other));
+        // Both sides are as quiet as the eased sound that was playing, so only the tone changes.
+        var heldBack = ReferenceEquals(basis, _heldBack.Basis) ? _heldBack.Cut : 0;
+        return _apo.Apply(play, "Sound assistant", play.MatchCut(other) + heldBack);
     }
 
     public void EndSuggestion()
@@ -1092,10 +1103,10 @@ public sealed partial class AutoEqController : IDisposable
     /// The highest pre-amp for the sound in use. Easing leaves room that the pre-amp would use to play everything else
     /// louder, so it stays where it was before.
     /// </summary>
-    private double PreampCeiling(EqPreset active)
+    private double PreampCeiling(EqPreset active, SoundSession? session)
     {
         if (EaseInUse is null) return active.Preamp;
-        var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse)[^1].After;
+        var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, session)[^1].After;
         return Math.Min(active.Preamp, new EqPreset(_state.Genre, before).Preamp);
     }
 
@@ -1103,7 +1114,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = bypass ? DefaultPresets.For(Genre.Flat) : _correction.Apply(active);
-        var ceiling = PreampCeiling(active);
+        var ceiling = PreampCeiling(active, _state.SessionInUse);
         var match = Math.Max(0, preset.LoudnessChange + preset.Preamp - (active.LoudnessChange + ceiling));
         var listening = _listening ? ListeningCut : 0;
         var written = bypass && _state.TrueBypass
@@ -1148,7 +1159,7 @@ public sealed partial class AutoEqController : IDisposable
         var basis = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
-        var ceiling = PreampCeiling(basis);
+        var ceiling = PreampCeiling(basis, _state.SessionInUse);
         var extraCut = Math.Max(0, preset.Preamp - ceiling);
         if (_listening) extraCut += ListeningCut;
         var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;

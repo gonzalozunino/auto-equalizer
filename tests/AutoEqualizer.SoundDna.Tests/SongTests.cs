@@ -631,6 +631,40 @@ public class SongTests(WpfThread wpf)
     });
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_assistant_compares_at_the_eased_volume(bool songChanges) => Run(async (state, controller, _) =>
+    {
+        state.ApoState = ApoState.Ready;
+        controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Test", OutputStatus.Registered));
+        state.GenrePresets.Set(Genre.Rock, [12, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long with { Zones = [6, 0, 0, 0, 0, 0] });
+        controller.AnswerOffer(EaseChoice.Ease);
+        await Task.Delay(300);
+        Assert.Contains("Preamp: -13.0", Written(controller));
+        var basis = controller.SessionBasis();
+        var suggested = SoundAssistant.Suggest("more treble")!.Apply(basis, 1);
+        if (songChanges)
+        {
+            Play(state, controller, "Another song");
+            Found(controller, Genre.Rock, "Another song");
+            Assert.Null(state.Easing);
+        }
+        Assert.True(controller.CompareSuggestion(basis, suggested, after: false));
+        Assert.Contains("Preamp: -13.0", Written(controller));
+        Assert.True(controller.CompareSuggestion(basis, suggested, after: true));
+        // As loud as the other side: the extra treble is taken back from the pre-amp.
+        EqPreset before = EqPreset.Create(Genre.Flat, basis), after = EqPreset.Create(Genre.Flat, suggested);
+        var preamp = -13 + before.LoudnessChange - after.LoudnessChange;
+        Assert.Contains(FormattableString.Invariant($"Preamp: {preamp:0.0}"), Written(controller));
+        controller.EndSuggestion();
+        Assert.Contains("Preamp: -13.0", Written(controller));
+    });
+
+    [Theory]
     [InlineData("""{"ListenToSongs":true}""", false)] // Turned on before the app remembered songs.
     [InlineData("""{"ListenToSongs":true,"RememberSongs":true}""", true)]
     [InlineData("""{"RememberSongs":false}""", false)]
