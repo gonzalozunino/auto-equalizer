@@ -143,6 +143,27 @@ static class Program
             await Settle();
         }, "10-song", window => ((TextBlock)window.FindName("WhyAfter")).Text == "This song" &&
             LogicalTreeHelper.FindLogicalNode(window, "EaseButton") is FrameworkElement { IsVisible: true });
+
+        state = Playing("Tidal Lights", "Ora Fields", Genre.Rock, Color.FromRgb(0x2B, 0x9C, 0xC9), Color.FromRgb(0x5A, 0x2A, 0x7C));
+        SongFit eased = null!;
+        Task Ease()
+        {
+            state.Ear = new SongEar(EarStatus.Ready, 1, new SongReading(
+                [5.5, 5, 3, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [5.3, 4.4, 0.3, -1, -3.5, 0.9], 8.4, 4.2, 95));
+            eased = SongFit.Of(state.Genre, state.Gains, state.Ear.Reading!, EaseChoice.Ease);
+            (state.Fit, state.Easing) = (eased, eased);
+            return Task.CompletedTask;
+        }
+        await WithMainWindow(state, _ => Ease(), "91-eased");
+        await WithMainWindow(state, async window => { await Ease(); Click((ButtonBase)window.FindName("EarChip")); await Settle(); }, "92-eased-panel");
+        await WithMainWindow(state, async window => { await Ease(); Click((ButtonBase)window.FindName("SongButton")); await Settle(); }, "93-why");
+        await WithMainWindow(state, async window =>
+        {
+            Click((ButtonBase)window.FindName("SettingsButton"));
+            await Settle();
+            ((FrameworkElement)window.FindName("ForgetSongsButton")).BringIntoView();
+            await Settle();
+        }, "94-settings");
     }
 
     // ---------- Scenes ----------
