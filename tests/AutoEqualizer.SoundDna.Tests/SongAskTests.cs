@@ -264,6 +264,143 @@ public class SongAskTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task A_follow_up_to_a_kept_change_can_be_kept() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(controller);
+        await Hear(61, Heavy);
+        await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            await Click(a.KeepButton);
+            await Say(a, "a bit less bass");
+            Assert.Contains("Gain -4.3 dB", Written);
+            Assert.Equal("Use for this song", a.KeepButton.Content);
+            await Say(a, "bring some bass back");
+            Assert.Equal("Undo", a.KeepButton.Content); // Back to what is in use.
+            a.SongStrength.Value = 50;
+            Assert.Equal("Use for this song", a.KeepButton.Content);
+            a.SongStrength.Value = 100;
+            Assert.Equal("Undo", a.KeepButton.Content);
+            await Say(a, "a bit less bass");
+            await Click(a.KeepButton);
+            Assert.Equal("Undo", a.KeepButton.Content);
+        });
+        Assert.Contains("Gain -4.3 dB", Written);
+        Assert.Equal(-4.3, state.Fix!.Low!.Filters[0].GainDb);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_suggestion_starts_from_the_change_in_use(bool keep) => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(controller);
+        await Hear(61, Heavy);
+        if (!keep) await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            await Click(a.KeepButton);
+        });
+        await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            await Click(a.KeepButton);
+            Assert.Equal(keep, state.Fix is not null);
+            await Say(a, "more treble");
+            await TestDialog.Until(() => a.Found.IsVisible, "the suggestion");
+            Assert.Equal(keep, Written.Contains("Filter:"));
+            await Click(a.Before);
+            Assert.Equal(keep, Written.Contains("Filter:"));
+        });
+    });
+
+    [Theory]
+    [InlineData(Genre.Rock)]
+    [InlineData(Genre.Jazz)]
+    public Task Another_song_changes_what_a_suggestion_starts_from(Genre next) => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(controller);
+        await Hear(61, Heavy);
+        await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            await Click(a.KeepButton);
+        });
+        await Assistant(window, async a =>
+        {
+            await Say(a, "more treble");
+            await TestDialog.Until(() => a.Found.IsVisible, "the suggestion");
+            Assert.Contains("Filter:", Written);
+            Play(controller, "Another song", next);
+            await Task.Delay(400);
+            Assert.Null(state.Fix);
+            Assert.DoesNotContain("Filter:", Written);
+            Assert.True(a.Found.IsVisible); // The suggestion is still there, now over the new preset.
+            await Click(a.Before);
+            Assert.Contains(FormattableString.Invariant($"31 {DefaultPresets.For(next).Gains[0]:0.0}; 62 {DefaultPresets.For(next).Gains[1]:0.0};"), Written);
+            Assert.Equal($"Another song, {next}", a.Context.Text);
+        });
+        Assert.DoesNotContain("Filter:", Written);
+    });
+
+    [Fact]
+    public Task Each_preset_has_its_own_change() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(controller);
+        await Hear(61, Heavy);
+        foreach (var genre in new[] { Genre.Rock, Genre.Metal })
+        {
+            controller.PickGenre(genre);
+            Assert.Null(state.Fix);
+            await Assistant(window, async a =>
+            {
+                await Click(a.BoomyButton);
+                await Click(a.KeepButton);
+            });
+            Assert.Equal(genre.ToString(), state.Fix!.Preset);
+        }
+        controller.PickGenre(Genre.Rock);
+        Assert.Equal("Rock", state.Fix!.Preset);
+        await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            await Click(a.KeepButton); // Undo, only here.
+        });
+        Assert.Null(state.Fix);
+        Play(controller, "Another song");
+        Play(controller);
+        controller.PickGenre(Genre.Metal);
+        Assert.Equal("Metal", state.Fix!.Preset); // From the memory.
+        controller.PickGenre(Genre.Rock);
+        Assert.Null(state.Fix);
+    });
+
+    [Fact]
+    public Task Doesnt_promise_to_remember_with_the_memory_off() => Run(async (state, controller, window) =>
+    {
+        state.RememberSongs = false;
+        state.ListenToSongs = true;
+        Play(controller);
+        await Hear(61, Heavy);
+        for (var i = 0; i < 2; i++) await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            if (a.KeepButton.Content is not "Undo") await Click(a.KeepButton);
+            Assert.Equal("In use while this song plays.", a.KeepText.Text);
+        });
+        state.RememberSongs = true; // From now on it is saved.
+        await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            Assert.Contains("next time", a.KeepText.Text);
+        });
+    });
+
+    [Fact]
     public Task Two_ends_of_the_sound_can_change() => Run(async (state, controller, window) =>
     {
         state.ListenToSongs = true;

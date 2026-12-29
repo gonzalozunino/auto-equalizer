@@ -24,8 +24,9 @@ public sealed partial class AutoEqController
 
     private void ForgetPlayback()
     {
-        (_judged, _choice, _live, _fix) = (null, null, null, null);
-        _judgedBefore = _choiceBefore = _fixBefore = false;
+        (_judged, _choice, _live) = (null, null, null);
+        _judgedBefore = _choiceBefore = false;
+        _fixes.Clear();
         _liveSeconds = 0;
     }
 
@@ -37,9 +38,9 @@ public sealed partial class AutoEqController
     {
         if (_judgedBefore) (_judged, _judgedBefore) = (null, false);
         if (_choiceBefore) (_choice, _choiceBefore) = (null, false);
-        if (_fixBefore) (_fix, _fixBefore) = (null, false);
+        foreach (var (preset, _) in _fixes.Where(f => f.Value.Before).ToList()) _fixes.Remove(preset);
         var known = _state.RememberSongs && _currentTrack is { } track ? _memory.For(track) : null;
-        if (known is { Fix: { } fix } && _fix is null) (_fix, _fixBefore) = (fix, true);
+        foreach (var fix in known?.Fixes ?? []) _fixes.TryAdd(fix.Preset, (fix, true));
         if (known is not null && known.Reading.Seconds >= GenreRange.SecondsNeeded && _choice is null)
         {
             if (known is { Choice: { } choice, Genre: { } genre }) (_choice, _choiceBefore) = ((choice, genre), true);
@@ -82,7 +83,10 @@ public sealed partial class AutoEqController
         if (!_state.RememberSongs || _judged is null || _currentTrack is not { } track) return true;
         try
         {
-            _memory.Set(track, new RememberedSong(_judged, _choice?.Choice, _choice?.Genre, _fix));
+            _memory.Set(track, new RememberedSong(_judged, _choice?.Choice, _choice?.Genre)
+            {
+                Fixes = [.. _fixes.Values.Select(f => f.Fix).OfType<SongFix>()],
+            });
             _state.RememberedSongs = _memory.Count;
             return true;
         }
@@ -173,8 +177,9 @@ public sealed partial class AutoEqController
         }
         _state.RememberedSongs = 0;
         // What this playback heard isn't from the memory. It's saved again only if the song goes on for long enough.
-        (_judged, _choice, _fix) = (null, null, null);
-        _judgedBefore = _choiceBefore = _fixBefore = false;
+        (_judged, _choice) = (null, null);
+        _judgedBefore = _choiceBefore = false;
+        _fixes.Clear();
         if (_song is not null)
         {
             Recall();

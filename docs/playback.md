@@ -41,8 +41,9 @@ These pairs are design choices, not measured preferences. Each one is a list of 
 If any part about the sound isn't understood, the whole request is refused.
 
 Combined suggestions are limited to ±2 dB per band, scaled by intensity, then clamped to ±12 dB.
-The assistant graph and Before use a snapshot of the output including My Sound and low-volume boost,
-without any existing session. After applies the suggestion last, just as live sessions do.
+The assistant graph and Before use the current output including My Sound and low-volume boost,
+without any existing session. They follow the song, its preset and what was changed for it. The filters made for a song
+play on both sides, but this graph only draws the ten bands. After applies the suggestion last, just as live sessions do.
 The louder preview receives extra attenuation according to the app's loudness
 estimate. A saved preset stores only the new base gains. No personal offsets are baked into the preset.
 
@@ -133,7 +134,7 @@ recognizes the question, `SongReport` works out the answer and `AutoEqController
   mean either, so it asks. `SongQuestionTests` checks that no known way of asking goes in the opposite direction; the
   phrases were written by the developers, not collected from users.
 - **Before and After** play at the same loudness: only the louder side is lowered.
-- **Use for this song** keeps the filters in `SongMemory` for that song and that preset. One change for the low end and one for
+- **Use for this song** keeps the filters in `SongMemory` for that song and that preset, so each preset can have its own. One change for the low end and one for
   the highs. Undo takes it back. Easing isn't offered on top. Between songs it stays until the next one's genre is known.
 - **Copy for Equalizer APO** gives the whole sound as text, with the bands, the filters and the pre-amp.
 

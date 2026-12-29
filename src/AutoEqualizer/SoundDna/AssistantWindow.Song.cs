@@ -16,7 +16,7 @@ public partial class AssistantWindow
     private string _asked = "";
     private int _level;
     private bool _plain;  // The user asked for a change that the song doesn't need.
-    private bool _kept;   // What is on screen is in use.
+    private IReadOnlyList<PeqFilter>? _used; // In use for this song and this end of the sound.
     private string _keptText = "";
 
     /// <summary>The user wants to calibrate the speaker instead.</summary>
@@ -29,6 +29,9 @@ public partial class AssistantWindow
 
     private IReadOnlyList<(SongCut Cut, PeqFilter Filter)> Changes => _answer!.Report!.Filters(_level, SongStrength.Value / 100);
     private IReadOnlyList<PeqFilter> Filters => [.. Changes.Select(c => c.Filter)];
+
+    /// <summary>What is on screen is what is in use. Moving it makes it something new to keep, and moving it back doesn't.</summary>
+    private bool Kept => _used is not null && _used.SequenceEqual(Filters);
 
     // ---------- Asking ----------
 
@@ -83,7 +86,8 @@ public partial class AssistantWindow
         if (Math.Abs(level) > SongReport.MaxLevel)
         {
             ShowMessage(level > 0 ? "That’s the most it takes off a song. If every song sounds this way, tune it with My Sound."
-                : "That’s the least it takes off. To keep the song as it was, close this without using it.");
+                : _used is null ? "That’s the least it takes off. To keep the song as it was, close this without using it."
+                : "That’s the least it takes off.");
             return true;
         }
         _level = level;
@@ -109,9 +113,10 @@ public partial class AssistantWindow
     private void Refresh(SongAnswer answer)
     {
         _answer = answer;
-        (_level, _plain, _kept) = (0, false, answer.Kept);
-        _keptText = $"In use. It will start this way next time you play {answer.Track}.";
+        (_level, _plain, _used) = (0, false, null);
+        _keptText = KeptText(answer.Remembered);
         SongStrength.Value = 100;
+        if (answer.Kept) _used = Filters;
         FiltersPanel.Visibility = Visibility.Collapsed;
         if (answer.Report is { } report) ShowAnswer(report.Headline);
         else ShowWaiting(answer);
@@ -290,19 +295,22 @@ public partial class AssistantWindow
         CopyButton.IsEnabled = count > 0;
     }
 
+    private string KeptText(bool remembered) => remembered
+        ? $"In use. It will start this way next time you play {_answer!.Track}." : "In use while this song plays.";
+
     private void ShowUse()
     {
+        var kept = Kept;
         var other = _answer!.Songs is { } genre ? $"Other {genre} songs" : "Other songs";
-        KeepText.Text = _kept ? _keptText : $"Only for this song. {other} keep the preset as it is.";
-        KeepButton.Content = _kept ? "Undo" : "Use for this song";
-        KeepButton.Appearance = _kept ? Wpf.Ui.Controls.ControlAppearance.Secondary : Wpf.Ui.Controls.ControlAppearance.Primary;
-        KeepButton.IsEnabled = !IsListening && (_kept || Changes.Count > 0);
+        KeepText.Text = kept ? _keptText : $"Only for this song. {other} keep the preset as it is.";
+        KeepButton.Content = kept ? "Undo" : "Use for this song";
+        KeepButton.Appearance = kept ? Wpf.Ui.Controls.ControlAppearance.Secondary : Wpf.Ui.Controls.ControlAppearance.Primary;
+        KeepButton.IsEnabled = !IsListening && (kept || Changes.Count > 0);
     }
 
     private void OnSongStrength(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_answer?.Report is null || !ShowsFix) return;
-        _kept = false;
         CopyButton.Content = "Copy for Equalizer APO";
         ShowFix();
         _preview.Request();
@@ -364,15 +372,16 @@ public partial class AssistantWindow
 
     private void OnKeep(object sender, RoutedEventArgs e)
     {
-        var undo = _kept;
-        var result = _host.Song!.Keep(_answer!, undo ? [] : Filters);
+        var undo = Kept;
+        var filters = Filters;
+        var result = _host.Song!.Keep(_answer!, undo ? [] : filters);
         if (result == KeepResult.Failed)
         {
             ShowMessage("I couldn’t change this song. Ask again.");
             return;
         }
-        _kept = !undo;
-        _keptText = result == KeepResult.Remembered ? $"In use. It will start this way next time you play {_answer!.Track}." : "In use while this song plays.";
+        _used = undo ? null : filters;
+        _keptText = KeptText(result == KeepResult.Remembered);
         ShowUse();
         // What was just chosen is what should be heard.
         _after = !undo;

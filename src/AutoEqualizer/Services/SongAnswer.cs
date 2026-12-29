@@ -46,6 +46,9 @@ public sealed record SongAnswer(SongAnswerKind Kind, SongTopic Topic)
     /// <summary>The report starts from the change that is already in use for this song.</summary>
     public bool Kept { get; init; }
 
+    /// <summary>That change will be there the next time the song plays.</summary>
+    public bool Remembered { get; init; }
+
     /// <summary>There's more in the sound than the preset.</summary>
     public bool HasMore { get; init; }
 

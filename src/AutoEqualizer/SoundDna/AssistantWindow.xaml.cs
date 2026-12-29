@@ -45,9 +45,9 @@ public partial class AssistantWindow
         _preview = new PreviewThrottle(Preview);
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
-        Curve.Gains = host.Basis;
-        CurveNote.Text = $"Now on {host.Preset}. Dashed is without the session.";
-        ShowContext();
+        ShowBasis();
+        host.Changed += OnBasisChanged;
+        Closed += (_, _) => host.Changed -= OnBasisChanged;
         if (host.Song != null) _hintTexts = [SongHint, .. Hints];
         Hint.Text = _hintTexts[0];
         _hints = new DispatcherTimer(TimeSpan.FromSeconds(3.2), DispatcherPriority.Background, (_, _) =>
@@ -235,6 +235,22 @@ public partial class AssistantWindow
         if (!_comparing) return;
         _comparing = false;
         _host.EndCompare();
+    }
+
+    private void ShowBasis()
+    {
+        Curve.Gains = _host.Basis;
+        CurveNote.Text = $"Now on {_host.Preset}. Dashed is without the session.";
+        ShowContext();
+    }
+
+    private void OnBasisChanged()
+    {
+        if (_closed) return;
+        ShowBasis();
+        if (_suggestion == null) return;
+        UpdateCurve();
+        if (_comparing) _preview.Request(); // Nothing of the previous song may stay.
     }
 
     private double[] UpdateCurve()

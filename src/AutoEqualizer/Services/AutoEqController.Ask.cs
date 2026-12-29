@@ -7,15 +7,16 @@ namespace AutoEqualizer.Services;
 /// <summary>Answers what the user asks Sound Assistant about the playing song, and keeps the change for that song only.</summary>
 public sealed partial class AutoEqController
 {
-    /// <summary>What was changed for the playing song. It only counts with the preset it was made for.</summary>
-    private SongFix? _fix;
-    /// <summary>It comes from the memory, not from this playback.</summary>
-    private bool _fixBefore;
+    /// <summary>
+    /// What was changed for the playing song, by the preset it was made for. Null if the user took it back. Before: it comes
+    /// from the memory, not from this playback.
+    /// </summary>
+    private readonly Dictionary<string, (SongFix? Fix, bool Before)> _fixes = [];
 
     private string PresetId => _state.ActiveCustom is { } custom ? $"custom:{custom.Name}" : _state.Genre.ToString();
 
     private SongFix? CurrentFix =>
-        _state.ListenToSongs && _currentKey is not null && _genreKnown && !_state.SpokenMode && _fix?.Preset == PresetId ? _fix : null;
+        _state.ListenToSongs && _currentKey is not null && _genreKnown && !_state.SpokenMode ? _fixes.GetValueOrDefault(PresetId).Fix : null;
 
     /// <summary>Not while editing: the editor plays only what it shows.</summary>
     private SongFix? FixInUse => _state.PreviewGains is null ? _state.Fix : null;
@@ -51,6 +52,8 @@ public sealed partial class AutoEqController
             Kind = SongAnswerKind.Ready,
             Report = kept is null ? report : report.Using(kept),
             Kept = kept is not null,
+            Remembered = kept is not null && _state.RememberSongs && _currentTrack is { } track &&
+                _memory.For(track)?.Fixes.Any(f => f.SameAs(CurrentFix)) == true,
             HasMore = layers.Count > 1,
             Sound = sound,
             Others = CurrentFix?.With(topic, null)?.Filters.Filters ?? [],
@@ -80,7 +83,7 @@ public sealed partial class AutoEqController
     {
         if (answer.Kind != SongAnswerKind.Ready || !IsCurrent(answer)) return KeepResult.Failed;
         var part = filters.Count > 0 ? new SongFixPart(answer.Topic, filters) : null;
-        (_fix, _fixBefore) = ((CurrentFix ?? new SongFix(PresetId)).With(answer.Topic, part), false);
+        _fixes[PresetId] = ((CurrentFix ?? new SongFix(PresetId)).With(answer.Topic, part), false);
         var saved = Remember();
         RefreshFit(betweenSongs: false);
         SetStatusUnlessInCall(part is null ? "Back to the preset for this song." : $"{part.Label}, only for this song.");

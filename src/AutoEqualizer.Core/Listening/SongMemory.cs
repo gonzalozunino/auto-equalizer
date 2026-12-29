@@ -10,8 +10,11 @@ public enum EaseChoice
 }
 
 /// <param name="Choice">The answer, or null if there wasn't one. It only counts for <paramref name="Genre"/>.</param>
-/// <param name="Fix">What the user asked Sound Assistant to change in it, or null.</param>
-public sealed record RememberedSong(SongReading Reading, EaseChoice? Choice = null, Genre? Genre = null, SongFix? Fix = null);
+public sealed record RememberedSong(SongReading Reading, EaseChoice? Choice = null, Genre? Genre = null)
+{
+    /// <summary>What the user asked Sound Assistant to change in it, at most once for each preset.</summary>
+    public IReadOnlyList<SongFix> Fixes { get; init; } = [];
+}
 
 /// <summary>
 /// Remembers what the app measured in each song, so next time it knows it from the start. It holds names and totals, never
@@ -61,7 +64,7 @@ public sealed class SongMemory
     {
         while (songs.Count > Limit)
         {
-            var spare = songs.FindIndex(0, songs.Count - 1, s => s.Value is { Choice: null, Fix: null }); // Never the newest.
+            var spare = songs.FindIndex(0, songs.Count - 1, s => s.Value is { Choice: null, Fixes.Count: 0 }); // Never the newest.
             songs.RemoveAt(Math.Max(0, spare));
         }
     }
@@ -76,12 +79,12 @@ public sealed class SongMemory
     }
 
     private sealed record Data(string? Song, double[]? Bands, double[]? Zones, double Peaks, double? Contrast, double Seconds, string? Choice, string? Genre,
-        double[]? Detail = null, FixData? Fix = null)
+        double[]? Detail = null, FixData?[]? Fixes = null)
     {
         public static Data From(string key, RememberedSong song) => new(key, Round(song.Reading.Bands), Round(song.Reading.Zones),
             Math.Round(song.Reading.PeakOverLoudness, 1), song.Reading.Contrast is { } c ? Math.Round(c, 1) : null,
             Math.Round(song.Reading.Seconds), song.Choice?.ToString(), song.Genre?.ToString(),
-            song.Reading.Detail is { } detail ? Round(detail) : null, FixData.From(song.Fix));
+            song.Reading.Detail is { } detail ? Round(detail) : null, song.Fixes.Count > 0 ? [.. song.Fixes.Select(FixData.From)] : null);
 
         /// <summary>Null if the file was damaged or edited into something that can't be used.</summary>
         public RememberedSong? Read()
@@ -91,7 +94,10 @@ public sealed class SongMemory
             Genre? genre = Enum.TryParse<Genre>(Genre, out var g) && Enum.IsDefined(g) ? g : null;
             if (choice is null || genre is null) (choice, genre) = (null, null);
             var detail = Detail?.Length == SongReading.DetailHz.Count ? Detail : null;
-            return new RememberedSong(new SongReading(Bands, Zones, Peaks, Contrast, Seconds) { Detail = detail }, choice, genre, Fix?.Read());
+            return new RememberedSong(new SongReading(Bands, Zones, Peaks, Contrast, Seconds) { Detail = detail }, choice, genre)
+            {
+                Fixes = [.. (Fixes ?? []).Select(f => f?.Read()).OfType<SongFix>().DistinctBy(f => f.Preset)],
+            };
         }
 
         private static double[] Round(IReadOnlyList<double> values) => values.Select(v => Math.Round(v, 1)).ToArray();
@@ -99,8 +105,7 @@ public sealed class SongMemory
 
     private sealed record FixData(string? Preset, PartData? Low, PartData? High)
     {
-        public static FixData? From(SongFix? fix) =>
-            fix is null ? null : new(fix.Preset, PartData.From(fix.Low), PartData.From(fix.High));
+        public static FixData From(SongFix fix) => new(fix.Preset, PartData.From(fix.Low), PartData.From(fix.High));
 
         public SongFix? Read()
         {

@@ -40,15 +40,18 @@ public sealed class SongMemoryTests : IDisposable
     }
 
     [Fact]
-    public void Remembers_the_detail_and_the_change()
+    public void Remembers_the_detail_and_a_change_for_each_preset()
     {
         var fix = new SongFix("Rock", new(SongTopic.Boomy, [new(FilterType.Peak, 90, -3, 1.4), new(FilterType.Peak, 220, -1, 1)]),
             new(SongTopic.Harsh, [new(FilterType.Peak, 3400, -2.5, 1.4)]));
+        var other = new SongFix("custom:Loud", new(SongTopic.Muddy, [new(FilterType.Peak, 300, -2, 1.4)]));
         double[] detail = [.. SongReading.DetailHz.Select((_, i) => i / 10.0)];
-        new SongMemory(File).Set(Song("Paper Lanterns"), new RememberedSong(Reading with { Detail = detail }, Fix: fix));
+        new SongMemory(File).Set(Song("Paper Lanterns"), new RememberedSong(Reading with { Detail = detail }) { Fixes = [fix, other] });
         var song = new SongMemory(File).For(Song("Paper Lanterns"))!;
         Assert.Equal(detail, song.Reading.Detail);
-        Assert.True(fix.SameAs(song.Fix));
+        Assert.Equal(2, song.Fixes.Count);
+        Assert.True(fix.SameAs(song.Fixes[0]));
+        Assert.True(other.SameAs(song.Fixes[1]));
         Assert.Null(song.Choice);
     }
 
@@ -63,12 +66,12 @@ public sealed class SongMemoryTests : IDisposable
     [InlineData("""{"Preset":"Rock"}""")]
     public void Ignores_a_change_it_couldnt_have_made(string fix)
     {
-        System.IO.File.WriteAllText(File, $$"""[{"Song":"a|the night trams|","Bands":[1,0,0,0,0,0,0,0,0,0],"Zones":[0,0,0,0,0,0],"Seconds":70,"Fix":{{fix}},"Detail":[1]}]""");
+        System.IO.File.WriteAllText(File, $$"""[{"Song":"a|the night trams|","Bands":[1,0,0,0,0,0,0,0,0,0],"Zones":[0,0,0,0,0,0],"Seconds":70,"Fixes":[{{fix}},null],"Detail":[1]}]""");
         var memory = new SongMemory(File);
         Assert.Equal(1, memory.Count);
-        Assert.Contains("\"Fix\"", System.IO.File.ReadAllText(File));
+        Assert.Contains("\"Fixes\"", System.IO.File.ReadAllText(File));
         memory.Set(Song("b"), new RememberedSong(Reading));
-        Assert.Contains("\"Fix\":null", System.IO.File.ReadAllText(File));
+        Assert.Contains("\"Fixes\":null", System.IO.File.ReadAllText(File));
         Assert.DoesNotContain("Filters", System.IO.File.ReadAllText(File));
     }
 
@@ -90,7 +93,7 @@ public sealed class SongMemoryTests : IDisposable
     {
         var memory = new SongMemory();
         memory.Set(Song("Answered"), new RememberedSong(Reading, EaseChoice.Keep, Genre.Rock));
-        memory.Set(Song("Changed"), new RememberedSong(Reading, Fix: new SongFix("Rock", new(SongTopic.Boomy, [new(FilterType.Peak, 90, -3, 1.4)]))));
+        memory.Set(Song("Changed"), new RememberedSong(Reading) { Fixes = [new SongFix("Rock", new(SongTopic.Boomy, [new(FilterType.Peak, 90, -3, 1.4)]))] });
         for (var i = 0; i <= SongMemory.Limit; i++) memory.Set(Song($"Song {i}"), new RememberedSong(Reading));
         Assert.Equal(SongMemory.Limit, memory.Count);
         Assert.NotNull(memory.For(Song("Answered")));

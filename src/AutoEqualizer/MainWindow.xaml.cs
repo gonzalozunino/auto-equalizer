@@ -477,9 +477,6 @@ public partial class MainWindow : FluentWindow
     {
         if (_controller.QuickVoiceActive || _state.InCall) return;
         if (_dnaChanges.Cancel()) ApplyDnaControls();
-        var draft = _controller.DraftCurrent();
-        var basis = _controller.SessionBasis();
-        Genre? source = _state.ActiveCustom == null ? draft.Source : null;
         var song = new SongHost
         {
             Track = () => _state.HasTrack && !_state.SpokenMode ? _state.TrackTitle : null,
@@ -491,17 +488,21 @@ public partial class MainWindow : FluentWindow
             Retry = _controller.ListenAgain,
             CanTune = _controller.CanCalibrate,
         };
-        var dialog = new AssistantWindow(new AssistantHost
+        AssistantHost? host = null;
+        host = new AssistantHost
         {
             Song = song,
             Preset = _state.GenreName,
             Track = _state.HasTrack ? _state.TrackTitle : null,
-            Basis = basis,
+            Basis = _controller.SessionBasis(),
             Session = _state.Session,
-            Compare = (suggested, after) => _controller.CompareSuggestion(basis, suggested, after),
+            Compare = (suggested, after) => _controller.CompareSuggestion(host!.Basis, suggested, after),
             EndCompare = _controller.EndSuggestion,
             SetListening = _controller.SetListening,
-        }) { Owner = this };
+        };
+        var dialog = new AssistantWindow(host) { Owner = this };
+        void OnLayersChanged(object? source, EventArgs args) =>
+            host.Update(_state.GenreName, _state.HasTrack ? _state.TrackTitle : null, _controller.SessionBasis());
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
             if (args.PropertyName == nameof(AppState.Output) ||
@@ -512,12 +513,15 @@ public partial class MainWindow : FluentWindow
         _controller.AssistantOpen = true;
         _state.PropertyChanged += OnOutputChanged;
         _controller.GenreChecked += song.OnChanged;
+        _controller.LayersChanged += OnLayersChanged;
         try
         {
             if (dialog.ShowDialog() != true || dialog.Result is not { } session) return;
             if (!dialog.AsPreset) _controller.StartSession(session);
             else
             {
+                var draft = _controller.DraftCurrent();
+                Genre? source = _state.ActiveCustom == null ? draft.Source : null;
                 // Device calibration and volume compensation must stay out of shared presets.
                 OpenEditor(null, session.Apply(draft.Start), draft, source);
                 _endSessionOnSave = true;
@@ -530,6 +534,7 @@ public partial class MainWindow : FluentWindow
             _controller.SetListening(false);
             _controller.EndSuggestion();
             _controller.GenreChecked -= song.OnChanged;
+            _controller.LayersChanged -= OnLayersChanged;
             if (dialog.OpenMySound && _controller.CanCalibrate) OnCalibrate(sender, e);
         }
     }

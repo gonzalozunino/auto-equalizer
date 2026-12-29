@@ -252,15 +252,19 @@ public sealed partial class AutoEqController : IDisposable
 
     private EqPreset CurrentPreset => new(LearnedGenre ?? _state.Genre, _state.Gains);
 
-    // The song can change while the assistant is open, so what was changed for it goes with the basis it gave.
+    // What was changed for the song goes with the basis it was given with.
     private (double[]? Basis, double Cut, ParametricEq? Filters) _heldBack;
 
+    /// <summary>What plays without the session. The same array as the last time while nothing in it has changed.</summary>
     public double[] SessionBasis()
     {
         var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
         var preset = EqPreset.Create(_state.Genre, basis);
         var filters = FixInUse?.Filters;
-        _heldBack = (basis, preset.PreampWith(filters) - PreampCeiling(preset, filters, session: null), filters);
+        var cut = preset.PreampWith(filters) - PreampCeiling(preset, filters, session: null);
+        if (_heldBack.Basis is { } last && last.SequenceEqual(basis) && _heldBack.Cut == cut &&
+            (_heldBack.Filters?.Filters ?? []).SequenceEqual(filters?.Filters ?? [])) return last;
+        _heldBack = (basis, cut, filters);
         return basis;
     }
 
