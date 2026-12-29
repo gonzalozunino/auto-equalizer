@@ -181,7 +181,7 @@ public class SongTests(WpfThread wpf)
 
         _ears[^1].Failed();
         await TestDialog.Idle();
-        Assert.Equal(EarStatus.CantHear, state.Ear.Status);
+        Assert.Equal(EarStatus.Interrupted, state.Ear.Status);
         TestDialog.Invoke(window.WhyPanel.Song.RetryButton);
         await TestDialog.Idle();
         Assert.Equal(2, _ears.Count);
