@@ -40,7 +40,7 @@ public class SettingsTests(WpfThread wpf)
                     await TestDialog.Idle();
                     Assert.Equal(((ListBoxItem)window.SettingsNav.Items[i]).Content, window.SettingsHeading.Text);
                     Assert.Equal(0, window.SettingsScroll.ScrollableWidth);
-                    Snapshot(window, i);
+                    Snapshot(window, $"{window.Width}-{i}");
                 }
                 Assert.True(window.OverlayPreview.IsVisible);
                 window.OpacitySlider.Value = .6;
@@ -107,16 +107,20 @@ public class SettingsTests(WpfThread wpf)
                 window.Show();
                 await TestDialog.Idle();
                 TestDialog.Invoke(window.SettingsButton);
+                controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Speakers (EMBERTON II)", OutputStatus.Registered));
                 // Windows doesn't let a window be larger than the screen, but its content can be measured at any size.
                 var root = (FrameworkElement)window.Content;
                 window.Width = Math.Min(width, 1000);
                 root.Width = width;
                 root.HorizontalAlignment = HorizontalAlignment.Left;
+                (root.Height, root.VerticalAlignment) = (width / 2 + 100, VerticalAlignment.Top);
                 await TestDialog.Idle();
                 for (var i = 0; i < window.SettingsNav.Items.Count; i++)
                 {
                     window.SettingsNav.SelectedIndex = i;
                     await TestDialog.Idle();
+                    Snapshot(root, $"wide-{width}-{i}");
+                    Assert.InRange(window.SettingsOutput.ActualHeight, 10, 24); // One line.
                     var groups = window.SettingsGroups;
                     var places = Places(groups);
                     Assert.Equal(columns, places.Select(p => p.X).Distinct().Count());
@@ -148,7 +152,7 @@ public class SettingsTests(WpfThread wpf)
         return count;
     }
 
-    private static void Snapshot(MainWindow window, int index)
+    private static void Snapshot(FrameworkElement window, string name)
     {
         if (Environment.GetEnvironmentVariable("AE_SETTINGS_SHOTS") is not string folder) return;
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight,
@@ -156,7 +160,7 @@ public class SettingsTests(WpfThread wpf)
         bitmap.Render(window);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        using var output = File.Create(Path.Combine(folder, $"settings-{window.Width}-{index}.png"));
+        using var output = File.Create(Path.Combine(folder, $"settings-{name}.png"));
         encoder.Save(output);
     }
 }

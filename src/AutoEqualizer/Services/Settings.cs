@@ -44,8 +44,11 @@ public sealed class Settings
     /// <summary>While listening, offer to ease the preset when a song already has a lot of what it adds.</summary>
     public bool SuggestEasing { get; set; } = true;
 
-    /// <summary>While listening, keep what was measured in each song on this PC.</summary>
-    public bool RememberSongs { get; set; } = true;
+    /// <summary>
+    /// While listening, keep what was measured in each song on this PC. <see cref="Load()"/> fills it in: on, except for
+    /// those who turned listening on before the app told them about this.
+    /// </summary>
+    public bool? RememberSongs { get; set; }
 
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }
@@ -82,13 +85,16 @@ public sealed class Settings
         try
         {
             if (File.Exists(path) && JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) is { } settings)
+            {
+                settings.RememberSongs ??= !settings.ListenToSongs;
                 return settings;
+            }
         }
         catch (Exception)
         {
             // A corrupt settings file shouldn't stop the app from starting.
         }
-        return new Settings { LastTourVersion = "" };
+        return new Settings { LastTourVersion = "", RememberSongs = true };
     }
 
     public void Save()

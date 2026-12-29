@@ -556,15 +556,13 @@ public class SongTests(WpfThread wpf)
     });
 
     [Fact]
-    public Task Easing_goes_with_a_session_and_ends_the_comparison() => Run(async (state, controller, window) =>
+    public Task Easing_goes_with_a_session() => Run(async (state, controller, window) =>
     {
         state.ListenToSongs = true;
         Play(state, controller);
         Found(controller, Genre.Rock);
         await Hear(61, Long);
-        state.Bypassed = true;
         controller.AnswerOffer(EaseChoice.Ease);
-        Assert.False(state.Bypassed);
         Assert.Equal(Heard(controller), state.SessionGains); // The overlay shows these.
         const string phrase = "Late at night";
         controller.StartSession(new SoundSession(phrase, SoundAssistant.Suggest(phrase)!, 1));
@@ -572,6 +570,81 @@ public class SongTests(WpfThread wpf)
         Assert.Equal(Heard(controller), state.SessionGains);
         Assert.Equal(Heard(controller), window.MainEq.OutputGains);
     });
+
+    private static string Written(AutoEqController controller) =>
+        File.ReadAllText(Path.Combine(controller.Apo.ConfigDir!, ApoConfig.PresetFileName));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Accepting_during_a_comparison_plays_the_eased_preset(bool trueBypass) => Run(async (state, controller, _) =>
+    {
+        state.ApoState = ApoState.Ready;
+        state.TrueBypass = trueBypass;
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long);
+        await Task.Delay(350);
+        Assert.True(controller.SetBypass(true));
+        Assert.Contains("31 0.0;", Written(controller));
+
+        controller.Apo.WriteFilter = () => false; // Equalizer APO has the file open.
+        controller.AnswerOffer(EaseChoice.Ease);
+        Assert.True(state.Bypassed);
+        Assert.StartsWith("Couldn't", state.Status);
+        controller.Apo.WriteFilter = null;
+        controller.AnswerOffer(EaseChoice.Ease);
+        Assert.False(state.Bypassed);
+        Assert.Contains("Preset: Rock.", Written(controller));
+        Assert.Contains("31 1.0;", Written(controller));
+        await Task.Delay(400);
+        Assert.Contains("31 1.0;", Written(controller));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Easing_never_plays_the_rest_louder(bool smooth) => Run(async (state, controller, _) =>
+    {
+        state.ApoState = ApoState.Ready;
+        state.SmoothTransitions = smooth;
+        state.GenrePresets.Set(Genre.Rock, [12, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long with { Zones = [6, 0, 0, 0, 0, 0] });
+        controller.SetListening(true);
+        controller.SetListening(false);
+        Assert.Contains("Preamp: -13.0", Written(controller));
+        controller.AnswerOffer(EaseChoice.Ease);
+        for (var i = 0; i < 100 && controller.IsGlideActive; i++)
+        {
+            Assert.Contains("Preamp: -13.0", Written(controller));
+            await Task.Delay(20);
+        }
+        Assert.Contains("31 10.0;", Written(controller));
+        Assert.Contains("Preamp: -13.0", Written(controller));
+        Assert.True(controller.SetBypass(true));
+        Assert.True(controller.SetBypass(false));
+        Assert.Contains("Preamp: -13.0", Written(controller));
+    });
+
+    [Theory]
+    [InlineData("""{"ListenToSongs":true}""", false)] // Turned on before the app remembered songs.
+    [InlineData("""{"ListenToSongs":true,"RememberSongs":true}""", true)]
+    [InlineData("""{"RememberSongs":false}""", false)]
+    [InlineData("{}", true)]
+    public void Asks_before_remembering_for_those_who_listened_already(string json, bool remembers)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, json);
+            Assert.Equal(remembers, Settings.Load(path).RememberSongs);
+        }
+        finally { File.Delete(path); }
+    }
 
     [Fact]
     public Task A_late_album_brings_its_own_memory() => Run(async (state, controller, _) =>

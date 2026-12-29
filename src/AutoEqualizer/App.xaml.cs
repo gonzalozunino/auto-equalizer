@@ -62,7 +62,7 @@ public partial class App : Application
             VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
             ListenToSongs = _settings.ListenToSongs,
             SuggestEasing = _settings.SuggestEasing,
-            RememberSongs = _settings.RememberSongs,
+            RememberSongs = _settings.RememberSongs ?? true,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);

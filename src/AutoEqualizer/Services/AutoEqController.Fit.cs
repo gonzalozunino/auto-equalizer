@@ -130,7 +130,8 @@ public sealed partial class AutoEqController
         (_choice, _choiceBefore) = (choice is { } c ? (c, genre) : null, false);
         var saved = Remember();
         RefreshFit();
-        if (choice == EaseChoice.Ease && _state.Bypassed) _state.Bypassed = false; // To hear it.
+        // To hear it. If it can't be written now, A/B stays on and the status says why.
+        if (choice == EaseChoice.Ease && _state.Bypassed && !SetBypass(false)) return;
         if (!saved) SetStatusUnlessInCall("Couldn't save this for next time. It works for now.");
         else SetStatusUnlessInCall(choice switch
         {

@@ -30,6 +30,7 @@ public sealed partial class AutoEqController : IDisposable
     private Genre _glideGenre;
     private string _glideName = "";
     private double _glideExtraCut;
+    private double _glideCeiling = double.PositiveInfinity;
     private IReadOnlyList<double>? _glideAppliedGains;
     private readonly VolumeMemory _volume = new();
     private readonly OutputProfiles _profiles;
@@ -1087,15 +1088,28 @@ public sealed partial class AutoEqController : IDisposable
 
     private int _applyFailures;
 
+    /// <summary>
+    /// The highest pre-amp for the sound in use. Easing leaves room that the pre-amp would use to play everything else
+    /// louder, so it stays where it was before.
+    /// </summary>
+    private double PreampCeiling(EqPreset active)
+    {
+        if (EaseInUse is null) return active.Preamp;
+        var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse)[^1].After;
+        return Math.Min(active.Preamp, new EqPreset(_state.Genre, before).Preamp);
+    }
+
     private bool TrySwitchPlayback(bool bypass)
     {
         var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = bypass ? DefaultPresets.For(Genre.Flat) : _correction.Apply(active);
+        var ceiling = PreampCeiling(active);
+        var match = Math.Max(0, preset.LoudnessChange + preset.Preamp - (active.LoudnessChange + ceiling));
         var listening = _listening ? ListeningCut : 0;
         var written = bypass && _state.TrueBypass
             ? _apo.ApplyBypass("Bypass (0 dB)", listening)
             : _apo.Apply(preset, bypass ? "A/B original (level-matched)" : PlayingName,
-                listening + (bypass ? preset.MatchCut(active) : Math.Max(0, preset.Preamp - active.Preamp)));
+                listening + (bypass ? match : Math.Max(0, preset.Preamp - ceiling)));
         if (!written) return false;
         _applyTimer.Stop();
         _glideTimer.Stop();
@@ -1134,7 +1148,8 @@ public sealed partial class AutoEqController : IDisposable
         var basis = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
-        var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
+        var ceiling = PreampCeiling(basis);
+        var extraCut = Math.Max(0, preset.Preamp - ceiling);
         if (_listening) extraCut += ListeningCut;
         var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;
 
@@ -1147,7 +1162,9 @@ public sealed partial class AutoEqController : IDisposable
 
         _glideGenre = _state.Genre;
         _glideName = PlayingName;
-        _glideExtraCut = extraCut;
+        // Each step has its own pre-amp, so what easing holds back is worked out on the way.
+        _glideExtraCut = Math.Max(0, preset.Preamp - basis.Preamp);
+        _glideCeiling = EaseInUse is null ? double.PositiveInfinity : ceiling;
         _glideAppliedGains = appliedGains;
         if (!_glide.Start(preset.Gains, GlideNow()))
         {
@@ -1190,7 +1207,7 @@ public sealed partial class AutoEqController : IDisposable
         if (shouldWrite)
         {
             var step = new EqPreset(_glideGenre, gains);
-            if (_apo.Apply(step, _glideName, _glideExtraCut))
+            if (_apo.Apply(step, _glideName, Math.Max(_glideExtraCut, step.Preamp - _glideCeiling)))
             {
                 _glide.Commit(gains);
                 _hasWrittenApo = true;

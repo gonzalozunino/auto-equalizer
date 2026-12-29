@@ -678,10 +678,10 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
-                <DockPanel Width="204" Margin="0,0,0,10">
+                <DockPanel MinWidth="204" MaxWidth="280" Margin="0,0,0,10">
                     <StackPanel DockPanel.Dock="Bottom" Margin="20,12,14,10">
                         <TextBlock Text="Default output" Style="{StaticResource SettingHint}" />
-                        <TextBlock Text="{Binding Output.Name}" FontWeight="SemiBold" Margin="0,4,0,0" MaxHeight="56"
+                        <TextBlock Text="{Binding Output.Name}" x:Name="SettingsOutput" FontWeight="SemiBold" Margin="0,4,0,0"
                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Output.Name}" />
                     </StackPanel>
                     <ListBox x:Name="SettingsNav" SelectedIndex="0" Margin="16,8,14,8" BorderThickness="0" Background="Transparent"
