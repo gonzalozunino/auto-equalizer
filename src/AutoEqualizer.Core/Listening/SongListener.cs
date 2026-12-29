@@ -22,6 +22,10 @@ public sealed class SongListener
     private static readonly double[] TypicalBands = [.. BandEdges.Select(e => Sum(TypicalPower, e.From, e.To))];
     private static readonly double[] TypicalZones = [.. SongZone.All.Select(z => Sum(TypicalPower, z.From, z.To))];
 
+    private static readonly (double From, double To)[] DetailEdges =
+        [.. SongReading.DetailHz.Select(f => (f * Math.Pow(2, -1.0 / 6), f * Math.Pow(2, 1.0 / 6)))];
+    private static readonly double[] TypicalDetail = [.. DetailEdges.Select(e => Sum(TypicalPower, e.From, e.To))];
+
     private readonly Complex[] _buffer = new Complex[Size]; // Left in the real part, right in the imaginary one.
     private readonly Complex[] _work = new Complex[Size];
     private readonly double[] _power = new double[Half];
@@ -69,7 +73,10 @@ public sealed class SongListener
         var middle = zones.Order().ToArray();
         var level = (middle[2] + middle[3]) / 2;
         return new SongReading([.. bands.Select(b => b - level)], [.. zones.Select(z => z - level)],
-            20 * Math.Log10(Math.Max(_peak, 1e-9)) - Loudness(), Seconds >= SecondsForContrast ? Contrast() : null, Seconds);
+            20 * Math.Log10(Math.Max(_peak, 1e-9)) - Loudness(), Seconds >= SecondsForContrast ? Contrast() : null, Seconds)
+        {
+            Detail = [.. Against(TypicalDetail, i => DetailEdges[i]).Select(d => d - level)],
+        };
     }
 
     /// <summary>Integrated loudness in LUFS. It includes the player's own volume.</summary>

@@ -49,16 +49,21 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     /// The pre-amp when parametric filters play on top of the bands. Same rules as <see cref="Preamp"/>, with the peak
     /// and the loudness of both together.
     /// </summary>
-    public double PreampWith(ParametricEq filters)
+    public double PreampWith(ParametricEq? filters)
     {
-        if (filters.Filters.Count == 0) return Preamp;
+        if (filters is null || filters.Filters.Count == 0) return Preamp;
         var peak = filters.PeakDb(this);
-        var loudness = LoudnessChange + filters.LoudnessEffect(this, LoudnessShare);
-        return Math.Min(peak > 0 ? -peak - SafetyMargin : 0, TargetLoudness - loudness) - ComparisonCut;
+        return Math.Min(peak > 0 ? -peak - SafetyMargin : 0, TargetLoudness - LoudnessWith(filters)) - ComparisonCut;
     }
 
+    /// <summary><see cref="LoudnessChange"/> with parametric filters on top of the bands.</summary>
+    public double LoudnessWith(ParametricEq? filters) =>
+        LoudnessChange + (filters is null || filters.Filters.Count == 0 ? 0 : filters.LoudnessEffect(this, LoudnessShare));
+
     /// <summary>Additional attenuation for fair comparisons. Only the louder side changes.</summary>
-    public double MatchCut(EqPreset other) => Math.Max(0, LoudnessChange + Preamp - (other.LoudnessChange + other.Preamp));
+    /// <param name="filters">Filters that play on top of both.</param>
+    public double MatchCut(EqPreset other, ParametricEq? filters = null) =>
+        Math.Max(0, LoudnessWith(filters) + PreampWith(filters) - (other.LoudnessWith(filters) + other.PreampWith(filters)));
 }
 
 public static class EqBands

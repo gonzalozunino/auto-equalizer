@@ -35,6 +35,9 @@ public sealed class ParametricEq
     /// <summary>Gain of the whole chain at a frequency, in dB.</summary>
     public double ResponseDb(double hz, int sampleRate = 48000) => Filters.Sum(f => f.ResponseDb(hz, sampleRate));
 
+    /// <summary>Gain in dB of the filters plus the preset at a frequency.</summary>
+    public double ResponseDb(EqPreset preset, double hz) => BandsDb(preset, hz) + ResponseDb(hz);
+
     /// <summary>
     /// Highest point in dB of the filters plus the preset, or 0 if nothing is raised. It covers the whole digital
     /// spectrum: what nobody hears, below 20 Hz or above 20 kHz, clips too.

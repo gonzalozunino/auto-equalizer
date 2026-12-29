@@ -39,6 +39,10 @@ the shortcut off cancels the request. A recognized request can start a listening
 Both options use a speech model included in the app. Audio stays in memory on this computer and is discarded
 after processing. The app never saves or sends the recording. You can block it in **Windows Settings → Privacy & security → Microphone** and type instead.
 
+Questions about the playing song are answered from what was measured in it, on this computer. They need **Listen to your music**,
+and Sound Assistant asks before turning it on. **Copy for Equalizer APO** puts the song's title and the equalizer settings on the
+clipboard, only when you press it.
+
 Saving a suggested preset stores its name and equalizer settings.
 
 ## Listening to your music
@@ -54,7 +58,7 @@ that plays the music can be measured until that check. A call that you only list
 Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent.
 
 While **Remember songs on this PC** is on, AutoEqualizer keeps the songs it heard for a minute or more: title, artist, album,
-those totals, the genre and whether you eased the preset. It keeps up to 2,000 and never sends them. Next time the song
+those totals, the genre, whether you eased the preset and what you changed for that song with Sound Assistant. It keeps up to 2,000 and never sends them. Next time the song
 plays, it starts from there. **Forget all** in the same place deletes them, with the changes you accepted. If you turned on
 listening before this option existed, it starts off. With the option off, nothing new is saved and what was saved isn't used.
 
@@ -68,7 +72,7 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
 - `genre-choices.json`: the genres you set by hand for a song or an artist. Those songs aren't looked up online.
 - `genre-presets.json`: your changes to the sound of a genre.
 - `presets.json`: your own presets, including Default.
-- `song-memory.json`: what was measured in each song and your choice, if you listen to songs and remember them.
+- `song-memory.json`: what was measured in each song, your choice and the changes made only for it, if you listen to songs and remember them.
 - `settings.json`: your preferences.
 - `sound-profiles/`: saved My Sound corrections, intensity and on/off state, one file per Windows playback endpoint
   identified by its local GUID. Calibration does not record audio or store individual votes.

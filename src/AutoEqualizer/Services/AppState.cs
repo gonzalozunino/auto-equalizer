@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 
 namespace AutoEqualizer.Services;
@@ -55,6 +56,7 @@ public sealed class AppState : INotifyPropertyChanged
     private int _rememberedSongs;
     private SongFit _fit = SongFit.None;
     private SongFit? _easing;
+    private SongFix? _songFix;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -128,7 +130,8 @@ public sealed class AppState : INotifyPropertyChanged
         get
         {
             var gains = _previewGains is null && _easing?.Ease is { } ease ? Gains.Zip(ease.Change, (gain, change) => gain + change).ToArray() : Gains;
-            return SessionInUse?.Apply(gains) ?? gains;
+            gains = SessionInUse?.Apply(gains) ?? gains;
+            return _previewGains is null && _songFix is { } fix ? fix.AtBands(gains) : gains;
         }
     }
 
@@ -322,8 +325,21 @@ public sealed class AppState : INotifyPropertyChanged
         }
     }
 
+    /// <summary>What Sound Assistant changed for a song, in the sound that plays. Between songs it's still the previous one's.</summary>
+    public SongFix? Fix
+    {
+        get => _songFix;
+        set
+        {
+            if (Set(ref _songFix, value)) OnPropertyChanged(nameof(SessionGains));
+        }
+    }
+
     /// <summary>The genre of the playing song isn't known yet, so the sound still has the previous song's change.</summary>
     public bool EasingIsPrevious => _easing is not null && _fit.Kind != FitKind.Eased;
+
+    /// <summary>The same for <see cref="Fix"/>.</summary>
+    public bool FixIsPrevious => _songFix is not null && _fit.Fix.Length == 0;
 
     /// <summary>What the line under the artist says about the song.</summary>
     public string SongLabel => _fit.Label ?? _ear.Label;

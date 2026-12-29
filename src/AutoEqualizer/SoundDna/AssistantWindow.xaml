@@ -32,27 +32,68 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="Pill" TargetType="Button">
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Margin" Value="4" />
-            <Setter Property="FontSize" Value="14" />
+        <!-- The moments inside the box -->
+        <Style x:Key="Moment" TargetType="Button">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="FontSize" Value="13.5" />
             <Setter Property="Foreground" Value="#E4E4EA" />
-            <Setter Property="BorderBrush" Value="#45434F" />
+            <Setter Property="Background" Value="#383642" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="18" Padding="15,0" Background="Transparent" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                        <Border x:Name="Bd" CornerRadius="8" Padding="10,0" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="Transparent">
                             <ContentPresenter VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#302E38" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#474552" /></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#FFFFFF" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <!-- A question about the playing song -->
+        <Style x:Key="Question" TargetType="Button">
+            <Setter Property="Height" Value="52" />
+            <Setter Property="Foreground" Value="#F3F3F5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8" Padding="12,0" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                            <DockPanel>
+                                <Path DockPanel.Dock="Right" Data="M1.5,1 L6.5,6 L1.5,11" Stroke="#B4B4C0" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" VerticalAlignment="Center" />
+                                <Path DockPanel.Dock="Left" Width="30" Height="20" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                      Stroke="{TemplateBinding BorderBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      VerticalAlignment="Center" Margin="0,0,14,0" />
+                                <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#3A3957" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#FFFFFF" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Quoted" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Foreground" Value="#B4B4C0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,16,0,0" />
+        </Style>
+        <Style x:Key="AnswerTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
         </Style>
         <Style x:Key="LevelBar" TargetType="Rectangle">
             <Setter Property="Width" Value="3" />
@@ -137,6 +178,12 @@
                                         <Rectangle Style="{StaticResource LevelBar}" Fill="#B592FA" />
                                         <Rectangle Style="{StaticResource LevelBar}" Fill="#E66EDC" />
                                     </StackPanel>
+                                    <StackPanel x:Name="Moments" Orientation="Horizontal" Margin="-8,0,0,0">
+                                        <Button Style="{StaticResource Moment}" Content="Dinner with friends" Click="OnExample" />
+                                        <Button Style="{StaticResource Moment}" Content="Working" Click="OnExample" />
+                                        <Button Style="{StaticResource Moment}" Content="Late at night" Click="OnExample" />
+                                        <Button Style="{StaticResource Moment}" Content="House party" Click="OnExample" />
+                                    </StackPanel>
                                     <TextBlock x:Name="Context" FontSize="13" Foreground="#B4B4C0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                AutomationProperties.LiveSetting="Polite" />
                                 </DockPanel>
@@ -153,12 +200,17 @@
 
                     <!-- Until there is a suggestion -->
                     <StackPanel x:Name="Start">
-                        <WrapPanel HorizontalAlignment="Center" Margin="0,12,0,0">
-                            <Button Style="{StaticResource Pill}" Content="Dinner with friends" Click="OnExample" />
-                            <Button Style="{StaticResource Pill}" Content="Working" Click="OnExample" />
-                            <Button Style="{StaticResource Pill}" Content="Late at night" Click="OnExample" />
-                            <Button Style="{StaticResource Pill}" Content="House party" Click="OnExample" />
-                        </WrapPanel>
+                        <Border x:Name="Questions" Background="#2B2A3D" CornerRadius="12" Padding="6,12,6,6" Margin="0,18,0,0" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="QuestionsTitle" FontSize="13" Foreground="#C9C9FF" TextTrimming="CharacterEllipsis" Margin="13,0,13,6" />
+                                <Button x:Name="BoomyButton" Style="{StaticResource Question}" BorderBrush="#60CDFF" Content="Why does this sound boomy?" Click="OnQuestion">
+                                    <Button.Tag><PathGeometry Figures="M1,10 C5,-1 10,-1 15,10 S25,21 29,10" /></Button.Tag>
+                                </Button>
+                                <Button x:Name="HarshButton" Style="{StaticResource Question}" BorderBrush="#E66EDC" Content="Why does this sound harsh?" Click="OnQuestion">
+                                    <Button.Tag><PathGeometry Figures="M1,10 L4,2 8,18 12,2 16,18 20,2 24,18 27,10" /></Button.Tag>
+                                </Button>
+                            </StackPanel>
+                        </Border>
                         <TextBlock Text="Your voice and words stay on this PC" FontSize="13" Foreground="#B4B4C0" TextAlignment="Center" Margin="0,16,0,0" />
                     </StackPanel>
 
@@ -189,6 +241,101 @@
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <ui:Button x:Name="PresetButton" Content="Edit as new preset" Click="OnPreset" />
                             <ui:Button x:Name="UseButton" Margin="10,0,0,0" Appearance="Primary" Content="Use for this session" Click="OnUse" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- A question about the song that can't be answered yet -->
+                    <StackPanel x:Name="Waiting" Visibility="Collapsed">
+                        <TextBlock x:Name="WaitingAsked" Style="{StaticResource Quoted}" />
+                        <TextBlock x:Name="WaitingTitle" Style="{StaticResource AnswerTitle}" />
+                        <TextBlock x:Name="WaitingText" FontSize="14.5" LineHeight="21" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <StackPanel x:Name="HeardPanel" Margin="0,16,0,0">
+                            <ProgressBar x:Name="Heard" Maximum="1" Height="6" Foreground="#8C8CFF" AutomationProperties.Name="How much of the song was heard" />
+                            <TextBlock x:Name="HeardText" FontSize="13" Foreground="#B4B4C0" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <StackPanel x:Name="OffButtons" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                            <ui:Button x:Name="NotNowButton" Content="Not now" Click="OnNotNow" />
+                            <ui:Button x:Name="TurnOnButton" Margin="10,0,0,0" Appearance="Primary" Content="Turn on" Click="OnTurnOn" />
+                        </StackPanel>
+                        <ui:Button x:Name="HearAgainButton" HorizontalAlignment="Right" Margin="0,18,0,0" Content="Try again" Click="OnHearAgain" />
+                    </StackPanel>
+
+                    <!-- The answer about the song -->
+                    <StackPanel x:Name="Answer" Visibility="Collapsed">
+                        <TextBlock x:Name="Asked" Style="{StaticResource Quoted}" />
+                        <TextBlock x:Name="Headline" Style="{StaticResource AnswerTitle}" />
+                        <StackPanel x:Name="Reasons" Margin="0,10,0,0" />
+                        <StackPanel x:Name="FixPanel">
+                            <Border Background="#26262F" Padding="14,12,14,8" CornerRadius="10" Margin="0,7,0,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Line X2="22" Y1="1" Y2="1" Stroke="#C1BECD" StrokeThickness="2" StrokeDashArray="3 1.5" VerticalAlignment="Center" />
+                                            <TextBlock Text="Now" FontSize="13" Foreground="#C8C8D2" Margin="7,0,15,0" />
+                                            <Line X2="22" Y1="1.5" Y2="1.5" Stroke="#8C8CFF" StrokeThickness="3" VerticalAlignment="Center" />
+                                            <TextBlock Text="With the change" FontSize="13" Foreground="#C8C8D2" Margin="7,0,0,0" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="Plan" FontSize="15" FontWeight="SemiBold" Foreground="#C9C9FF" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <controls:FilterCurve x:Name="SongCurve" Height="146" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <DockPanel Margin="0,12,0,0">
+                                <ui:Button x:Name="SongBefore" Content="Before" Click="OnBefore" />
+                                <ui:Button x:Name="SongAfter" Content="After" Margin="8,0,12,0" Click="OnAfter" />
+                                <TextBlock x:Name="SongPercent" DockPanel.Dock="Right" Width="44" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider x:Name="SongStrength" DockPanel.Dock="Right" Width="140" Minimum="0" Maximum="100" Value="100" Margin="12,0,0,0" VerticalAlignment="Center"
+                                        IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="Intensity of the change" ValueChanged="OnSongStrength" />
+                                <TextBlock DockPanel.Dock="Right" Text="Intensity" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SongNotice" Text="Same loudness" FontSize="13" VerticalAlignment="Center" Foreground="#B4B4C0" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </DockPanel>
+                            <Border BorderBrush="#34323D" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <Button x:Name="FiltersToggle" Height="28" HorizontalAlignment="Left" Foreground="#B9B9FF" Cursor="Hand" Click="OnFilters"
+                                            AutomationProperties.Name="{Binding Text, ElementName=FiltersToggleText}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="0,0,6,0"><ContentPresenter VerticalAlignment="Center" /></Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#302E38" /></Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path x:Name="FiltersChevron" Width="10" Height="10" Data="M3,1 L7,5 L3,9" Stroke="#B9B9FF" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="FiltersToggleText" Text="Show the filters" FontSize="14" Margin="8,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <StackPanel x:Name="FiltersPanel" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <Grid Margin="0,0,0,5" TextElement.Foreground="#B4B4C0" TextElement.FontSize="13">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition /><ColumnDefinition Width="70" /><ColumnDefinition Width="90" /><ColumnDefinition Width="80" /><ColumnDefinition Width="50" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="What it does" />
+                                            <TextBlock Grid.Column="1" Text="Type" />
+                                            <TextBlock Grid.Column="2" Text="Frequency" TextAlignment="Right" />
+                                            <TextBlock Grid.Column="3" Text="Gain" TextAlignment="Right" />
+                                            <TextBlock Grid.Column="4" Text="Q" TextAlignment="Right" />
+                                        </Grid>
+                                        <StackPanel x:Name="FilterRows" />
+                                        <DockPanel Margin="0,8,0,0">
+                                            <ui:Button x:Name="CopyButton" DockPanel.Dock="Right" Margin="14,0,0,0" Content="Copy for Equalizer APO" Click="OnCopy" />
+                                            <TextBlock x:Name="PreampText" FontSize="13" Foreground="#C8C8D2" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <DockPanel Margin="0,12,0,0">
+                                <ui:Button x:Name="KeepButton" DockPanel.Dock="Right" Margin="14,0,0,0" Appearance="Primary" Content="Use for this song" Click="OnKeep" />
+                                <TextBlock x:Name="KeepText" FontSize="13.5" Foreground="#C8C8D2" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            </DockPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="NormalButtons" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,13,0,0">
+                            <ui:Button x:Name="TryLessButton" Content="Try less bass" Click="OnTryLess" />
+                            <ui:Button x:Name="TuneButton" Margin="10,0,0,0" Appearance="Primary" Content="Tune with My Sound" Click="OnTune" />
                         </StackPanel>
                     </StackPanel>
                 </StackPanel>

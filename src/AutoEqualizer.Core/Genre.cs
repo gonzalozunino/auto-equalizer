@@ -26,6 +26,14 @@ public static class GenreInfo
         _ => genre.ToString(),
     };
 
+    /// <summary>The genre's music in the middle of a sentence: "other rock songs".</summary>
+    public static string InSentence(this Genre genre) => genre switch
+    {
+        Genre.RnB => "R&B",
+        Genre.Latin => "Latin",
+        _ => genre.DisplayName().ToLowerInvariant(),
+    };
+
     /// <summary>Genres offered to the user, in display order (Flat last).</summary>
     public static IReadOnlyList<Genre> All { get; } =
     [

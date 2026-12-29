@@ -1,5 +1,6 @@
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Core.Parametric;
 using Xunit;
 
 namespace AutoEqualizer.Core.Tests.Listening;
@@ -39,6 +40,39 @@ public sealed class SongMemoryTests : IDisposable
     }
 
     [Fact]
+    public void Remembers_the_detail_and_the_change()
+    {
+        var fix = new SongFix("Rock", new(SongTopic.Boomy, [new(FilterType.Peak, 90, -3, 1.4), new(FilterType.Peak, 220, -1, 1)]),
+            new(SongTopic.Harsh, [new(FilterType.Peak, 3400, -2.5, 1.4)]));
+        double[] detail = [.. SongReading.DetailHz.Select((_, i) => i / 10.0)];
+        new SongMemory(File).Set(Song("Paper Lanterns"), new RememberedSong(Reading with { Detail = detail }, Fix: fix));
+        var song = new SongMemory(File).For(Song("Paper Lanterns"))!;
+        Assert.Equal(detail, song.Reading.Detail);
+        Assert.True(fix.SameAs(song.Fix));
+        Assert.Null(song.Choice);
+    }
+
+    [Theory]
+    [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[[90,3,1.4]]}}""")] // Raises.
+    [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[[90,-20,1.4]]}}""")]
+    [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[[90,-3]]}}""")]
+    [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[null]}}""")]
+    [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[]}}""")]
+    [InlineData("""{"Preset":"Rock","Low":{"Topic":"Harsh","Filters":[[90,-3,1.4]]}}""")]
+    [InlineData("""{"Preset":null,"Low":{"Topic":"Boomy","Filters":[[90,-3,1.4]]}}""")]
+    [InlineData("""{"Preset":"Rock"}""")]
+    public void Ignores_a_change_it_couldnt_have_made(string fix)
+    {
+        System.IO.File.WriteAllText(File, $$"""[{"Song":"a|the night trams|","Bands":[1,0,0,0,0,0,0,0,0,0],"Zones":[0,0,0,0,0,0],"Seconds":70,"Fix":{{fix}},"Detail":[1]}]""");
+        var memory = new SongMemory(File);
+        Assert.Equal(1, memory.Count);
+        Assert.Contains("\"Fix\"", System.IO.File.ReadAllText(File));
+        memory.Set(Song("b"), new RememberedSong(Reading));
+        Assert.Contains("\"Fix\":null", System.IO.File.ReadAllText(File));
+        Assert.DoesNotContain("Filters", System.IO.File.ReadAllText(File));
+    }
+
+    [Fact]
     public void Ignores_what_it_cant_use()
     {
         System.IO.File.WriteAllText(File, """
@@ -56,9 +90,11 @@ public sealed class SongMemoryTests : IDisposable
     {
         var memory = new SongMemory();
         memory.Set(Song("Answered"), new RememberedSong(Reading, EaseChoice.Keep, Genre.Rock));
+        memory.Set(Song("Changed"), new RememberedSong(Reading, Fix: new SongFix("Rock", new(SongTopic.Boomy, [new(FilterType.Peak, 90, -3, 1.4)]))));
         for (var i = 0; i <= SongMemory.Limit; i++) memory.Set(Song($"Song {i}"), new RememberedSong(Reading));
         Assert.Equal(SongMemory.Limit, memory.Count);
         Assert.NotNull(memory.For(Song("Answered")));
+        Assert.NotNull(memory.For(Song("Changed")));
         Assert.Null(memory.For(Song("Song 1")));
 
         memory = new SongMemory();

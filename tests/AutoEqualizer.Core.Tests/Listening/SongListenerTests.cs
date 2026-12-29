@@ -51,6 +51,16 @@ public class SongListenerTests
     }
 
     [Theory]
+    [InlineData(45)] [InlineData(90)] [InlineData(180)] [InlineData(350)] [InlineData(3400)] [InlineData(8000)]
+    public void Finds_where_a_zone_has_the_most(double hz)
+    {
+        var reading = Hear(Music(21, f => 6 * Math.Exp(-Math.Pow(Math.Log2(f / hz) / 0.35, 2)))).Read()!;
+        Assert.InRange(reading.Strongest(hz / 1.8, hz * 1.8) / hz, 0.84, 1.19); // Within a quarter of an octave.
+        var typical = Hear(Music(21)).Read()!;
+        Assert.All(typical.Detail!.Skip(2).SkipLast(1), d => Assert.InRange(d, -3, 3));
+    }
+
+    [Theory]
     [InlineData(0, 3)] [InlineData(1, 3)] [InlineData(2, 3)] [InlineData(3, 3)] [InlineData(4, 3)] [InlineData(5, 3)]
     [InlineData(0, -3)] [InlineData(1, -3)] [InlineData(2, -3)] [InlineData(3, -3)] [InlineData(4, -3)] [InlineData(5, -3)]
     public void Finds_a_3_dB_change_in_its_zone_and_only_there(int zone, double db)

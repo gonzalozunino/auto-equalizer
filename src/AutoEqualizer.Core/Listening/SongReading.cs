@@ -8,6 +8,24 @@ namespace AutoEqualizer.Core.Listening;
 /// <param name="Seconds">How much music was heard, without silences.</param>
 public sealed record SongReading(IReadOnlyList<double> Bands, IReadOnlyList<double> Zones, double PeakOverLoudness, double? Contrast, double Seconds)
 {
+    /// <summary>The frequencies of <see cref="Detail"/>: six per octave, from 25 Hz to 16 kHz.</summary>
+    public static IReadOnlyList<double> DetailHz { get; } = [.. Enumerable.Range(0, 57).Select(i => 25 * Math.Pow(2, i / 6.0))];
+
+    /// <summary>
+    /// The difference from typical music around each of <see cref="DetailHz"/>, a third of an octave wide, or null if the
+    /// reading was saved before it was measured. It tells where in a zone the song has the most.
+    /// </summary>
+    public IReadOnlyList<double>? Detail { get; init; }
+
+    /// <summary>Where the song stands out most from typical music between two frequencies, in Hz.</summary>
+    public double Strongest(double from, double to)
+    {
+        // Without the detail, the equalizer bands give a rougher answer.
+        var (at, db) = Detail is { } detail ? (DetailHz, detail) : (EqBands.Frequencies.Select(hz => (double)hz).ToArray(), Bands);
+        var inside = Enumerable.Range(0, at.Count).Where(i => at[i] >= from && at[i] <= to).ToArray();
+        return inside.Length == 0 ? Math.Sqrt(from * to) : at[inside.MaxBy(i => db[i])];
+    }
+
     /// <summary>The one or two things that stand out most.</summary>
     public string Headline
     {

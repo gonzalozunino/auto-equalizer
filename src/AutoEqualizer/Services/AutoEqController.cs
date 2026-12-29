@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Parametric;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using Windows.Media.Devices;
@@ -32,6 +33,7 @@ public sealed partial class AutoEqController : IDisposable
     private double _glideExtraCut;
     private double _glideCeiling = double.PositiveInfinity;
     private IReadOnlyList<double>? _glideAppliedGains;
+    private ParametricEq? _glideFilters;
     private readonly VolumeMemory _volume = new();
     private readonly OutputProfiles _profiles;
     private readonly LatestJob _outputCheck = new();
@@ -250,14 +252,15 @@ public sealed partial class AutoEqController : IDisposable
 
     private EqPreset CurrentPreset => new(LearnedGenre ?? _state.Genre, _state.Gains);
 
-    // The song can change while the assistant is open, so what easing held back goes with the basis it gave.
-    private (double[]? Basis, double Cut) _heldBack;
+    // The song can change while the assistant is open, so what was changed for it goes with the basis it gave.
+    private (double[]? Basis, double Cut, ParametricEq? Filters) _heldBack;
 
     public double[] SessionBasis()
     {
         var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
         var preset = EqPreset.Create(_state.Genre, basis);
-        _heldBack = (basis, preset.Preamp - PreampCeiling(preset, session: null));
+        var filters = FixInUse?.Filters;
+        _heldBack = (basis, preset.PreampWith(filters) - PreampCeiling(preset, filters, session: null), filters);
         return basis;
     }
 
@@ -272,19 +275,22 @@ public sealed partial class AutoEqController : IDisposable
     public bool CompareSuggestion(double[] basis, double[] suggested, bool after)
     {
         if (!CanCalibrate) return false;
-        if (!_comparing)
-        {
-            _comparing = true;
-            if (_state.Bypassed) _state.Bypassed = false;
-            UpdateMonitor();
-        }
+        BeginComparing();
         // Both curves already include My Sound and low-volume compensation.
         var original = EqPreset.Create(Genre.Flat, basis);
         var changed = EqPreset.Create(Genre.Flat, suggested);
         var (play, other) = after ? (changed, original) : (original, changed);
         // Both sides are as quiet as the eased sound that was playing, so only the tone changes.
-        var heldBack = ReferenceEquals(basis, _heldBack.Basis) ? _heldBack.Cut : 0;
-        return _apo.Apply(play, "Sound assistant", play.MatchCut(other) + heldBack);
+        var (heldBack, filters) = ReferenceEquals(basis, _heldBack.Basis) ? (_heldBack.Cut, _heldBack.Filters) : (0, null);
+        return _apo.Apply(play, "Sound assistant", play.MatchCut(other, filters) + heldBack, filters);
+    }
+
+    private void BeginComparing()
+    {
+        if (_comparing) return;
+        _comparing = true;
+        if (_state.Bypassed) _state.Bypassed = false;
+        UpdateMonitor();
     }
 
     public void EndSuggestion()
@@ -1055,6 +1061,7 @@ public sealed partial class AutoEqController : IDisposable
         return true;
     }
 
+    /// <summary>The ten bands that play. The filters of <see cref="FixInUse"/> go on top.</summary>
     private IReadOnlyList<SoundLayer> ActiveLayers() =>
         _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse);
 
@@ -1066,7 +1073,7 @@ public sealed partial class AutoEqController : IDisposable
             var flat = DefaultPresets.For(Genre.Flat).Gains;
             return [new SoundLayer(SoundLayerKind.Preset, flat, flat)];
         }
-        return ActiveLayers();
+        return _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse, FixInUse);
     }
 
     /// <summary><see cref="Layers"/> or <see cref="Volume"/> may be different now.</summary>
@@ -1100,34 +1107,38 @@ public sealed partial class AutoEqController : IDisposable
     private int _applyFailures;
 
     /// <summary>
-    /// The highest pre-amp for the sound in use. Easing leaves room that the pre-amp would use to play everything else
-    /// louder, so it stays where it was before.
+    /// The highest pre-amp for the sound in use. What is lowered for a song leaves room that the pre-amp would use to play
+    /// everything else louder, so it stays where it was before.
     /// </summary>
-    private double PreampCeiling(EqPreset active, SoundSession? session)
+    private double PreampCeiling(EqPreset active, ParametricEq? filters, SoundSession? session)
     {
-        if (EaseInUse is null) return active.Preamp;
+        if (EaseInUse is null && filters is null) return active.Preamp;
         var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, session)[^1].After;
-        return Math.Min(active.Preamp, new EqPreset(_state.Genre, before).Preamp);
+        return Math.Min(active.PreampWith(filters), new EqPreset(_state.Genre, before).Preamp);
     }
+
+    /// <summary>The gains to show as what plays, or null if the preset says it all.</summary>
+    private IReadOnlyList<double>? Shown(EqPreset preset) => FixInUse is { } fix ? fix.AtBands(preset.Gains)
+        : _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;
 
     private bool TrySwitchPlayback(bool bypass)
     {
         var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = bypass ? DefaultPresets.For(Genre.Flat) : _correction.Apply(active);
-        var ceiling = PreampCeiling(active, _state.SessionInUse);
-        var match = Math.Max(0, preset.LoudnessChange + preset.Preamp - (active.LoudnessChange + ceiling));
+        var filters = FixInUse?.Filters;
+        var ceiling = PreampCeiling(active, filters, _state.SessionInUse);
+        var match = Math.Max(0, preset.LoudnessChange + preset.Preamp - (active.LoudnessWith(filters) + ceiling));
         var listening = _listening ? ListeningCut : 0;
         var written = bypass && _state.TrueBypass
             ? _apo.ApplyBypass("Bypass (0 dB)", listening)
             : _apo.Apply(preset, bypass ? "A/B original (level-matched)" : PlayingName,
-                listening + (bypass ? match : Math.Max(0, preset.Preamp - ceiling)));
+                listening + (bypass ? match : Math.Max(0, preset.PreampWith(filters) - ceiling)), bypass ? null : filters);
         if (!written) return false;
         _applyTimer.Stop();
         _glideTimer.Stop();
         _glide.Snap(preset.Gains);
         _hasWrittenApo = true;
-        _state.AppliedGains = bypass || _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null
-            ? preset.Gains : null;
+        _state.AppliedGains = bypass ? preset.Gains : Shown(preset);
         ClearApplyFailure();
         return true;
     }
@@ -1159,27 +1170,29 @@ public sealed partial class AutoEqController : IDisposable
         var basis = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
-        var ceiling = PreampCeiling(basis, _state.SessionInUse);
-        var extraCut = Math.Max(0, preset.Preamp - ceiling);
+        var filters = FixInUse?.Filters;
+        var ceiling = PreampCeiling(basis, filters, _state.SessionInUse);
+        var extraCut = Math.Max(0, preset.PreampWith(filters) - ceiling);
         if (_listening) extraCut += ListeningCut;
-        var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;
+        var appliedGains = Shown(preset);
 
         var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
         if (snap)
         {
-            WriteNow(preset, PlayingName, extraCut, appliedGains);
+            WriteNow(preset, PlayingName, extraCut, appliedGains, filters);
             return;
         }
 
         _glideGenre = _state.Genre;
         _glideName = PlayingName;
         // Each step has its own pre-amp, so what easing holds back is worked out on the way.
-        _glideExtraCut = Math.Max(0, preset.Preamp - basis.Preamp);
-        _glideCeiling = EaseInUse is null ? double.PositiveInfinity : ceiling;
+        _glideExtraCut = Math.Max(0, preset.PreampWith(filters) - basis.PreampWith(filters));
+        _glideCeiling = EaseInUse is null && filters is null ? double.PositiveInfinity : ceiling;
+        _glideFilters = filters; // From the first step: only the bands glide.
         _glideAppliedGains = appliedGains;
         if (!_glide.Start(preset.Gains, GlideNow()))
         {
-            WriteNow(preset, PlayingName, extraCut, appliedGains);
+            WriteNow(preset, PlayingName, extraCut, appliedGains, filters);
             return;
         }
 
@@ -1189,11 +1202,12 @@ public sealed partial class AutoEqController : IDisposable
     private string PlayingName => _state.SpokenMode ? "Voice clarity" : _state.GenreName;
 
     /// <summary>Writes a preset at once, without a glide, and retries if the file is in use.</summary>
-    private void WriteNow(EqPreset preset, string name, double extraCut, IReadOnlyList<double>? appliedGains)
+    private void WriteNow(EqPreset preset, string name, double extraCut, IReadOnlyList<double>? appliedGains,
+        ParametricEq? filters = null)
     {
         _glideTimer.Stop();
         _glide.Snap(preset.Gains, committed: false);
-        if (!_apo.Apply(preset, name, extraCut))
+        if (!_apo.Apply(preset, name, extraCut, filters))
         {
             ScheduleApplyRetry();
             return;
@@ -1218,7 +1232,7 @@ public sealed partial class AutoEqController : IDisposable
         if (shouldWrite)
         {
             var step = new EqPreset(_glideGenre, gains);
-            if (_apo.Apply(step, _glideName, Math.Max(_glideExtraCut, step.Preamp - _glideCeiling)))
+            if (_apo.Apply(step, _glideName, Math.Max(_glideExtraCut, step.PreampWith(_glideFilters) - _glideCeiling), _glideFilters))
             {
                 _glide.Commit(gains);
                 _hasWrittenApo = true;
@@ -1267,7 +1281,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _glideTimer.Stop();
         var pendingWrite = _glide.IsActive || _glide.HasUnappliedTarget || pendingApply || _applyTimer.IsEnabled || _state.Bypassed || _applyFailures > 0;
-        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && _state.Fix == null && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var baseGains = (IReadOnlyList<double>?)_state.ActiveCustom?.Gains ?? _state.GenrePresets.GainsFor(_state.Genre);

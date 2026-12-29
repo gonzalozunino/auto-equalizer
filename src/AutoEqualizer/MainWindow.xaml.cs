@@ -480,8 +480,20 @@ public partial class MainWindow : FluentWindow
         var draft = _controller.DraftCurrent();
         var basis = _controller.SessionBasis();
         Genre? source = _state.ActiveCustom == null ? draft.Source : null;
+        var song = new SongHost
+        {
+            Track = () => _state.HasTrack && !_state.SpokenMode ? _state.TrackTitle : null,
+            Ask = _controller.Ask,
+            IsCurrent = _controller.IsCurrent,
+            Compare = _controller.CompareFix,
+            Keep = _controller.KeepFix,
+            TurnOn = () => _state.ListenToSongs = true,
+            Retry = _controller.ListenAgain,
+            CanTune = _controller.CanCalibrate,
+        };
         var dialog = new AssistantWindow(new AssistantHost
         {
+            Song = song,
             Preset = _state.GenreName,
             Track = _state.HasTrack ? _state.TrackTitle : null,
             Basis = basis,
@@ -494,9 +506,12 @@ public partial class MainWindow : FluentWindow
         {
             if (args.PropertyName == nameof(AppState.Output) ||
                 (args.PropertyName == nameof(AppState.InCall) && _state.InCall)) dialog.Close();
+            else if (args.PropertyName is nameof(AppState.Ear) or nameof(AppState.Fit) or nameof(AppState.TrackTitle) or nameof(AppState.HasTrack)
+                     or nameof(AppState.GenreName) or nameof(AppState.IsPlaying)) song.OnChanged();
         }
         _controller.AssistantOpen = true;
         _state.PropertyChanged += OnOutputChanged;
+        _controller.GenreChecked += song.OnChanged;
         try
         {
             if (dialog.ShowDialog() != true || dialog.Result is not { } session) return;
@@ -514,6 +529,8 @@ public partial class MainWindow : FluentWindow
             _state.PropertyChanged -= OnOutputChanged;
             _controller.SetListening(false);
             _controller.EndSuggestion();
+            _controller.GenreChecked -= song.OnChanged;
+            if (dialog.OpenMySound && _controller.CanCalibrate) OnCalibrate(sender, e);
         }
     }
 
@@ -658,6 +675,7 @@ public partial class MainWindow : FluentWindow
                 UpdateComparison();
                 break;
             case nameof(AppState.Easing):
+            case nameof(AppState.Fix):
             case nameof(AppState.PreviewGains):
                 UpdateComparison();
                 break;
@@ -950,16 +968,17 @@ public partial class MainWindow : FluentWindow
         DnaToolbar.Visibility = show && !why ? Visibility.Visible : Visibility.Collapsed;
         var session = _state.SessionInUse != null;
         SessionLegend.Visibility = session && !show && !why ? Visibility.Visible : Visibility.Collapsed;
-        var ease = _state.Easing is { Ease: { } eased } && !session && !show && _state.PreviewGains is null ? eased.Change : null;
-        EaseLegend.Visibility = ease != null && !why ? Visibility.Visible : Visibility.Collapsed;
-        if (ease != null)
+        var changed = (_state.Easing ?? (object?)_state.Fix) != null && !session && !show && _state.PreviewGains is null;
+        EaseLegend.Visibility = changed && !why ? Visibility.Visible : Visibility.Collapsed;
+        if (changed)
         {
-            EaseChanges.Text = _state.Easing!.Changes(" · ");
-            EaseName.Text = _state.EasingIsPrevious ? "Eased for the last song" : "Eased for this song";
+            EaseChanges.Text = string.Join(" · ", new[] { _state.Easing?.Changes(" · "), _state.Fix?.Label }.Where(t => t is not null));
+            var song = _state.EasingIsPrevious || _state.FixIsPrevious ? "the last song" : "this song";
+            EaseName.Text = _state.Fix is null ? $"Eased for {song}" : $"Changed for {song}";
         }
         // Without the comparison, only the session: the changes for this output would need explaining.
         MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains
-            : session || ease != null ? _state.SessionGains : null;
+            : session || changed ? _state.SessionGains : null;
         MainEq.Opacity = _state.HearingBypass && !why ? 0.45 : 1;
     }
 

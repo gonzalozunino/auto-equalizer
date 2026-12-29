@@ -25,4 +25,7 @@ public sealed class AssistantHost
 
     /// <summary>Turns the music down while the microphone listens, and back up.</summary>
     public required Action<bool> SetListening { get; init; }
+
+    /// <summary>For questions about the playing song, or null where they can't be answered.</summary>
+    public SongHost? Song { get; init; }
 }

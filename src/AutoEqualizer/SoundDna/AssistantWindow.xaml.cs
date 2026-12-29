@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Services;
 
 namespace AutoEqualizer.SoundDna;
 
@@ -15,6 +16,9 @@ public partial class AssistantWindow
 {
     private static readonly string[] Hints =
         ["Dinner with friends, keep it soft", "More bass, clearer vocals", "Working, I need to focus", "It sounds too harsh", "House party"];
+
+    private const string SongHint = "More bass, or why does this sound boomy?";
+    private readonly string[] _hintTexts = Hints;
 
     private static readonly Brush Lit = Frozen(0x4C, 0xC2, 0xFF), LitInk = Frozen(0x0B, 0x0B, 0x10),
         Unlit = Frozen(0x3A, 0x38, 0x43), UnlitInk = Frozen(0xB4, 0xB4, 0xC0), Listening = Frozen(0xB9, 0xB9, 0xFF),
@@ -43,12 +47,14 @@ public partial class AssistantWindow
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
         Curve.Gains = host.Basis;
         CurveNote.Text = $"Now on {host.Preset}. Dashed is without the session.";
-        Hint.Text = Hints[0];
         ShowContext();
+        if (host.Song != null) _hintTexts = [SongHint, .. Hints];
+        Hint.Text = _hintTexts[0];
         _hints = new DispatcherTimer(TimeSpan.FromSeconds(3.2), DispatcherPriority.Background, (_, _) =>
         {
-            if (Request.Text.Length == 0) Hint.Text = Hints[_hint = (_hint + 1) % Hints.Length];
+            if (Request.Text.Length == 0 && !ShowsFix) Hint.Text = _hintTexts[_hint = (_hint + 1) % _hintTexts.Length];
         }, Dispatcher) { IsEnabled = SystemParameters.ClientAreaAnimation };
+        StartSong();
         Loaded += (_, _) =>
         {
             if (host.Session is { } session)
@@ -161,6 +167,7 @@ public partial class AssistantWindow
             Request.Focus();
             return;
         }
+        if (AnswersSong(phrase)) return;
         var revision = ++_revision;
         var (suggestion, feedback) = await Task.Run(() =>
         {
@@ -172,7 +179,8 @@ public partial class AssistantWindow
         else
         {
             Clear();
-            ShowMessage(feedback);
+            ShowMessage(_host.Song != null && feedback == SoundAssistant.NoMatch
+                ? "I couldn’t match that to a sound. Try “why does this sound boomy?” or “more bass”." : feedback);
         }
     }
 
@@ -185,16 +193,24 @@ public partial class AssistantWindow
 
     // ---------- Suggestion ----------
 
+    /// <summary>One of the panels below the box: the start, a suggestion, or an answer about the song.</summary>
+    private void Show(FrameworkElement view)
+    {
+        foreach (var panel in new FrameworkElement[] { Start, Found, Waiting, Answer }) panel.Visibility = Shown(panel == view);
+        Heading.Visibility = Shown(view == Start || view == Found);
+        ShowContext();
+    }
+
     private void Show(SoundSuggestion suggestion)
     {
+        _answer = null;
         _suggestion = suggestion;
         _answered = Phrase;
         ShowMessage(null);
         Summary.Text = suggestion.Description;
         Heading.FontSize = 20;
         Heading.Margin = new Thickness(0, 0, 0, 12);
-        Start.Visibility = Visibility.Collapsed;
-        Found.Visibility = Visibility.Visible;
+        Show(Found);
         UseButton.Content = _host.Session == null ? "Use for this session" : "Update session";
         RefreshSend();
         UpdateCurve();
@@ -205,11 +221,12 @@ public partial class AssistantWindow
     private void Clear()
     {
         _suggestion = null;
+        _answer = null;
         _preview.Cancel();
         EndCompare();
         Curve.OutputGains = null;
-        Found.Visibility = Visibility.Collapsed;
-        Start.Visibility = Visibility.Visible;
+        Show(Start);
+        Hint.Text = _hintTexts[_hint];
         RefreshSend();
     }
 
@@ -240,7 +257,9 @@ public partial class AssistantWindow
 
     private void Preview()
     {
-        if (_closed || _suggestion == null || IsListening) return;
+        if (_closed || IsListening) return;
+        if (_answer != null) PreviewSong();
+        if (_suggestion == null) return;
         _comparing = true;
         Notice.Text = _host.Compare(UpdateCurve(), _after)
             ? $"Hearing {_host.Preset} {(_after ? "with" : "without")} the session"
@@ -382,20 +401,21 @@ public partial class AssistantWindow
         Hint.Text = "Say what you're listening for";
         Context.Text = text;
         Context.Foreground = Bright;
-        Level.Visibility = Visibility.Visible;
+        Moments.Visibility = Visibility.Collapsed;
+        Context.Visibility = Level.Visibility = Visibility.Visible;
         MicButton.Background = Listening;
         MicIcon.Visibility = Visibility.Collapsed;
         StopIcon.Visibility = Visibility.Visible;
         MicButton.ToolTip = "Stop listening";
         System.Windows.Automation.AutomationProperties.SetName(MicButton, "Stop listening");
-        PresetButton.IsEnabled = UseButton.IsEnabled = Before.IsEnabled = After.IsEnabled = false;
+        EnableAnswers(false);
         RefreshSend();
     }
 
     private void ShowQuiet()
     {
         Request.IsReadOnly = false;
-        Hint.Text = Hints[_hint];
+        Hint.Text = ShowsFix ? $"Adjust it, like “{LessWords}”" : _hintTexts[_hint];
         ShowContext();
         Level.Visibility = Visibility.Collapsed;
         MicButton.Background = Unlit;
@@ -403,14 +423,25 @@ public partial class AssistantWindow
         StopIcon.Visibility = Visibility.Collapsed;
         MicButton.ToolTip = "Say it instead";
         System.Windows.Automation.AutomationProperties.SetName(MicButton, "Say it instead");
-        PresetButton.IsEnabled = UseButton.IsEnabled = Before.IsEnabled = After.IsEnabled = true;
+        EnableAnswers(true);
         RefreshSend();
         Request.Focus();
     }
 
+    private void EnableAnswers(bool on)
+    {
+        PresetButton.IsEnabled = UseButton.IsEnabled = Before.IsEnabled = After.IsEnabled = SongBefore.IsEnabled = SongAfter.IsEnabled =
+            SongStrength.IsEnabled = TryLessButton.IsEnabled = TuneButton.IsEnabled = on;
+        if (_answer?.Report is not null && ShowsFix) ShowUse();
+    }
+
     private void ShowContext()
     {
-        Context.Text = _host.Track is { } track ? $"{track}, {_host.Preset}" : _host.Preset;
+        if (IsListening) return;
+        // At the start, the moments take its place.
+        Moments.Visibility = Start.Visibility;
+        Context.Visibility = Shown(Start.Visibility != Visibility.Visible);
+        Context.Text = _answer is { Track.Length: > 0, Kind: not SongAnswerKind.NoSong } answer ? $"{answer.Track}, {answer.Preset}" : _host.Track is { } track ? $"{track}, {_host.Preset}" : _host.Preset;
         Context.Foreground = Quiet;
     }
 

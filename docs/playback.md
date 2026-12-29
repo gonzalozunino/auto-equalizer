@@ -7,8 +7,10 @@
    its saved intensity. Disabling a profile keeps the calibration. Hiding the comparison only affects the UI.
 3. Apply the low-volume compensation if enabled.
 4. Add the Sound Assistant session, if there is one. Editing a preset leaves it out.
-5. Apply any temporary Adaptive EQ cuts. Recompute the safe preamp and cap it at the level before those cuts.
-6. Write the ten bands and preamp to Equalizer APO at 0.1 dB resolution. Skip an identical rendered file.
+5. Add the filters that Sound Assistant made for the playing song, if any. They are parametric, between the ten bands.
+   Editing a preset leaves them out.
+6. Apply any temporary Adaptive EQ cuts. Recompute the safe preamp and cap it at the level before those cuts.
+7. Write the ten bands, the filters and the preamp to Equalizer APO at 0.1 dB resolution. Skip an identical rendered file.
 
 A detected call replaces this whole path with a flat preset, and so does A/B. A call comes first. With voice clarity on,
 the speech curve takes the place of the preset in step 1.
@@ -108,6 +110,32 @@ something than most, and the preset adds more of it, the app offers to take part
 - **The answer** is for that song and genre, and `SongMemory` keeps it on the PC. The preset itself doesn't change.
   An unknown genre, a preset of your own, Flat and spoken content are never compared.
 - **Not proven by ear.** The rule was checked against measurements, not with blind listening.
+
+### Asking about a song
+
+"Why does this sound boomy?" or "why does this sound harsh?" gets an answer from the same measurements. `SongQuestion`
+recognizes the question, `SongReport` works out the answer and `AutoEqController.Ask` puts in what is playing.
+
+- **Questions.** Boomy, muddy or harsh, in many wordings. Every word must be known: "make it sound boomy" and "why isn't
+  this boomy?" ask for the opposite, so anything unfamiliar is left to the rest of the assistant.
+- **The song.** Its zone against its genre's range, or against typical music (3 dB) when the genre has no range. It needs the
+  same minute of music as easing. Boomy looks at bass and sub, muddy at low mids, harsh at presence and brilliance.
+- **Where.** The listener also keeps the difference from typical music at 57 points, six per octave and a third of an octave
+  wide, so the answer can say "strongest near 90 Hz".
+- **The equalizer.** What the preset adds there, after easing, and My Sound, the low-volume boost and the session if they add to it.
+- **The speaker.** The app can't hear it, and says so.
+- **Filters.** A peak where the song has the most (Q 1.4) takes off half of what the song has over the range plus what the preset and
+  the session add, from 1.5 to 4 dB. A second one beside it (Q 1) takes a third of that, unless the song is already thin
+  there. What My Sound and the low-volume boost add isn't counted: it makes up for the speaker and the ear.
+  They only lower, never by more than 6 dB, and the pre-amp doesn't rise. These numbers are design choices, not validated by ear.
+- **A song that isn't the cause.** It says so and changes nothing. Less bass is still one click away, at 2 dB.
+- **Follow-ups.** "A bit less bass" and "bring some bass back" move the change by steps, at most two each way. "A bit less" alone could
+  mean either, so it asks. `SongQuestionTests` checks that no known way of asking goes in the opposite direction; the
+  phrases were written by the developers, not collected from users.
+- **Before and After** play at the same loudness: only the louder side is lowered.
+- **Use for this song** keeps the filters in `SongMemory` for that song and that preset. One change for the low end and one for
+  the highs. Undo takes it back. Easing isn't offered on top. Between songs it stays until the next one's genre is known.
+- **Copy for Equalizer APO** gives the whole sound as text, with the bands, the filters and the pre-amp.
 
 ## Calls
 
