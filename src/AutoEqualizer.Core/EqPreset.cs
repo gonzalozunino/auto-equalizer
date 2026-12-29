@@ -1,3 +1,5 @@
+using AutoEqualizer.Core.Parametric;
+
 namespace AutoEqualizer.Core;
 
 /// <summary>A 10-band graphic EQ setting. Gains are in dB, one per <see cref="EqBands.Frequencies"/>.</summary>
@@ -42,6 +44,18 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     /// above the rest of its bands needs that, and then it plays quieter.
     /// </summary>
     public double Preamp => Math.Min(Headroom > 0 ? -Headroom - SafetyMargin : 0, TargetLoudness - LoudnessChange) - ComparisonCut;
+
+    /// <summary>
+    /// The pre-amp when parametric filters play on top of the bands. Same rules as <see cref="Preamp"/>, with the peak
+    /// and the loudness of both together.
+    /// </summary>
+    public double PreampWith(ParametricEq filters)
+    {
+        if (filters.Filters.Count == 0) return Preamp;
+        var peak = filters.PeakDb(this);
+        var loudness = LoudnessChange + filters.LoudnessEffect(this, LoudnessShare);
+        return Math.Min(peak > 0 ? -peak - SafetyMargin : 0, TargetLoudness - loudness) - ComparisonCut;
+    }
 
     /// <summary>Additional attenuation for fair comparisons. Only the louder side changes.</summary>
     public double MatchCut(EqPreset other) => Math.Max(0, LoudnessChange + Preamp - (other.LoudnessChange + other.Preamp));

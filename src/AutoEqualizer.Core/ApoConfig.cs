@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AutoEqualizer.Core.Parametric;
 
 namespace AutoEqualizer.Core;
 
@@ -32,16 +33,20 @@ public static class ApoConfig
         return SafeFileWriter.Write(path, text);
     }
 
-    /// <summary>The preset file: a pre-amp cut (same loudness for every preset, no clipping) and a graphic EQ.</summary>
-    public static string RenderPreset(EqPreset preset, string? name = null, double extraCutDb = 0)
+    /// <summary>
+    /// The preset file: a pre-amp cut (same loudness for every preset, no clipping), a graphic EQ and, if given,
+    /// parametric filters on top of it.
+    /// </summary>
+    public static string RenderPreset(EqPreset preset, string? name = null, double extraCutDb = 0, ParametricEq? filters = null)
     {
         if (!double.IsFinite(extraCutDb) || extraCutDb < 0) throw new ArgumentOutOfRangeException(nameof(extraCutDb));
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
         sb.AppendLine($"# Written by AutoEqualizer. Preset: {name ?? preset.Genre.DisplayName()}. Changes here are overwritten.");
-        sb.AppendLine(string.Create(inv, $"Preamp: {preset.Preamp - extraCutDb:0.0} dB"));
+        sb.AppendLine(string.Create(inv, $"Preamp: {(filters is null ? preset.Preamp : preset.PreampWith(filters)) - extraCutDb:0.0} dB"));
         var bands = EqBands.Frequencies.Select((hz, i) => string.Create(inv, $"{hz} {preset.Gains[i]:0.0}"));
         sb.AppendLine("GraphicEQ: " + string.Join("; ", bands));
+        foreach (var filter in filters?.Filters ?? []) sb.AppendLine(filter.Render());
         return sb.ToString();
     }
 
