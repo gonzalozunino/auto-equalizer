@@ -1,3 +1,4 @@
+using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
 
 namespace AutoEqualizer.Services;
@@ -15,9 +16,13 @@ public sealed partial class AutoEqController
         (player, listener, report, failed) => new SongMonitor(player, listener, report, failed);
 
     private SongListener? _song;
-    private string? _songKey;
+    private string? _songKey, _songAlbum;
     private IDisposable? _ear;
     private int _earGeneration;
+    /// <summary>Apart from the one that pauses the EQ: it reacts at once, and "Resume EQ" doesn't change it.</summary>
+    private readonly CallStateTracker _earCalls = new(enterDelay: TimeSpan.Zero);
+
+    private bool WatchesCalls => _state.PauseForCalls || _state.ListenToSongs;
 
     /// <summary>Starts, continues or stops listening, whichever fits what is playing now.</summary>
     private void RefreshEar()
@@ -32,21 +37,30 @@ public sealed partial class AutoEqController
             _state.Ear = new SongEar(_state.ListenToSongs ? EarStatus.Paused : EarStatus.Off);
             return;
         }
-        if (_song is null || key != _songKey)
+        // Another album is another recording. Some players send the album a moment after the title.
+        var album = _currentTrack?.Album ?? "";
+        var sameAlbum = album.Length == 0 || string.IsNullOrEmpty(_songAlbum) || album.Equals(_songAlbum, StringComparison.OrdinalIgnoreCase);
+        if (_song is not null && key == _songKey && sameAlbum)
+        {
+            if (album.Length > 0) _songAlbum = album;
+        }
+        else
         {
             StopEar();
             _song = new SongListener();
-            _songKey = key;
+            (_songKey, _songAlbum) = (key, album);
             _state.Ear = new SongEar(EarStatus.Paused);
         }
-        if (!_state.IsPlaying)
+        var inCall = _earCalls.Current.Kind == AudioContextKind.Call;
+        if (!_state.IsPlaying || inCall)
         {
             StopEar();
             // What was heard so far still counts when the song goes on.
-            if (_state.Ear.Status != EarStatus.Ready) _state.Ear = _state.Ear with { Status = EarStatus.Paused };
+            if (_state.Ear.Status != EarStatus.Ready) _state.Ear = _state.Ear with { Status = inCall ? EarStatus.InCall : EarStatus.Paused };
             return;
         }
-        if (_ear != null || _song.IsDone) return;
+        // After a failure it waits for the user, a pause or the next song instead of failing over and over.
+        if (_ear != null || _song.IsDone || _state.Ear.Status is EarStatus.CantHear or EarStatus.Interrupted) return;
         if (_state.Ear.Status != EarStatus.Ready) _state.Ear = _state.Ear with { Status = EarStatus.Listening };
         var generation = ++_earGeneration;
         _ear = EarForTesting(_player, _song,
@@ -57,7 +71,10 @@ public sealed partial class AutoEqController
             () => _ui.BeginInvoke(() =>
             {
                 if (_disposed || generation != _earGeneration) return;
-                if (_state.Ear.Status != EarStatus.Ready) _state.Ear = _state.Ear with { Status = EarStatus.CantHear };
+                StopEar();
+                // It may have worked for a while. The totals are kept, so trying again goes on from there.
+                var heardBefore = _state.Ear.Progress > 0;
+                _state.Ear = new SongEar(heardBefore ? EarStatus.Interrupted : EarStatus.CantHear, _state.Ear.Progress);
             }));
     }
 
@@ -79,7 +96,22 @@ public sealed partial class AutoEqController
     public void ListenAgain()
     {
         StopEar();
+        _state.Ear = _state.Ear with { Status = EarStatus.Paused };
         RefreshEar();
+    }
+
+    private void WatchCalls()
+    {
+        _callTimer.IsEnabled = WatchesCalls;
+        if (WatchesCalls) RefreshCallState();
+        else _earCalls.Reset();
+    }
+
+    /// <summary>Stops listening while a call is on, whether or not the EQ pauses for it.</summary>
+    private void PauseEarForCall(AudioContext? detected, TimeSpan now)
+    {
+        var before = _earCalls.Current.Kind;
+        if (_earCalls.Update(detected, now).Kind != before) RefreshEar();
     }
 
     private void StopEar()

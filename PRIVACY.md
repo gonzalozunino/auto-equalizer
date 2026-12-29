@@ -44,8 +44,12 @@ Saving a suggested preset stores its name and equalizer settings.
 ## Listening to your music
 
 This is off by default. If you turn on **Listen to your music**, AutoEqualizer measures what the music app is playing, to
-show how much bass, voice and treble each song has. Windows gives it the sound of that app and nothing else. If the player
+show how much bass, mids and treble each song has. Windows gives it the sound of that app and nothing else. If the player
 is a web browser, that includes its other tabs. The microphone isn't used.
+
+It pauses during calls, even if **Pause EQ during calls** is off. To notice them it checks every two seconds which apps are
+using a microphone or playing sound, as that option does, without listening to them. The start of a call in the browser
+that plays the music can be measured until that check. A call that you only listen to, without a microphone, isn't detected.
 
 Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent, and the totals are
 forgotten when the song changes or the app closes. Turn it off in **Settings → Playback**.

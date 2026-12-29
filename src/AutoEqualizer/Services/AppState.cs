@@ -182,16 +182,15 @@ public sealed class AppState : INotifyPropertyChanged
         get => _onlineLookup;
         set
         {
-            if (Set(ref _onlineLookup, value)) OnPropertyChanged(nameof(NotFoundText));
+            if (Set(ref _onlineLookup, value)) OnPropertyChanged(nameof(ShowNotFoundText));
         }
     }
 
-    public string NotFoundText => _onlineLookup
-        ? "Genre not found. Click Default to choose one."
-        : "Online lookup is off. Using your Default preset.";
-
     /// <summary>Auto is using Default because no genre was found: drives the message and the amber highlight.</summary>
     public bool ShowNotFound => _genreNotFound && _autoMode && !SpokenMode && !InCall;
+
+    /// <summary>With the online lookup off this is how every song plays, and the status line already says so.</summary>
+    public bool ShowNotFoundText => ShowNotFound && _onlineLookup;
 
     public ApoState ApoState
     {
@@ -295,8 +294,8 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>What the playing song sounds like, as far as the app heard it.</summary>
     public SongEar Ear { get => _ear; set => Set(ref _ear, value); }
 
-    /// <summary>The line under the artist holds one thing. A session, a call or a missing genre matter more.</summary>
-    public bool ShowEarChip => _hasTrack && !HasSession && !HasAudioContext && !ShowNotFound;
+    /// <summary>The line under the artist holds one chip. A session or a call matters more.</summary>
+    public bool ShowEarChip => _hasTrack && !HasSession && !HasAudioContext;
 
     /// <summary>Active call bypass or spoken-word voice mode, or <see cref="AudioContext.None"/>.</summary>
     public AudioContext AudioContext
@@ -351,7 +350,9 @@ public sealed class AppState : INotifyPropertyChanged
     private void OnPropertyChanged([CallerMemberName] string? name = null)
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        if (name is nameof(HasTrack) or nameof(HasSession) or nameof(HasAudioContext) or nameof(ShowNotFound))
+        if (name is nameof(HasTrack) or nameof(HasSession) or nameof(HasAudioContext))
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowEarChip)));
+        if (name is nameof(ShowNotFound))
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowNotFoundText)));
     }
 }

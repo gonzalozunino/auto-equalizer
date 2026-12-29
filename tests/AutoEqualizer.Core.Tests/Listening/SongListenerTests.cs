@@ -126,6 +126,7 @@ public class SongListenerTests
     [InlineData(new double[] { 7, 5, 0, 0, -4, 0 }, "Deep bass · Soft detail")]
     [InlineData(new double[] { -4, 5, 0, 0, 0, 0 }, "Little deep bass · Strong bass")]
     [InlineData(new double[] { 0, 0, 0, 3.5, 4, 5 }, "Crisp · Bright")]
+    [InlineData(new double[] { 0, 0, 0, 7, 0, -5 }, "Prominent mids · Dark")]
     [InlineData(new double[] { 2, -2, 1, 0, 0, 2.9 }, "Balanced")]
     public void Headline_says_the_most_important(double[] zones, string expected) =>
         Assert.Equal(expected, new SongReading(new double[10], zones, 10, null, 30).Headline);

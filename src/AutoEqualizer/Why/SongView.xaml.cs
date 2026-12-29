@@ -54,8 +54,11 @@ public partial class SongView : UserControl
         (MessageTitle.Text, MessageText.Text) = ear.Status switch
         {
             EarStatus.Off => ("Let AutoEqualizer listen to your music?",
-                "It measures how much bass, voice and treble each song has. It listens to your music app only, on this PC. " +
-                "Nothing is recorded or sent, and the microphone stays off."),
+                "It measures how much bass, mids and treble each song has. It listens to your music app only, on this PC. " +
+                "Nothing is recorded or sent, and the microphone stays off.\n" +
+                "If you play music in a browser, it hears the other tabs too. It pauses when it detects a call."),
+            EarStatus.InCall => ("Paused for your call", "It goes on listening to the song when the call ends."),
+            EarStatus.Interrupted => ("Listening stopped", "Windows interrupted it. Try again to go on from where it was."),
             EarStatus.CantHear => ("Can't hear the music app",
                 "The song may be playing on another device or muted in the app, or this version of Windows may be too old.\n" +
                 "Your presets and My Sound still work."),
@@ -65,9 +68,9 @@ public partial class SongView : UserControl
         Progress.Value = ear.Progress;
         AutomationProperties.SetName(Progress, MessageTitle.Text);
         Progress.Visibility = Visible(ear.Status == EarStatus.Listening);
-        Buttons.Visibility = Visible(ear.Status is EarStatus.Off or EarStatus.CantHear);
+        Buttons.Visibility = Visible(ear.Status is EarStatus.Off or EarStatus.CantHear or EarStatus.Interrupted);
         NotNowButton.Visibility = TurnOnButton.Visibility = Visible(ear.Status == EarStatus.Off);
-        RetryButton.Visibility = Visible(ear.Status == EarStatus.CantHear);
+        RetryButton.Visibility = Visible(ear.Status is EarStatus.CantHear or EarStatus.Interrupted);
     }
 
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;

@@ -9,10 +9,14 @@ public enum EarStatus
     Off,
     /// <summary>Waiting for the music to play.</summary>
     Paused,
+    /// <summary>Waiting for a call to end: in a browser, the call would be heard too.</summary>
+    InCall,
     Listening,
     Ready,
     /// <summary>The song plays, but not where the app can hear it.</summary>
     CantHear,
+    /// <summary>Windows stopped the capture.</summary>
+    Interrupted,
 }
 
 /// <summary>What the app knows about the sound of the playing song.</summary>
@@ -22,7 +26,9 @@ public sealed record SongEar(EarStatus Status, double Progress = 0, SongReading?
     public string Label => Status switch
     {
         EarStatus.Off or EarStatus.Paused => "What's in this song?",
+        EarStatus.InCall => "Not listening during your call",
         EarStatus.CantHear => "No reading here",
+        EarStatus.Interrupted => "Listening stopped",
         EarStatus.Ready => Reading!.Headline,
         _ => "Listening…",
     };

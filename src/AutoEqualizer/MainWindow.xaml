@@ -437,11 +437,11 @@
                             </DockPanel>
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                    Visibility="{Binding ShowNotFound, Converter={StaticResource BoolToVisibility}}">
+                                    Visibility="{Binding ShowNotFoundText, Converter={StaticResource BoolToVisibility}}">
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{StaticResource Amber}"
                                   StrokeThickness="1.5" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            <TextBlock Text="{Binding NotFoundText}" FontSize="14"
+                            <TextBlock Text="Genre not found. Click Default to choose one." FontSize="14"
                                        Foreground="{StaticResource Amber}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </StackPanel>
@@ -750,7 +750,7 @@
                                                          AutomationProperties.Name="Listen to your music" IsChecked="{Binding ListenToSongs, Mode=TwoWay}" />
                                         <StackPanel>
                                             <TextBlock Text="Listen to your music" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
-                                            <TextBlock Text="See how much bass, voice and treble each song has. It hears your music app only and records nothing." Style="{StaticResource SettingHint}" />
+                                            <TextBlock Text="See how much bass, mids and treble each song has. It hears your music app only, pauses during calls and records nothing. In a browser it hears every tab." Style="{StaticResource SettingHint}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>

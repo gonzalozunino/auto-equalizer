@@ -10,8 +10,8 @@ public sealed record SongZone(string Name, string Range, double From, double To,
         new("Sub", "20–60 Hz", 20, 60, "The rumble you feel more than hear. Small speakers can barely play it.", "Deep bass", "Little deep bass"),
         new("Bass", "60–250 Hz", 60, 250, "Kick drum and bass guitar. It gives the song its weight.", "Strong bass", "Light bass"),
         new("Low mids", "250–500 Hz", 250, 500, "Body and warmth. Too much here sounds boxy or muddy.", "Warm", "Lean"),
-        new("Mids", "500 Hz–2 kHz", 500, 2000, "Most of the voice and guitars.", "Vocals up front", "Vocals further back"),
-        new("Presence", "2–6 kHz", 2000, 6000, "Makes words clear. With less of it, the singer sounds further back. Too much gets tiring.", "Crisp", "Soft detail"),
+        new("Mids", "500 Hz–2 kHz", 500, 2000, "Where most voices and guitars are. The app can't tell which one it hears.", "Prominent mids", "Recessed mids"),
+        new("Presence", "2–6 kHz", 2000, 6000, "Makes words clear. With less of it, voices and instruments sound further back. Too much gets tiring.", "Crisp", "Soft detail"),
         new("Brilliance", "6–20 kHz", 6000, 20000, "Cymbals, air and the sharp part of an “s”.", "Bright", "Dark"),
     ];
 

@@ -71,9 +71,12 @@ user turns it on (`Settings.ListenToSongs`) and never changes the sound.
 - **Capture.** `MusicCapture` uses Windows' process loopback (Windows 10 2004 and later) on the music app and its child
   processes. It comes before Equalizer APO, the output's own effects and the Windows volume, so every speaker gives the same
   reading. A player's own equalizer and volume are included. With a browser, every tab is.
+- **Calls.** It stops at the first sign of a call, whether or not the EQ pauses for calls, and goes on four seconds after it
+  ends. `CallDetector` runs every two seconds while either option is on. "Resume EQ" doesn't turn listening back on.
 - **Measuring.** `SongListener` keeps totals, never audio: the average spectrum (8192-point windows at 48 kHz), the
   BS.1770 energy of each 100 ms and the highest peak. It skips the first two seconds of a song, ignores silences, needs 20
-  seconds for a first answer and stops after ten minutes. A pause keeps what was heard. Another song starts over.
+  seconds for a first answer and stops after ten minutes. A pause keeps what was heard. Another song, or the same
+  title on another album, starts over.
 - **Zones.** Sub, bass, low mids, mids, presence and brilliance, against typical music at the same level. Under 3 dB is
   "Typical" and from 6 dB it's "Much more" or "Much less". Both limits are design choices.
 - **Typical music.** From 100 Hz to 4 kHz it falls 5 dB per octave, as measured on 772 hits (Pestana, Ma, Reiss, Barbosa
@@ -81,7 +84,9 @@ user turns it on (`Settings.ListenToSongs`) and never changes the sound.
   those are estimates: the sub and the top of the brilliance zone are the least certain. It isn't split by genre.
 - **Peaks and contrast.** Peaks are given over the integrated loudness, and contrast is the loudness range of EBU Tech 3342,
   from the first minute on. Neither depends on the player's volume. Absolute loudness does, so it isn't shown.
-- **Can't hear.** After eight seconds of silence while the player says that it's playing, or if Windows refuses the capture.
+- **Can't hear.** After eight seconds of silence while the player says that it's playing, or if Windows refuses the
+  capture. If Windows stops it later, "Try again" goes on from the totals so far.
+- **Words.** They name zones, not instruments: the app can't tell a voice from a guitar.
 
 ## Calls
 
