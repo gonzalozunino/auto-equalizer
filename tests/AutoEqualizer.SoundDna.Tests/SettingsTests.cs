@@ -107,14 +107,15 @@ public class SettingsTests(WpfThread wpf)
                 window.Show();
                 await TestDialog.Idle();
                 TestDialog.Invoke(window.SettingsButton);
-                controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Speakers (EMBERTON II)", OutputStatus.Registered));
-                // Windows doesn't let a window be larger than the screen, but its content can be measured at any size.
-                var root = (FrameworkElement)window.Content;
-                window.Width = Math.Min(width, 1000);
-                root.Width = width;
-                root.HorizontalAlignment = HorizontalAlignment.Left;
-                (root.Height, root.VerticalAlignment) = (width / 2 + 100, VerticalAlignment.Top);
                 await TestDialog.Idle();
+                controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Speakers (EMBERTON II)", OutputStatus.Registered));
+                // Windows doesn't let a window be larger than the screen, but a canvas lets its content be.
+                var root = (FrameworkElement)window.Content;
+                window.Content = null;
+                (root.Width, root.Height) = (width, width / 2 + 100);
+                window.Content = new Canvas { Children = { root } };
+                await TestDialog.Idle();
+                Assert.Equal("Speakers (EMBERTON II)", window.SettingsOutput.Text);
                 for (var i = 0; i < window.SettingsNav.Items.Count; i++)
                 {
                     window.SettingsNav.SelectedIndex = i;
