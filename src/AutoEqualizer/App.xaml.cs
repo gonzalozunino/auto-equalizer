@@ -61,6 +61,8 @@ public partial class App : Application
             PauseForCalls = _settings.PauseForCalls,
             VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
             ListenToSongs = _settings.ListenToSongs,
+            SuggestEasing = _settings.SuggestEasing,
+            RememberSongs = _settings.RememberSongs,
         };
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
@@ -225,6 +227,12 @@ public partial class App : Application
                 break;
             case nameof(AppState.ListenToSongs):
                 _settings.ListenToSongs = _state.ListenToSongs;
+                break;
+            case nameof(AppState.SuggestEasing):
+                _settings.SuggestEasing = _state.SuggestEasing;
+                break;
+            case nameof(AppState.RememberSongs):
+                _settings.RememberSongs = _state.RememberSongs;
                 break;
             case nameof(AppState.ShowDnaComparison):
                 _settings.ShowDnaComparison = _state.ShowDnaComparison;

@@ -41,6 +41,12 @@ public sealed class Settings
     /// <summary>Listen to the music app to tell what each song sounds like. Off until the user turns it on.</summary>
     public bool ListenToSongs { get; set; }
 
+    /// <summary>While listening, offer to ease the preset when a song already has a lot of what it adds.</summary>
+    public bool SuggestEasing { get; set; } = true;
+
+    /// <summary>While listening, keep what was measured in each song on this PC.</summary>
+    public bool RememberSongs { get; set; } = true;
+
     /// <summary>The user restarted Windows from the setup screen, so it reopens at sign-in to finish.</summary>
     public bool SetupPending { get; set; }
 

@@ -44,15 +44,21 @@ Saving a suggested preset stores its name and equalizer settings.
 ## Listening to your music
 
 This is off by default. If you turn on **Listen to your music**, AutoEqualizer measures what the music app is playing, to
-show how much bass, mids and treble each song has. Windows gives it the sound of that app and nothing else. If the player
+show how much bass, mids and treble each song has and compare it with others of its genre. Windows gives it the sound of that app and nothing else. If the player
 is a web browser, that includes its other tabs. The microphone isn't used.
 
 It pauses during calls, even if **Pause EQ during calls** is off. To notice them it checks every two seconds which apps are
 using a microphone or playing sound, as that option does, without listening to them. The start of a call in the browser
 that plays the music can be measured until that check. A call that you only listen to, without a microphone, isn't detected.
 
-Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent, and the totals are
-forgotten when the song changes or the app closes. Turn it off in **Settings → Playback**.
+Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent.
+
+While **Remember songs on this PC** is on, AutoEqualizer keeps the songs it heard for a minute or more: title, artist, album,
+those totals, the genre and whether you eased the preset. It keeps the last 2,000 and never sends them. Next time the song
+plays, it starts from there. **Forget all** in the same place deletes them, with the changes you accepted. With the option
+off, nothing new is saved and what was saved isn't used.
+
+Turn any of this off in **Settings → Playback → Song listening**.
 
 ## What is kept on your computer
 
@@ -62,6 +68,7 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
 - `genre-choices.json`: the genres you set by hand for a song or an artist. Those songs aren't looked up online.
 - `genre-presets.json`: your changes to the sound of a genre.
 - `presets.json`: your own presets, including Default.
+- `song-memory.json`: what was measured in each song and your choice, if you listen to songs and remember them.
 - `settings.json`: your preferences.
 - `sound-profiles/`: saved My Sound corrections, intensity and on/off state, one file per Windows playback endpoint
   identified by its local GUID. Calibration does not record audio or store individual votes.

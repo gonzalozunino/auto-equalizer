@@ -19,11 +19,11 @@ internal static class JsonFile
         }
     }
 
-    public static void Save<T>(string path, T value)
+    public static void Save<T>(string path, T value, bool indented = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(value, Options));
+        File.WriteAllText(tmp, JsonSerializer.Serialize(value, indented ? Options : null));
         File.Move(tmp, path, overwrite: true);
     }
 }

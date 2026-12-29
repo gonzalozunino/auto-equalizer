@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using Windows.Media.Devices;
 
@@ -98,6 +99,8 @@ public sealed partial class AutoEqController : IDisposable
         _resolver = new GenreResolver([new ITunesGenreSource(_http)], cache);
         _resolver.SourceFailed += (source, ex) => System.Diagnostics.Debug.WriteLine($"{source} failed: {ex.Message}");
 
+        _memory = new SongMemory(Path.Combine(folder, "song-memory.json"));
+        _state.RememberedSongs = _memory.Count;
         _presetStore = new CustomPresetStore(Path.Combine(folder, "presets.json"));
         foreach (var p in _presetStore.Load()) _state.Customs.Add(p);
         if (!_state.AutoMode) RestoreManualPick();
@@ -246,7 +249,7 @@ public sealed partial class AutoEqController : IDisposable
 
     private EqPreset CurrentPreset => new(LearnedGenre ?? _state.Genre, _state.Gains);
 
-    public double[] SessionBasis() => _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue);
+    public double[] SessionBasis() => _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
 
     internal void PrepareReadyForTest(string apoDir, OutputDevice? output = null)
     {
@@ -553,6 +556,7 @@ public sealed partial class AutoEqController : IDisposable
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
             RefreshEar();
+            SetGenreKnown(false);
             return;
         }
 
@@ -567,6 +571,7 @@ public sealed partial class AutoEqController : IDisposable
 
         _currentKey = track.CacheKey;
         _currentTrack = track;
+        _genreKnown = false;
         _spokenContext = null;
         if (!sameKey || !samePlayer) _spokenSuppressedKey = null;
         if (!sameKey)
@@ -586,6 +591,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _lookup?.Cancel();
         _lookingUp = false;
+        _genreKnown = false;
         if (_choices.For(track) is { } choice)
         {
             // The user already said what this is: nothing to look up.
@@ -599,11 +605,13 @@ public sealed partial class AutoEqController : IDisposable
                 FollowDetected();
             }
             else SetStatusUnlessInCall(AutoOffStatus);
+            SetGenreKnown(true);
             return;
         }
         if (TryApplySpokenStrong(track))
         {
             _state.DetectedGenre = null;
+            SetGenreKnown(true);
             return;
         }
         if (!_state.OnlineLookup)
@@ -611,6 +619,7 @@ public sealed partial class AutoEqController : IDisposable
             if (TryApplySpokenAfterLookup(track, tags: null))
             {
                 _state.DetectedGenre = null;
+                SetGenreKnown(true);
                 return;
             }
             // Nothing leaves the PC: Auto uses Default for every song.
@@ -620,6 +629,7 @@ public sealed partial class AutoEqController : IDisposable
             _state.GenreNotFound = true;
             SetStatusUnlessInCall("Online lookup is off: nothing is sent. Auto uses Default for every song.");
             if (_state.AutoMode) FollowDetected();
+            SetGenreKnown(true);
             return;
         }
         _lookup = new CancellationTokenSource();
@@ -656,7 +666,11 @@ public sealed partial class AutoEqController : IDisposable
         _lookingUp = false;
         _lastTags = result.Tags;
         _state.DetectedGenre = result.Genre;
-        if (TryApplySpokenStrong(track) || TryApplySpokenAfterLookup(track, result.Tags)) return;
+        if (TryApplySpokenStrong(track) || TryApplySpokenAfterLookup(track, result.Tags))
+        {
+            SetGenreKnown(true);
+            return;
+        }
 
         _spokenContext = null;
         SyncAudioContext();
@@ -665,6 +679,7 @@ public sealed partial class AutoEqController : IDisposable
             ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()}){PlusSession}");
         if (_state.AutoMode) FollowDetected();
+        SetGenreKnown(true);
     }
 
     /// <summary>Auto mode: the detected genre's preset, or the Default preset when no genre was found.</summary>
@@ -913,6 +928,16 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.Session):
                 RefreshIdle();
                 break;
+            case nameof(AppState.Ear):
+            case nameof(AppState.Genre):
+            case nameof(AppState.ActiveCustom):
+            case nameof(AppState.DetectedGenre):
+            case nameof(AppState.GenreNotFound):
+            case nameof(AppState.GenrePresets):
+            case nameof(AppState.SpokenMode):
+            case nameof(AppState.SuggestEasing):
+                RefreshFit();
+                break;
             case nameof(AppState.Adaptive):
                 UpdateMonitor();
                 break;
@@ -941,6 +966,7 @@ public sealed partial class AutoEqController : IDisposable
                 if (!_state.SmoothTransitions && _glide.IsActive) ApplyToApo(instant: true);
                 break;
             case nameof(AppState.AutoMode):
+                RefreshFit();
                 ClearUndo();
                 if (!_state.AutoMode)
                 {
@@ -1012,7 +1038,7 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     private IReadOnlyList<SoundLayer> ActiveLayers() =>
-        _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse);
+        _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse);
 
     /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
     public IReadOnlyList<SoundLayer> Layers()
@@ -1069,7 +1095,7 @@ public sealed partial class AutoEqController : IDisposable
         _glideTimer.Stop();
         _glide.Snap(preset.Gains);
         _hasWrittenApo = true;
-        _state.AppliedGains = bypass || _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null
+        _state.AppliedGains = bypass || _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null
             ? preset.Gains : null;
         ClearApplyFailure();
         return true;
@@ -1104,7 +1130,7 @@ public sealed partial class AutoEqController : IDisposable
         // A cut must never raise the preamp to make up for lost energy.
         var extraCut = Math.Max(0, preset.Preamp - basis.Preamp);
         if (_listening) extraCut += ListeningCut;
-        var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null ? preset.Gains : null;
+        var appliedGains = _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;
 
         var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
         if (snap)
@@ -1207,7 +1233,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _glideTimer.Stop();
         var pendingWrite = _glide.IsActive || _glide.HasUnappliedTarget || pendingApply || _applyTimer.IsEnabled || _state.Bypassed || _applyFailures > 0;
-        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var baseGains = (IReadOnlyList<double>?)_state.ActiveCustom?.Gains ?? _state.GenrePresets.GainsFor(_state.Genre);

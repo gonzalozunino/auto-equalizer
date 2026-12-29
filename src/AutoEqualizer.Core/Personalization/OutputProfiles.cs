@@ -129,20 +129,24 @@ public sealed class OutputProfiles
     /// Everything that shapes the sound on this output, in the order it's applied, starting with the preset. Layers that
     /// aren't in use are left out. The last one's <see cref="SoundLayer.After"/> is what plays.
     /// </summary>
-    public IReadOnlyList<SoundLayer> Stack(EqPreset preset, double boost, bool learned, SoundSession? session)
+    /// <param name="songChange">What changes in each band for the playing song, or null.</param>
+    public IReadOnlyList<SoundLayer> Stack(EqPreset preset, double boost, bool learned, SoundSession? session,
+        IReadOnlyList<double>? songChange = null)
     {
         var layers = new List<SoundLayer> { new(SoundLayerKind.Preset, DefaultPresets.For(Genre.Flat).Gains, preset.Gains) };
         void Add(SoundLayerKind kind, IReadOnlyList<double> after) => layers.Add(new(kind, layers[^1].After, after));
         if (Enabled && Intensity > 0) Add(SoundLayerKind.MySound, Compose(preset, 0, learned).Gains);
         if (boost > 0) Add(SoundLayerKind.LowVolume, Compose(preset, boost, learned).Gains);
+        // On top, so the bands it eases keep what was learned here for the preset.
+        if (songChange != null) Add(SoundLayerKind.Song, layers[^1].After.Select((g, i) => Math.Max(g + songChange[i], EqPreset.MinGain)).ToArray());
         // After the changes learned here, which only fit the bands that a preset leaves alone.
         if (session != null) Add(SoundLayerKind.Session, session.Apply(layers[^1].After));
         return layers;
     }
 
     /// <summary>Freeze the actual output before the session, even when replacing an existing session.</summary>
-    public double[] SessionBasis(EqPreset preset, double boost, bool learned) =>
-        Stack(preset, boost, learned, null)[^1].After.ToArray();
+    public double[] SessionBasis(EqPreset preset, double boost, bool learned, IReadOnlyList<double>? songChange = null) =>
+        Stack(preset, boost, learned, null, songChange)[^1].After.ToArray();
 
     private IReadOnlyList<double> WithLearned(Genre genre, IReadOnlyList<double> gains)
     {

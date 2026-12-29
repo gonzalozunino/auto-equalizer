@@ -363,7 +363,7 @@
                         </Border>
                         <!-- What the song itself sounds like. Opens the details. -->
                         <Button x:Name="EarChip" Height="28" Margin="0,5,12,0" HorizontalAlignment="Left" Cursor="Hand" Click="OnEarChip"
-                                AutomationProperties.Name="{Binding Ear.Label, StringFormat='What\'s in this song. {0}'}"
+                                AutomationProperties.Name="{Binding SongLabel, StringFormat='What\'s in this song. {0}'}"
                                 Visibility="{Binding ShowEarChip, Converter={StaticResource BoolToVisibility}}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
@@ -380,7 +380,7 @@
                             <DockPanel>
                                 <Path Data="M3,10 V14 M7,8 V16 M11,4 V20 M15,9 V15 M19,7 V17 M22,11 V13" Stroke="#C0B9FF" StrokeThickness="1.6" Width="15" Height="13"
                                       Stretch="Uniform" Margin="0,0,7,0" VerticalAlignment="Center" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <TextBlock Text="{Binding Ear.Label}" FontSize="13.5" Foreground="#ECEBFF" VerticalAlignment="Center"
+                                <TextBlock Text="{Binding SongLabel}" FontSize="13.5" Foreground="#ECEBFF" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </Button>
@@ -543,6 +543,15 @@
                             <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{StaticResource Hint}" Margin="6,0,14,0" FontSize="14" />
                             <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
                             <TextBlock Text="With your session" Margin="6,0,14,0" FontSize="14" />
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel x:Name="EaseLegend" DockPanel.Dock="Top" Margin="2,0,2,8" Visibility="Collapsed">
+                        <TextBlock x:Name="EaseChanges" DockPanel.Dock="Right" FontSize="14" Foreground="#B9B9FF" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Line X2="22" Stroke="#C1BECD" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{StaticResource Hint}" Margin="6,0,14,0" FontSize="14" />
+                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource EqGradient}" />
+                            <TextBlock Text="Eased for this song" Margin="6,0,14,0" FontSize="14" />
                         </StackPanel>
                     </DockPanel>
                     <!-- What the graph shows while the sound is being explained -->
@@ -744,16 +753,6 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
-                                <Border Style="{StaticResource SettingsRow}" Tag="analyze spectrum song capture">
-                                    <DockPanel>
-                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
-                                                         AutomationProperties.Name="Listen to your music" IsChecked="{Binding ListenToSongs, Mode=TwoWay}" />
-                                        <StackPanel>
-                                            <TextBlock Text="Listen to your music" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
-                                            <TextBlock Text="See how much bass, mids and treble each song has. It hears your music app only, pauses during calls and records nothing. In a browser it hears every tab." Style="{StaticResource SettingHint}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Border>
                                 <Border Style="{StaticResource SettingsRow}" Tag="glide fade">
                                     <DockPanel>
                                         <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
@@ -761,6 +760,49 @@
                                         <StackPanel>
                                             <TextBlock Text="Smooth EQ transitions (experimental)" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
                                             <TextBlock Text="Ease into the new preset when songs or sessions change." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Tag="Playback">
+                                <TextBlock Text="Song listening" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="analyze spectrum song capture">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Listen to your music" IsChecked="{Binding ListenToSongs, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Listen to your music" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="See how much bass, mids and treble each song has. It hears your music app only, pauses during calls and never records. In a browser it hears every tab." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="ease easing song genre compare range" IsEnabled="{Binding ListenToSongs}">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Suggest easing the preset" IsChecked="{Binding SuggestEasing, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Suggest easing the preset" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Offer it when a song already has much more of something than others in its genre." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="memory song history privacy" IsEnabled="{Binding ListenToSongs}">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Remember songs on this PC" IsChecked="{Binding RememberSongs, Mode=TwoWay}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Remember songs on this PC" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="Keep each song's name, its measurements and your choice, so it starts right next time. Never audio." Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="forget clear delete memory songs privacy">
+                                    <DockPanel>
+                                        <ui:Button x:Name="ForgetSongsButton" Content="Forget all" DockPanel.Dock="Right" Margin="12,0,0,0" Click="OnForgetSongs"
+                                                   VerticalAlignment="Center" IsEnabled="{Binding HasRememberedSongs}" AutomationProperties.Name="Forget all songs" />
+                                        <StackPanel>
+                                            <TextBlock x:Name="SongsCount" Text="{Binding RememberedSongsText}" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="ForgetSongsHint" Text="Forgetting them also removes the changes you accepted." Style="{StaticResource SettingHint}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>

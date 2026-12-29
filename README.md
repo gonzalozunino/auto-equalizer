@@ -30,7 +30,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - **See why it sounds that way.** Click a song's title or cover to see what shapes its sound, step by step: the
   preset, My Sound, the low-volume boost and your session.
 - **See what's in each song.** Optional: AutoEqualizer listens to your music app, on your PC only, and shows how much bass,
-  mids and treble the song has next to typical music, before the equalizer. Nothing is recorded or sent.
+  mids and treble the song has next to typical music, before the equalizer. If a song already has much more deep bass than
+  others of its genre, it offers to ease the preset for that song. The audio is never recorded or sent.
 - **A/B comparison.** One button switches between your EQ and the original sound at a similar volume.
 - **Calls and podcasts.** Optional: pause the EQ during calls, and make speech clearer in podcasts and audiobooks.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
@@ -59,6 +60,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   can't be renamed or deleted.
 - Click the song's **title or cover** to see each adjustment in use and what it changes in the graph. The last line,
   **What you hear**, compares the total with the original song. Looking doesn't change the sound.
+- After a minute of a song, **What's in this song** can offer to ease the preset. Your answer is kept for the next time;
+  turn that off or forget it all in **Settings → Playback → Song listening**.
 - **A/B** in the title bar plays the original sound at a similar volume. Click it again to go back to your EQ. It's also
   in the tray menu and in the overlay's right-click menu. To compare without matching the volume, turn on
   **Settings → Playback → Advanced playback → True 0 dB bypass**; the original may then sound louder.

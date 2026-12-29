@@ -26,6 +26,11 @@ public sealed class ITunesGenreSource(HttpClient http) : IGenreSource
             SameTitle(r.TrackName, title));
         if (match is not null) return [new GenreTag(match.PrimaryGenreName!, 1)];
 
+        // Players credit the composer of classical music and the store credits who plays it.
+        var sameTitle = songs.Where(r => title.Length >= 10 && SameTitle(r.TrackName, title)).ToList();
+        if (sameTitle.Count >= 2 && sameTitle.All(r => GenreClassifier.Classify(r.PrimaryGenreName ?? "") == Genre.Classical))
+            return [new GenreTag(sameTitle[0].PrimaryGenreName!, 0.8)];
+
         // Song not in the store (e.g. licensing): use the genre most of the artist's songs have.
         var byArtist = songs.Where(r => SameArtist(r.ArtistName, track.PrimaryArtist)).ToList();
         if (byArtist.Count == 0)
