@@ -196,6 +196,7 @@ public class SongAskTests(WpfThread wpf)
         Assert.True(window.EaseLegend.IsVisible);
         Assert.Equal("Changed for this song", window.EaseName.Text);
 
+        controller.HoldsLookupsForTesting = state.OnlineLookup = true;
         Play(controller, "Another song", find: false);
         await Task.Delay(300);
         Assert.Contains("Filter:", Written); // One change of sound instead of two.
@@ -381,6 +382,7 @@ public class SongAskTests(WpfThread wpf)
         state.ListenToSongs = true;
         Play(controller);
         await Hear(61, Heavy);
+        controller.HoldsLookupsForTesting = state.OnlineLookup = true;
         Play(controller, "Another song");
         Play(controller, find: false);
         await Assistant(window, async a =>
