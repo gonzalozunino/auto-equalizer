@@ -1,3 +1,4 @@
+using System.Globalization;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Parametric;
 using Xunit;
@@ -90,6 +91,71 @@ public class ParametricEqTests
     public void PeakFindsANarrowFilterBetweenGridSteps() =>
         Assert.Equal(6, new ParametricEq([new(FilterType.Peak, 1013.7, 6, 10)]).PeakDb(Flat), 0.01);
 
+    /// <summary>
+    /// Peaks between the steps of a plain grid, below 20 Hz and above 20 kHz. A full-scale tone there must not clip
+    /// with the pre-amp that ends up in the file.
+    /// </summary>
+    [Theory]
+    [InlineData(FilterType.HighShelf, 18810, 10, 44100, 19745)]
+    [InlineData(FilterType.LowShelf, 20, 0.71, 48000, 10)]
+    [InlineData(FilterType.HighShelf, 20000, 0.71, 44100, 21500)]
+    [InlineData(FilterType.HighShelf, 20000, 0.71, 192000, 60000)]
+    public void TheRenderedPreampProtectsAFullScaleTone(FilterType type, double fc, double q, int rate, double hz)
+    {
+        var eq = new ParametricEq([new(type, fc, 12, q)]);
+        var line = ApoConfig.RenderPreset(Flat, filters: eq).Split('\n').Single(x => x.StartsWith("Preamp: "));
+        var preamp = double.Parse(line.Split(' ')[1], CultureInfo.InvariantCulture);
+        var peak = Play(eq, hz, Math.Pow(10, preamp / 20), rate).Max(Math.Abs);
+        Assert.True(peak <= 1, $"{hz} Hz at {rate} Hz reached {20 * Math.Log10(peak):0.00} dBFS with {line.Trim()}");
+    }
+
+    /// <summary>Compares with a scan of the whole digital spectrum that is far too slow for the app.</summary>
+    [Theory]
+    [InlineData(44100)]
+    [InlineData(48000)]
+    [InlineData(96000)]
+    [InlineData(192000)]
+    public void NothingIsAboveThePeak(int rate)
+    {
+        var random = new Random(rate);
+        for (var round = 0; round < 40; round++)
+        {
+            var eq = new ParametricEq(Enumerable.Range(0, random.Next(1, 8)).Select(_ =>
+            {
+                var type = (FilterType)random.Next(5);
+                var gain = type is FilterType.LowPass or FilterType.HighPass ? 0 : random.NextDouble() * 40 - 20;
+                return new PeqFilter(type, 10 * Math.Pow(2000, random.NextDouble()), gain, 0.1 * Math.Pow(100, random.NextDouble()));
+            }));
+            var preset = DefaultPresets.All.ElementAt(random.Next(DefaultPresets.All.Count));
+            var top = 0.0;
+            for (var hz = 1.0; hz < rate / 2.0; hz *= 1.0005)
+                top = Math.Max(top, eq.ResponseDb(hz, rate) + ParametricEq.BandsDb(preset, hz));
+            for (var hz = rate / 2.0 - 0.5; hz > rate * 0.4; hz -= rate / 100000.0)
+                top = Math.Max(top, eq.ResponseDb(hz, rate) + ParametricEq.BandsDb(preset, hz));
+            Assert.True(eq.PeakDb(preset) >= top - 0.01,
+                $"Round {round}: {top:0.00} dB, found {eq.PeakDb(preset):0.00}. {string.Join("; ", eq.Filters)}");
+        }
+    }
+
+    /// <summary>Five narrow cuts at the band centers barely change how loud music is, so the pre-amp still has to act.</summary>
+    [Fact]
+    public void NarrowFiltersCountOnlyForWhatTheyTakeAway()
+    {
+        var narrow = new ParametricEq(new[] { 125, 250, 500, 1000, 2000 }.Select(hz => new PeqFilter(FilterType.Peak, hz, -12, 10)));
+        Assert.InRange(EqPreset.TargetLoudness - Flat.PreampWith(narrow), -2, -1);
+        // The same cuts away from the centers are worth about the same.
+        var moved = new ParametricEq(new[] { 150, 300, 600, 1200, 2400 }.Select(hz => new PeqFilter(FilterType.Peak, hz, -12, 10)));
+        Assert.Equal(Flat.PreampWith(narrow), Flat.PreampWith(moved), 0.3);
+    }
+
+    /// <summary>A filter that does almost nothing must not move the pre-amp of any preset.</summary>
+    [Fact]
+    public void AVerySmallFilterBarelyMovesThePreamp()
+    {
+        var tiny = new ParametricEq([new(FilterType.Peak, 1000, -0.1, 1)]);
+        foreach (var preset in DefaultPresets.All) Assert.Equal(preset.Preamp, preset.PreampWith(tiny), 0.1);
+    }
+
     [Fact]
     public void NoFiltersChangesNothing()
     {
@@ -148,13 +214,13 @@ public class ParametricEqTests
     public void RejectsTooManyFilters() => Assert.Throws<ArgumentException>(() =>
         new ParametricEq(Enumerable.Repeat(new PeqFilter(FilterType.Peak, 1000, 1, 1), ParametricEq.MaxFilters + 1)));
 
-    /// <summary>Two seconds of a tone through the chain at 48 kHz.</summary>
-    private static double[] Play(ParametricEq eq, double hz, double amplitude)
+    /// <summary>Two seconds of a tone through the chain.</summary>
+    private static double[] Play(ParametricEq eq, double hz, double amplitude, int rate = 48000)
     {
-        var x = Enumerable.Range(0, 96000).Select(n => amplitude * Math.Sin(2 * Math.PI * hz * n / 48000)).ToArray();
+        var x = Enumerable.Range(0, 2 * rate).Select(n => amplitude * Math.Sin(2 * Math.PI * hz * n / rate)).ToArray();
         foreach (var filter in eq.Filters)
         {
-            var (b0, b1, b2, a0, a1, a2) = filter.Coefficients(48000);
+            var (b0, b1, b2, a0, a1, a2) = filter.Coefficients(rate);
             double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
             for (var n = 0; n < x.Length; n++)
             {

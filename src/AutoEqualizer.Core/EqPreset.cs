@@ -32,10 +32,8 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
         [0.012, 0.085, 0.158, 0.154, 0.150, 0.153, 0.145, 0.089, 0.037, 0.017];
 
     /// <summary>Estimated loudness change, in dB, that the bands alone cause on typical music.</summary>
-    public double LoudnessChange => LoudnessOf(Gains);
-
-    private static double LoudnessOf(IEnumerable<double> gains) =>
-        10 * Math.Log10(gains.Select((gain, i) => LoudnessShare[i] * Math.Pow(10, gain / 10)).Sum());
+    public double LoudnessChange =>
+        10 * Math.Log10(Gains.Select((gain, i) => LoudnessShare[i] * Math.Pow(10, gain / 10)).Sum());
 
     internal double ComparisonCut { get; private init; }
     internal EqPreset MatchTo(EqPreset other) => this with { ComparisonCut = MatchCut(other) };
@@ -55,7 +53,7 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     {
         if (filters.Filters.Count == 0) return Preamp;
         var peak = filters.PeakDb(this);
-        var loudness = LoudnessOf(Gains.Select((gain, i) => gain + filters.ResponseDb(EqBands.Frequencies[i])));
+        var loudness = LoudnessChange + filters.LoudnessEffect(this, LoudnessShare);
         return Math.Min(peak > 0 ? -peak - SafetyMargin : 0, TargetLoudness - loudness) - ComparisonCut;
     }
 

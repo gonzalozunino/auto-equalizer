@@ -8,12 +8,18 @@ public sealed class ParametricEq
 {
     public const int MaxFilters = 20;
 
-    /// <summary>The curves differ slightly near the top of the range. The peak covers the usual rates.</summary>
-    private static readonly int[] SampleRates = [44100, 48000, 96000];
+    /// <summary>The curves differ near the top of the range, so the peak covers every usual rate.</summary>
+    private static readonly int[] SampleRates = [44100, 48000, 88200, 96000, 176400, 192000];
 
-    /// <summary>20 Hz to 20 kHz in steps of 1/48 of an octave.</summary>
-    private static readonly double[] Grid =
-        Enumerable.Range(0, 479).Select(i => 20 * Math.Pow(2, i / 48.0)).Append(20000).ToArray();
+    /// <summary>
+    /// Where to look for the peak, as tan(π · frequency / sample rate), 96 steps per octave. On this scale a filter keeps
+    /// its shape however close it is to half the sample rate, so no resonance is narrow enough to fall between two steps.
+    /// From under 1 Hz to within a few Hz of half the sample rate. <see cref="PeakDb"/> adds the two ends.
+    /// </summary>
+    private static readonly double[] Grid = [.. Enumerable.Range(-17 * 96, 30 * 96 + 1).Select(i => Math.Pow(2, i / 96.0))];
+
+    /// <summary>Points per octave band for <see cref="LoudnessEffect"/>. The narrowest filter spans several.</summary>
+    private const int BandPoints = 96;
 
     public IReadOnlyList<PeqFilter> Filters { get; }
 
@@ -26,12 +32,79 @@ public sealed class ParametricEq
     /// <summary>Gain of the whole chain at a frequency, in dB.</summary>
     public double ResponseDb(double hz, int sampleRate = 48000) => Filters.Sum(f => f.ResponseDb(hz, sampleRate));
 
-    /// <summary>Highest point in dB of the filters plus the preset, or 0 if nothing is raised.</summary>
-    public double PeakDb(EqPreset preset)
+    /// <summary>
+    /// Highest point in dB of the filters plus the preset, or 0 if nothing is raised. It covers the whole digital
+    /// spectrum: what nobody hears, below 20 Hz or above 20 kHz, clips too.
+    /// </summary>
+    public double PeakDb(EqPreset preset) => Math.Max(0, SampleRates.Max(rate => PeakDb(preset, rate)));
+
+    private double PeakDb(EqPreset preset, int rate)
     {
-        // A narrow filter can peak between two steps of the grid, and the bands have their corners at their centers.
-        var points = Grid.Concat(Filters.Select(f => f.Fc)).Concat(EqBands.Frequencies.Select(hz => (double)hz)).ToArray();
-        return Math.Max(0, SampleRates.Max(rate => points.Max(hz => ResponseDb(hz, rate) + BandsDb(preset, hz))));
+        var filters = Filters.Select(f => f.Coefficients(rate)).ToArray();
+        double At(double t)
+        {
+            var phi = double.IsPositiveInfinity(t) ? 1 : t * t / (1 + t * t);
+            var db = BandsDb(preset, Math.Atan(t) * rate / Math.PI);
+            foreach (var filter in filters) db += PeqFilter.ResponseDb(filter, phi);
+            return db;
+        }
+
+        // The bands have corners at their centers, where the search below can't be trusted to land.
+        double[] points =
+        [
+            0, .. Grid.Concat(EqBands.Frequencies.Select(hz => (double)hz).Concat(Filters.Select(f => f.Fc))
+                .Select(hz => Math.Tan(Math.PI * hz / rate))).Order(), double.PositiveInfinity,
+        ];
+        var levels = points.Select(At).ToArray();
+        var peak = levels.Max();
+        for (var i = 2; i < points.Length - 2; i++)
+            if (levels[i] >= levels[i - 1] && levels[i] >= levels[i + 1])
+                peak = Math.Max(peak, Math.Max(Climb(At, points[i - 1], points[i]), Climb(At, points[i], points[i + 1])));
+        return peak;
+    }
+
+    /// <summary>Highest value between two points with at most one peak in between (golden-section search).</summary>
+    private static double Climb(Func<double, double> at, double low, double high)
+    {
+        const double ratio = 0.6180339887498949;
+        double left = high - ratio * (high - low), right = low + ratio * (high - low);
+        double atLeft = at(left), atRight = at(right);
+        for (var i = 0; i < 12; i++)
+        {
+            if (atLeft > atRight)
+            {
+                (high, right, atRight) = (right, left, atLeft);
+                atLeft = at(left = high - ratio * (high - low));
+            }
+            else
+            {
+                (low, left, atLeft) = (left, right, atRight);
+                atRight = at(right = low + ratio * (high - low));
+            }
+        }
+        return Math.Max(atLeft, atRight);
+    }
+
+    /// <summary>
+    /// How many dB the filters add to the loudness of a preset, given the share of loudness in each band. The energy is
+    /// added up across each octave: a narrow filter counts only for the part of the band that it touches.
+    /// </summary>
+    internal double LoudnessEffect(EqPreset preset, IReadOnlyList<double> share)
+    {
+        const int rate = 48000;
+        var filters = Filters.Select(f => f.Coefficients(rate)).ToArray();
+        double before = 0, after = 0;
+        for (var band = 0; band < EqBands.Count; band++)
+            for (var i = 0; i < BandPoints; i++)
+            {
+                var hz = EqBands.Frequencies[band] * Math.Pow(2, (i + 0.5) / BandPoints - 0.5);
+                var phi = Math.Pow(Math.Sin(Math.PI * hz / rate), 2);
+                var db = BandsDb(preset, hz);
+                before += share[band] * Math.Pow(10, db / 10);
+                foreach (var filter in filters) db += PeqFilter.ResponseDb(filter, phi);
+                after += share[band] * Math.Pow(10, db / 10);
+            }
+        return 10 * Math.Log10(after / before);
     }
 
     /// <summary>

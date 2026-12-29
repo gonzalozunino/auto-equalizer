@@ -33,9 +33,14 @@ public sealed record PeqFilter
     /// <summary>Gain in dB at a frequency. Biquads from Robert Bristow-Johnson's Audio EQ Cookbook.</summary>
     public double ResponseDb(double hz, int sampleRate)
     {
-        var (b0, b1, b2, a0, a1, a2) = Coefficients(sampleRate);
         // |H|² written with sin²(w/2) keeps its precision at low frequencies.
-        var phi = Math.Pow(Math.Sin(Math.PI * hz / sampleRate), 2);
+        return ResponseDb(Coefficients(sampleRate), Math.Pow(Math.Sin(Math.PI * hz / sampleRate), 2));
+    }
+
+    /// <param name="phi">sin²(π · frequency / sample rate): 0 at 0 Hz and 1 at half the sample rate.</param>
+    internal static double ResponseDb((double B0, double B1, double B2, double A0, double A1, double A2) c, double phi)
+    {
+        var (b0, b1, b2, a0, a1, a2) = c;
         double Power(double c0, double c1, double c2) =>
             Math.Pow(c0 + c1 + c2, 2) - 4 * (c0 * c1 + 4 * c0 * c2 + c1 * c2) * phi + 16 * c0 * c2 * phi * phi;
         return 10 * Math.Log10(Math.Max(Power(b0, b1, b2), 1e-30) / Power(a0, a1, a2));
