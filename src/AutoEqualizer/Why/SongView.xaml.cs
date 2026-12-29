@@ -38,7 +38,8 @@ public partial class SongView : UserControl
 
     public void Show(SongEar ear, bool hasTrack)
     {
-        var ready = ear.Status == EarStatus.Ready;
+        var ready = ear.Reading is not null;
+        Interrupted.Visibility = Visible(ear.Status == EarStatus.Interrupted);
         Result.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
         Message.Visibility = ready ? Visibility.Collapsed : Visibility.Visible;
         if (ready) ShowReading(ear.Reading!);
@@ -70,7 +71,7 @@ public partial class SongView : UserControl
         Progress.Visibility = Visible(ear.Status == EarStatus.Listening);
         Buttons.Visibility = Visible(ear.Status is EarStatus.Off or EarStatus.CantHear or EarStatus.Interrupted);
         NotNowButton.Visibility = TurnOnButton.Visibility = Visible(ear.Status == EarStatus.Off);
-        RetryButton.Visibility = Visible(ear.Status is EarStatus.CantHear or EarStatus.Interrupted);
+        MessageRetryButton.Visibility = Visible(ear.Status is EarStatus.CantHear or EarStatus.Interrupted);
     }
 
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;

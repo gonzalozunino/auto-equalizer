@@ -423,17 +423,21 @@ public sealed partial class AutoEqController : IDisposable
 
     /// <summary>The tests make up their calls, so the real ones on that computer must not mix in.</summary>
     internal bool IgnoresRealCallsForTesting { private get; set; }
+    internal Func<AudioContext?> FindCallForTesting { private get; set; } = OutputProbe.FindActiveCallApp;
 
     private void RefreshCallState()
     {
-        if (IgnoresRealCallsForTesting || _disposed || !WatchesCalls || _listening) return;
+        if (IgnoresRealCallsForTesting || _disposed || !WatchesCalls || (_listening && !_state.ListenToSongs)) return;
         _ = _callCheck.Start(async ct =>
         {
-            var detected = await Task.Run(OutputProbe.FindActiveCallApp, ct);
+            var detected = await Task.Run(FindCallForTesting, ct);
             await _ui.InvokeAsync(() =>
             {
-                if (_disposed || ct.IsCancellationRequested || !WatchesCalls || _listening) return;
-                UpdateCallContext(detected, TimeSpan.FromMilliseconds(Environment.TickCount64));
+                if (_disposed || ct.IsCancellationRequested || !WatchesCalls || (_listening && !_state.ListenToSongs)) return;
+                var now = TimeSpan.FromMilliseconds(Environment.TickCount64);
+                // While the user speaks to the app, the EQ waits but the song must not keep a call in its reading.
+                if (_listening) PauseEarForCall(detected, now);
+                else UpdateCallContext(detected, now);
             });
         });
     }

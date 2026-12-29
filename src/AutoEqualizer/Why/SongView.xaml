@@ -11,10 +11,15 @@
             <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
                 <ui:Button x:Name="NotNowButton" Content="Not now" Margin="0,0,10,0" Padding="18,8" Click="OnNotNow" />
                 <ui:Button x:Name="TurnOnButton" Content="Turn on" Appearance="Primary" Padding="18,8" Click="OnTurnOn" />
-                <ui:Button x:Name="RetryButton" Content="Try again" Appearance="Primary" Padding="18,8" Click="OnRetry" />
+                <ui:Button x:Name="MessageRetryButton" Content="Try again" Appearance="Primary" Padding="18,8" Click="OnRetry" />
             </StackPanel>
         </StackPanel>
         <StackPanel x:Name="Result">
+            <DockPanel x:Name="Interrupted" Margin="10,4,10,6">
+                <ui:Button x:Name="RetryButton" DockPanel.Dock="Right" Content="Try again" Padding="14,5" Margin="12,0,0,0" Click="OnRetry" />
+                <TextBlock Text="Lost the sound of this song. This is what was heard until then." FontSize="14.5" Foreground="#FFDF9E"
+                           TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
             <!-- Two lines tall, so the rows stay in place when the text changes. -->
             <TextBlock x:Name="Meaning" FontSize="14.5" Height="42" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="10,4,10,2" />
             <StackPanel x:Name="Zones" Background="Transparent" MouseLeave="OnLeave" />

@@ -73,6 +73,7 @@ user turns it on (`Settings.ListenToSongs`) and never changes the sound.
   reading. A player's own equalizer and volume are included. With a browser, every tab is.
 - **Calls.** It stops at the first sign of a call, whether or not the EQ pauses for calls, and goes on four seconds after it
   ends. `CallDetector` runs every two seconds while either option is on. "Resume EQ" doesn't turn listening back on.
+  The check goes on while the user speaks to the Sound Assistant; the EQ's own pause waits until they finish.
 - **Measuring.** `SongListener` keeps totals, never audio: the average spectrum (8192-point windows at 48 kHz), the
   BS.1770 energy of each 100 ms and the highest peak. It skips the first two seconds of a song, ignores silences, needs 20
   seconds for a first answer and stops after ten minutes. A pause keeps what was heard. Another song, or the same
@@ -85,7 +86,8 @@ user turns it on (`Settings.ListenToSongs`) and never changes the sound.
 - **Peaks and contrast.** Peaks are given over the integrated loudness, and contrast is the loudness range of EBU Tech 3342,
   from the first minute on. Neither depends on the player's volume. Absolute loudness does, so it isn't shown.
 - **Can't hear.** After eight seconds of silence while the player says that it's playing, or if Windows refuses the
-  capture. If Windows stops it later, "Try again" goes on from the totals so far.
+  capture. If the sound stops later, the reading stays on screen with "Try again", which goes on from the
+  totals so far. It also recovers by itself if the sound comes back.
 - **Words.** They name zones, not instruments: the app can't tell a voice from a guitar.
 
 ## Calls

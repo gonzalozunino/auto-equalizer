@@ -56,12 +56,12 @@ public sealed partial class AutoEqController
         {
             StopEar();
             // What was heard so far still counts when the song goes on.
-            if (_state.Ear.Status != EarStatus.Ready) _state.Ear = _state.Ear with { Status = inCall ? EarStatus.InCall : EarStatus.Paused };
+            _state.Ear = UnlessRead(inCall ? EarStatus.InCall : EarStatus.Paused);
             return;
         }
         // After a failure it waits for the user, a pause or the next song instead of failing over and over.
         if (_ear != null || _song.IsDone || _state.Ear.Status is EarStatus.CantHear or EarStatus.Interrupted) return;
-        if (_state.Ear.Status != EarStatus.Ready) _state.Ear = _state.Ear with { Status = EarStatus.Listening };
+        _state.Ear = UnlessRead(EarStatus.Listening);
         var generation = ++_earGeneration;
         _ear = EarForTesting(_player, _song,
             report => _ui.BeginInvoke(() =>
@@ -74,7 +74,7 @@ public sealed partial class AutoEqController
                 StopEar();
                 // It may have worked for a while. The totals are kept, so trying again goes on from there.
                 var heardBefore = _state.Ear.Progress > 0;
-                _state.Ear = new SongEar(heardBefore ? EarStatus.Interrupted : EarStatus.CantHear, _state.Ear.Progress);
+                _state.Ear = new SongEar(heardBefore ? EarStatus.Interrupted : EarStatus.CantHear, _state.Ear.Progress, _state.Ear.Reading);
             }));
     }
 
@@ -82,8 +82,9 @@ public sealed partial class AutoEqController
     {
         if (heard.Reading is { } reading)
         {
-            _state.Ear = new SongEar(EarStatus.Ready, 1, reading);
-            if (heard.Seconds >= SongListener.SecondsMax) StopEar();
+            var done = heard.Seconds >= SongListener.SecondsMax;
+            _state.Ear = new SongEar(heard.Quiet >= QuietLimit && !done ? EarStatus.Interrupted : EarStatus.Ready, 1, reading);
+            if (done) StopEar();
         }
         else
         {
@@ -96,9 +97,13 @@ public sealed partial class AutoEqController
     public void ListenAgain()
     {
         StopEar();
-        _state.Ear = _state.Ear with { Status = EarStatus.Paused };
+        _state.Ear = UnlessRead(EarStatus.Paused);
         RefreshEar();
     }
+
+    /// <summary>A song that has a reading keeps showing it, whatever happens to the listening.</summary>
+    private SongEar UnlessRead(EarStatus status) =>
+        _state.Ear with { Status = _state.Ear.Reading is null ? status : EarStatus.Ready };
 
     private void WatchCalls()
     {
