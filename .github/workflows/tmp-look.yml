@@ -1,0 +1,41 @@
+name: Temporary look
+on:
+  push:
+    branches: ['claude/project-thread-5bgd8l']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: |
+          dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --blame-hang-timeout 2m --blame-hang-dump-type none --logger "console;verbosity=normal"
+          Write-Output "TESTS EXIT $LASTEXITCODE"
+          foreach ($f in Get-ChildItem C:\look -Filter *.png) {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            Write-Output "BEGIN $($f.BaseName)"
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Output ("B64:" + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+            Write-Output "END $($f.BaseName)"
+          }
+          exit 0
+  shots:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - shell: pwsh
+        run: |
+          try { ./store/take-screenshots.ps1 -Out shots } catch { Write-Output "failed: $_" }
+          foreach ($f in Get-ChildItem -Recurse -Filter 3-ask.png) {
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            Write-Output "BEGIN $($f.BaseName)"
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Output ("B64:" + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+            Write-Output "END $($f.BaseName)"
+          }

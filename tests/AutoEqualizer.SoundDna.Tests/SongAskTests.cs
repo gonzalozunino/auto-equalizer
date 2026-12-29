@@ -474,4 +474,36 @@ public class SongAskTests(WpfThread wpf)
         Assert.Contains("16000 4.0", Written);
         Assert.Equal([SoundLayerKind.Session, SoundLayerKind.SongFix], controller.Layers().TakeLast(2).Select(l => l.Kind));
     });
+
+    private static void Look(FrameworkElement view, string name)
+    {
+        view.UpdateLayout();
+        var picture = new System.Windows.Media.Imaging.RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        picture.Render(view);
+        var png = new System.Windows.Media.Imaging.PngBitmapEncoder { Frames = { System.Windows.Media.Imaging.BitmapFrame.Create(picture) } };
+        Directory.CreateDirectory(@"C:\look");
+        using var file = File.Create($@"C:\look\{name}.png");
+        png.Save(file);
+    }
+
+    [Fact]
+    public Task Look_at_everything() => Run(async (state, controller, window) =>
+    {
+        Play(controller);
+        await Assistant(window, async a =>
+        {
+            async Task Shot(string name) { await Task.Delay(500); Look((FrameworkElement)a.Content, name); }
+            await Task.Delay(2500);
+            await Shot("a-start");
+            await Click(a.BoomyButton); await Shot("b-off");
+            await Click(a.TurnOnButton); await Hear(23); await Shot("c-early");
+            await Hear(61, Heavy); await Shot("d-answer");
+            await Click(a.FiltersToggle); await Say(a, "a bit less bass"); await Say(a, "more"); await Shot("e-filters");
+            await Click(a.KeepButton); await Shot("f-kept");
+        });
+        await Task.Delay(400); Look((FrameworkElement)window.Content, "h-main");
+        TestDialog.Invoke(window.EarChip); await Task.Delay(600); Look((FrameworkElement)window.Content, "i-song");
+        Play(controller, "Another song"); await Hear(61, Usual);
+        await Assistant(window, async a => { await Click(a.BoomyButton); await Task.Delay(500); Look((FrameworkElement)a.Content, "g-normal"); });
+    });
 }
