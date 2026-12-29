@@ -88,6 +88,58 @@ public class SettingsTests(WpfThread wpf)
         finally { folder.Delete(true); }
     });
 
+    [Theory]
+    [InlineData(800, 1)]
+    [InlineData(1600, 2)]
+    [InlineData(2560, 2)]
+    public Task Uses_the_whole_width(int width, int columns) => wpf.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ae-settings-");
+        try
+        {
+            var state = new AppState { Genre = Genre.Rock };
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName);
+            controller.Apo.UseConfigDirForTesting(folder.FullName);
+            controller.WatchingOutputForTesting = true;
+            var window = new MainWindow(state, controller) { Width = 800, Height = 800, AllowClose = true, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                await TestDialog.Idle();
+                TestDialog.Invoke(window.SettingsButton);
+                // Windows doesn't let a window be larger than the screen, but its content can be measured at any size.
+                var root = (FrameworkElement)window.Content;
+                window.Width = Math.Min(width, 1000);
+                root.Width = width;
+                root.HorizontalAlignment = HorizontalAlignment.Left;
+                await TestDialog.Idle();
+                for (var i = 0; i < window.SettingsNav.Items.Count; i++)
+                {
+                    window.SettingsNav.SelectedIndex = i;
+                    await TestDialog.Idle();
+                    var groups = window.SettingsGroups;
+                    var places = Places(groups);
+                    Assert.Equal(columns, places.Select(p => p.X).Distinct().Count());
+                    Assert.All(places, p => Assert.True(p.X >= 0 && p.Right <= groups.ActualWidth + 0.5));
+                    // It starts under the title and ends under Done.
+                    Assert.InRange(window.SettingsNav.TranslatePoint(default, window.SettingsPanel).X, 0, 24);
+                    Assert.InRange(window.SettingsPanel.ActualWidth - groups.TranslatePoint(new Point(places.Max(p => p.Right), 0), window.SettingsPanel).X, 19, 45);
+                }
+                window.SettingsNav.SelectedIndex = 0;
+                await TestDialog.Idle();
+                var before = Places(window.SettingsGroups).Select(p => p.X).ToArray();
+                window.AdvancedPlayback.IsExpanded = true;
+                await TestDialog.Idle();
+                Assert.Equal(before, Places(window.SettingsGroups).Select(p => p.X)); // Nothing jumps to the other column.
+            }
+            finally { window.Close(); }
+        }
+        finally { folder.Delete(true); }
+    });
+
+    private static List<Rect> Places(Panel groups) => groups.Children.Cast<FrameworkElement>().Where(c => c.IsVisible)
+        .Select(c => new Rect(c.TranslatePoint(default, groups) - new Vector(c.Margin.Left, 0), new Size(c.ActualWidth, c.ActualHeight))).ToList();
+
     private static int VisibleSwitches(DependencyObject parent)
     {
         int count = parent is Wpf.Ui.Controls.ToggleSwitch { IsVisible: true } ? 1 : 0;

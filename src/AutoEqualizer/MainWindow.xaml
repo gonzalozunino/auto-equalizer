@@ -673,18 +673,18 @@
                             Width="220" Background="#30303B" Foreground="White" HorizontalAlignment="Right" AutomationProperties.Name="Find a setting"
                             Icon="{ui:SymbolIcon Search24}" TextChanged="OnSettingsSearch" />
             </DockPanel>
-            <Grid Grid.Row="1" MaxWidth="1100">
+            <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition />
                 </Grid.ColumnDefinitions>
-                <DockPanel Width="184" Margin="0,0,0,10">
+                <DockPanel Width="204" Margin="0,0,0,10">
                     <StackPanel DockPanel.Dock="Bottom" Margin="20,12,14,10">
                         <TextBlock Text="Default output" Style="{StaticResource SettingHint}" />
                         <TextBlock Text="{Binding Output.Name}" FontWeight="SemiBold" Margin="0,4,0,0" MaxHeight="56"
                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Output.Name}" />
                     </StackPanel>
-                    <ListBox x:Name="SettingsNav" SelectedIndex="0" Margin="10,8" BorderThickness="0" Background="Transparent"
+                    <ListBox x:Name="SettingsNav" SelectedIndex="0" Margin="16,8,14,8" BorderThickness="0" Background="Transparent"
                              AutomationProperties.Name="Settings categories" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              SelectionChanged="OnSettingsCategory">
                         <ListBox.ItemContainerStyle>
@@ -726,7 +726,7 @@
                         <ContentControl x:Name="SetupSlot" HorizontalContentAlignment="Stretch" />
                         <TextBlock x:Name="NoSettingsResults" Text="No matches. Try genre, voice or overlay."
                                    Style="{StaticResource SettingHint}" Visibility="Collapsed" />
-                        <StackPanel x:Name="SettingsGroups">
+                        <controls:ColumnsPanel x:Name="SettingsGroups">
                             <StackPanel Tag="Playback">
                                 <TextBlock Text="Automatic EQ" Style="{StaticResource SectionTitle}" />
                                 <Border Style="{StaticResource SettingsRow}" Tag="itunes privacy">
@@ -983,7 +983,7 @@
                                     </DockPanel>
                                 </Border>
                             </StackPanel>
-                        </StackPanel>
+                        </controls:ColumnsPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>
