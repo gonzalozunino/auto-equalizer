@@ -1,3 +1,5 @@
+using AutoEqualizer.Core.Parametric;
+
 namespace AutoEqualizer.Core;
 
 /// <summary>A 10-band graphic EQ setting. Gains are in dB, one per <see cref="EqBands.Frequencies"/>.</summary>
@@ -30,8 +32,10 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
         [0.012, 0.085, 0.158, 0.154, 0.150, 0.153, 0.145, 0.089, 0.037, 0.017];
 
     /// <summary>Estimated loudness change, in dB, that the bands alone cause on typical music.</summary>
-    public double LoudnessChange =>
-        10 * Math.Log10(Gains.Select((gain, i) => LoudnessShare[i] * Math.Pow(10, gain / 10)).Sum());
+    public double LoudnessChange => LoudnessOf(Gains);
+
+    private static double LoudnessOf(IEnumerable<double> gains) =>
+        10 * Math.Log10(gains.Select((gain, i) => LoudnessShare[i] * Math.Pow(10, gain / 10)).Sum());
 
     internal double ComparisonCut { get; private init; }
     internal EqPreset MatchTo(EqPreset other) => this with { ComparisonCut = MatchCut(other) };
@@ -42,6 +46,18 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     /// above the rest of its bands needs that, and then it plays quieter.
     /// </summary>
     public double Preamp => Math.Min(Headroom > 0 ? -Headroom - SafetyMargin : 0, TargetLoudness - LoudnessChange) - ComparisonCut;
+
+    /// <summary>
+    /// The pre-amp when parametric filters play on top of the bands. Same rules as <see cref="Preamp"/>, with the peak
+    /// and the loudness of both together.
+    /// </summary>
+    public double PreampWith(ParametricEq filters)
+    {
+        if (filters.Filters.Count == 0) return Preamp;
+        var peak = filters.PeakDb(this);
+        var loudness = LoudnessOf(Gains.Select((gain, i) => gain + filters.ResponseDb(EqBands.Frequencies[i])));
+        return Math.Min(peak > 0 ? -peak - SafetyMargin : 0, TargetLoudness - loudness) - ComparisonCut;
+    }
 
     /// <summary>Additional attenuation for fair comparisons. Only the louder side changes.</summary>
     public double MatchCut(EqPreset other) => Math.Max(0, LoudnessChange + Preamp - (other.LoudnessChange + other.Preamp));
