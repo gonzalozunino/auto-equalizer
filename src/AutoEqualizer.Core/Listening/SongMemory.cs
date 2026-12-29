@@ -16,7 +16,7 @@ public sealed record RememberedSong(SongReading Reading, EaseChoice? Choice = nu
 /// </summary>
 public sealed class SongMemory
 {
-    /// <summary>The songs that were added first make room for new ones.</summary>
+    /// <summary>The songs that were added first make room for new ones, and those with an answer go last.</summary>
     internal const int Limit = 2000;
 
     private readonly string? _path;
@@ -28,6 +28,8 @@ public sealed class SongMemory
         if (path is null) return;
         foreach (var data in JsonFile.Load<List<Data?>>(path) ?? [])
             if (data?.Read() is { } song) _songs.Add(new(data.Song!, song));
+        _songs = _songs.GroupBy(s => s.Key).Select(s => s.Last()).ToList();
+        MakeRoom(_songs);
     }
 
     public int Count => _songs.Count;
@@ -42,14 +44,23 @@ public sealed class SongMemory
     {
         var key = Key(track);
         var songs = _songs.Where(s => s.Key != key).Append(new(key, song)).ToList();
-        if (songs.Count > Limit) songs.RemoveRange(0, songs.Count - Limit);
+        MakeRoom(songs);
         Save(songs);
     }
 
     public void Clear()
     {
-        if (_path is not null) File.Delete(_path);
+        if (File.Exists(_path)) File.Delete(_path);
         _songs = [];
+    }
+
+    private static void MakeRoom(List<KeyValuePair<string, RememberedSong>> songs)
+    {
+        while (songs.Count > Limit)
+        {
+            var spare = songs.FindIndex(0, songs.Count - 1, s => s.Value.Choice is null); // Never the newest.
+            songs.RemoveAt(Math.Max(0, spare));
+        }
     }
 
     /// <summary>Another album is another recording.</summary>

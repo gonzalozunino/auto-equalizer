@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Services;
 
 namespace AutoEqualizer.SoundDna.Tests;
@@ -402,7 +403,7 @@ public class SongTests(WpfThread wpf)
         Assert.Equal("Deep bass · Eased", state.SongLabel);
         TestDialog.Invoke(window.WhyPanel.WhyTab);
         await TestDialog.Idle();
-        Assert.Contains(controller.Layers(), l => l.Kind == AutoEqualizer.Core.Personalization.SoundLayerKind.Song);
+        Assert.Contains(controller.Layers(), l => l.Kind == SoundLayerKind.Song);
         TestDialog.Invoke(window.WhyPanel.DoneButton);
         await TestDialog.Idle();
         Assert.True(window.EaseLegend.IsVisible);
@@ -480,6 +481,125 @@ public class SongTests(WpfThread wpf)
         Assert.Null(state.Ear.Reading);
         Assert.Null(state.Easing);
     });
+
+    [Fact]
+    public Task Forgetting_leaves_only_what_was_heard_now() => Run(async (state, controller, _) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long);
+        controller.AnswerOffer(EaseChoice.Ease);
+        Play(state, controller, "Another song");
+        Found(controller, Genre.Rock, "Another song");
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(5);
+        Assert.NotNull(state.Easing);
+        Assert.True(controller.ForgetSongs());
+        Assert.Null(state.Ear.Reading);
+        Assert.Equal((EarStatus.Listening, 0.25), (state.Ear.Status, state.Ear.Progress));
+        Assert.Equal(SongFit.None, state.Fit);
+        Assert.Null(state.Easing);
+
+        await Hear(61, Long); // Compared again with what is heard now.
+        Assert.Equal(FitKind.Offer, state.Fit.Kind);
+        controller.AnswerOffer(EaseChoice.Ease);
+        controller.HoldsLookupsForTesting = state.OnlineLookup = true;
+        Play(state, controller, "Slow lookup");
+        Assert.True(state.EasingIsPrevious);
+        Assert.True(controller.ForgetSongs());
+        Assert.Null(state.Easing);
+    });
+
+    [Fact]
+    public Task Turning_the_memory_off_stops_using_it() => Run(async (state, controller, _) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long);
+        controller.AnswerOffer(EaseChoice.Ease);
+        state.RememberSongs = false; // This answer is from now.
+        Assert.NotNull(state.Easing);
+        state.RememberSongs = true;
+
+        Play(state, controller, "Another song");
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        Assert.NotNull(state.Easing);
+        state.RememberSongs = false;
+        Assert.Null(state.Easing);
+        Assert.Null(state.Ear.Reading);
+        state.RememberSongs = true;
+        Assert.NotNull(state.Easing);
+        Assert.NotNull(state.Ear.Reading);
+    });
+
+    [Fact]
+    public Task The_bars_agree_with_the_answer() => Run(async (state, controller, window) =>
+    {
+        var balanced = Reading with { Zones = [0, 0, 0, 0, 0, 0] };
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long);
+        controller.AnswerOffer(EaseChoice.Keep);
+        await Hear(130, balanced with { Seconds = 130 });
+        Assert.Equal(FitKind.Kept, state.Fit.Kind);
+        Assert.Equal(Long.Zones, state.Ear.Reading!.Zones);
+
+        controller.ChooseGenre(Genre.Metal, ChoiceScope.Song); // The answer was about rock.
+        await Hear(131, balanced with { Seconds = 131 });
+        Assert.Equal(balanced.Zones, state.Ear.Reading!.Zones);
+        Assert.Equal(FitKind.Fits, state.Fit.Kind);
+    });
+
+    [Fact]
+    public Task Easing_goes_with_a_session_and_ends_the_comparison() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long);
+        state.Bypassed = true;
+        controller.AnswerOffer(EaseChoice.Ease);
+        Assert.False(state.Bypassed);
+        Assert.Equal(Heard(controller), state.SessionGains); // The overlay shows these.
+        const string phrase = "Late at night";
+        controller.StartSession(new SoundSession(phrase, SoundAssistant.Suggest(phrase)!, 1));
+        await TestDialog.Idle();
+        Assert.Equal(Heard(controller), state.SessionGains);
+        Assert.Equal(Heard(controller), window.MainEq.OutputGains);
+    });
+
+    [Fact]
+    public Task A_late_album_brings_its_own_memory() => Run(async (state, controller, _) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        Found(controller, Genre.Rock);
+        await Hear(61, Long);
+        controller.AnswerOffer(EaseChoice.Ease);
+        Play(state, controller, "Another song");
+        Play(state, controller);
+        Assert.NotNull(state.Ear.Reading);
+        Play(state, controller, album: "Live"); // Another recording, never heard.
+        Assert.Null(state.Ear.Reading);
+        Found(controller, Genre.Rock, album: "Live");
+        Assert.Null(state.Easing);
+    });
+
+    [Theory]
+    [InlineData(0.1, 2, "bass")]
+    [InlineData(0.6, 1.5, "bass")]
+    [InlineData(1.5, 1.5, "deep bass")]
+    public void Names_what_changes_most(double sub, double bass, string expected)
+    {
+        var fit = new SongFit(FitKind.Offer, Genre.Rock, new PresetEase(new double[10], [sub, bass, 0, 0, 0, 0], new double[6]));
+        Assert.Equal($"More {expected} than most rock songs", fit.Title);
+        Assert.Equal("Ease the bass", fit.Action);
+    }
 
     [Fact]
     public Task Only_compares_the_preset_of_the_songs_genre() => Run(async (state, controller, window) =>

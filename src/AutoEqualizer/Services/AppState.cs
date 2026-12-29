@@ -119,8 +119,18 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>The session, unless a preset is being edited: the editor plays only what it shows.</summary>
     public SoundSession? SessionInUse => _previewGains == null ? _session : null;
 
-    /// <summary>The preset in use with the session on top. <see cref="AppliedGains"/> also has this output's own changes.</summary>
-    public IReadOnlyList<double> SessionGains => SessionInUse?.Apply(Gains) ?? Gains;
+    /// <summary>
+    /// The preset in use, eased for the song and with the session on top. <see cref="AppliedGains"/> also has this output's
+    /// own changes.
+    /// </summary>
+    public IReadOnlyList<double> SessionGains
+    {
+        get
+        {
+            var gains = _previewGains is null && _easing?.Ease is { } ease ? Gains.Zip(ease.Change, (gain, change) => gain + change).ToArray() : Gains;
+            return SessionInUse?.Apply(gains) ?? gains;
+        }
+    }
 
     /// <summary>The sound of each genre, with the user's edits. Set once at startup.</summary>
     public GenrePresets GenrePresets { get; set; } = new();
@@ -303,7 +313,17 @@ public sealed class AppState : INotifyPropertyChanged
     public SongFit Fit { get => _fit; set => Set(ref _fit, value); }
 
     /// <summary>What the preset gives back in the sound that plays. Between songs it's still the previous one's.</summary>
-    public SongFit? Easing { get => _easing; set => Set(ref _easing, value); }
+    public SongFit? Easing
+    {
+        get => _easing;
+        set
+        {
+            if (Set(ref _easing, value)) OnPropertyChanged(nameof(SessionGains));
+        }
+    }
+
+    /// <summary>The genre of the playing song isn't known yet, so the sound still has the previous song's change.</summary>
+    public bool EasingIsPrevious => _easing is not null && _fit.Kind != FitKind.Eased;
 
     /// <summary>What the line under the artist says about the song.</summary>
     public string SongLabel => _fit.Label ?? _ear.Label;

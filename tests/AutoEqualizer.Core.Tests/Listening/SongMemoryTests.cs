@@ -43,12 +43,33 @@ public sealed class SongMemoryTests : IDisposable
     {
         System.IO.File.WriteAllText(File, """
             [null, {"Song":"a","Bands":[1],"Zones":[1],"Seconds":70},
+             {"Song":"b","Bands":[1,0,0,0,0,0,0,0,0,0],"Zones":[0,0,0,0,0,0],"Seconds":70},
              {"Song":"b","Bands":[0,0,0,0,0,0,0,0,0,0],"Zones":[0,0,0,0,0,0],"Seconds":70,"Choice":"Explode","Genre":"Rock"}]
             """);
         Assert.Equal(1, new SongMemory(File).Count);
         System.IO.File.WriteAllText(File, "{ broken");
         Assert.Equal(0, new SongMemory(File).Count);
     }
+
+    [Fact]
+    public void Answers_stay_longer_than_songs_without_one()
+    {
+        var memory = new SongMemory();
+        memory.Set(Song("Answered"), new RememberedSong(Reading, EaseChoice.Keep, Genre.Rock));
+        for (var i = 0; i <= SongMemory.Limit; i++) memory.Set(Song($"Song {i}"), new RememberedSong(Reading));
+        Assert.Equal(SongMemory.Limit, memory.Count);
+        Assert.NotNull(memory.For(Song("Answered")));
+        Assert.Null(memory.For(Song("Song 1")));
+
+        memory = new SongMemory();
+        for (var i = 0; i < SongMemory.Limit; i++) memory.Set(Song($"Song {i}"), new RememberedSong(Reading, EaseChoice.Ease, Genre.Rock));
+        memory.Set(Song("New"), new RememberedSong(Reading));
+        Assert.NotNull(memory.For(Song("New")));
+        Assert.Null(memory.For(Song("Song 0")));
+    }
+
+    [Fact]
+    public void Has_nothing_to_forget_without_its_folder() => new SongMemory(Path.Combine(_folder, "missing", "songs.json")).Clear();
 
     [Fact]
     public void Makes_room_for_new_songs()

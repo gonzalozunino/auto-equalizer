@@ -15,6 +15,9 @@ public static class GenreRange
     /// <summary>If no zone gets at least this, in dB, the preset stays as it is.</summary>
     public const double MinCut = 1;
 
+    /// <summary>A zone that would get less than this, in dB, is left alone: nobody would notice it.</summary>
+    public const double MinZoneCut = 0.5;
+
     // Eight of every ten songs are inside, in dB against typical music. Genres with few songs lean on the rest.
     private static readonly Dictionary<Genre, (double Low, double High)[]> Ranges = new()
     {
@@ -44,8 +47,12 @@ public static class GenreRange
     {
         if (For(genre) is not { } ranges) return null;
         var added = Bands.Select(bands => bands.Average(b => gains[b])).ToArray();
-        var cuts = ranges.Select((range, i) => added[i] <= 0 || zones[i] <= range.High ? 0
-            : Math.Min(Math.Min((zones[i] - range.High) / 2, added[i]), MaxCut)).ToArray();
+        var cuts = ranges.Select((range, i) =>
+        {
+            // Rounded as in SongMemory, so a remembered song gets the same answer.
+            var cut = Math.Round(Math.Min(Math.Min((Math.Round(zones[i], 1) - range.High) / 2, added[i]), MaxCut), 2);
+            return cut < MinZoneCut ? 0 : cut;
+        }).ToArray();
         if (cuts.Max() < MinCut) return null;
         var change = gains.Select((gain, band) =>
         {

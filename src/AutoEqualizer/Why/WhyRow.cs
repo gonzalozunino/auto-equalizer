@@ -33,6 +33,7 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
                 SoundLayerKind.Preset => ($"{state.GenreName} preset", presetReason, $"{state.GenreName} preset"),
                 SoundLayerKind.MySound => ("My Sound", $"Your profile for {state.Output.Name}, at {Percent(state.ProfileIntensity ?? 1)}", "With My Sound"),
                 SoundLayerKind.LowVolume => ("Fuller sound at low volume", $"Windows volume is at {Percent(volume)}", "With fuller sound"),
+                SoundLayerKind.Song when state.EasingIsPrevious => ("Last song", "Its change stays until this song's genre is found", "Eased for the last song"),
                 SoundLayerKind.Song => ("This song", state.Easing?.Reason ?? "", "Eased for this song"),
                 _ => ("Your session", state.Session?.Phrase ?? "", "With your session"),
             };

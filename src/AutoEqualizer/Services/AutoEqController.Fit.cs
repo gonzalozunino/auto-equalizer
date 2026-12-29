@@ -13,21 +13,64 @@ public sealed partial class AutoEqController
     /// <summary>The playing song's genre was looked up. Until then the state still has the previous song's.</summary>
     private bool _genreKnown;
 
-    /// <summary>What was measured the last time this song played.</summary>
-    private SongReading? Recall()
+    /// <summary>They come from the memory, not from this playback.</summary>
+    private bool _judgedBefore, _choiceBefore;
+    /// <summary>What this playback has heard so far.</summary>
+    private SongReading? _live;
+    private double _liveSeconds;
+
+    /// <summary>The user already answered for the preset in use.</summary>
+    private bool Answered => _choice is { } choice && (!_genreKnown || choice.Genre == _state.Genre);
+
+    private void ForgetPlayback()
     {
-        (_judged, _choice) = (null, null);
-        if (!_state.RememberSongs || _currentTrack is not { } track || _memory.For(track) is not { } known) return null;
-        if (known.Reading.Seconds >= GenreRange.SecondsNeeded) _judged = known.Reading;
-        if (known is { Choice: { } choice, Genre: { } genre }) _choice = (choice, genre);
-        return known.Reading;
+        (_judged, _choice, _live) = (null, null, null);
+        _judgedBefore = _choiceBefore = false;
+        _liveSeconds = 0;
     }
 
-    /// <summary>Compares again each time twice as much was heard, until the user answers.</summary>
+    /// <summary>
+    /// Starts from what is remembered of the playing song, or only from this playback if there's nothing or it can't be used.
+    /// What the user answered in this playback wins.
+    /// </summary>
+    private void Recall()
+    {
+        if (_judgedBefore) (_judged, _judgedBefore) = (null, false);
+        if (_choiceBefore) (_choice, _choiceBefore) = (null, false);
+        if (_state.RememberSongs && _currentTrack is { } track && _memory.For(track) is { } known &&
+            known.Reading.Seconds >= GenreRange.SecondsNeeded && _choice is null)
+        {
+            if (known is { Choice: { } choice, Genre: { } genre }) (_choice, _choiceBefore) = ((choice, genre), true);
+            if (_choiceBefore || _judged is null || known.Reading.Seconds > _judged.Seconds) (_judged, _judgedBefore) = (known.Reading, true);
+        }
+        if (_judged is null && _live is { } live && live.Seconds >= GenreRange.SecondsNeeded) _judged = live;
+
+        var reading = _judged ?? _live;
+        var failed = _state.Ear.Status is EarStatus.CantHear or EarStatus.Interrupted;
+        _state.Ear = new SongEar(failed ? _state.Ear.Status : reading is not null ? EarStatus.Ready : _ear is null ? EarStatus.Paused : EarStatus.Listening,
+            reading is not null ? 1 : Math.Min(1, _liveSeconds / SongListener.SecondsNeeded), reading);
+    }
+
+    /// <summary>What may be remembered changed while a song plays.</summary>
+    private void RefreshMemory()
+    {
+        if (_song is not null)
+        {
+            Recall();
+            Remember();
+            RefreshEar();
+        }
+        RefreshFit(betweenSongs: false);
+    }
+
+    /// <summary>
+    /// Compares again each time twice as much was heard, until the user answers. The view shows the same reading, so the bars
+    /// and the offer always agree.
+    /// </summary>
     private void Judge(SongReading reading)
     {
-        if (_choice is not null || reading.Seconds < Math.Max(GenreRange.SecondsNeeded, 2 * (_judged?.Seconds ?? 0))) return;
-        _judged = reading;
+        if (reading.Seconds < GenreRange.SecondsNeeded || (_judged is not null && (Answered || reading.Seconds < 2 * _judged.Seconds))) return;
+        (_judged, _judgedBefore) = (reading, false);
         Remember();
         RefreshFit();
     }
@@ -54,13 +97,14 @@ public sealed partial class AutoEqController
         RefreshFit();
     }
 
-    private void RefreshFit()
+    /// <param name="betweenSongs">The previous song's change may stay while the genre of the new one is looked up.</param>
+    private void RefreshFit(bool betweenSongs = true)
     {
         if (_disposed) return;
         var fit = CurrentFit();
         if (!fit.SameAs(_state.Fit)) _state.Fit = fit;
         // Between songs, the previous sound stays until the new genre is known: one change instead of two.
-        if (!_genreKnown && _currentKey != null && _state.ListenToSongs && _state.ActiveCustom is null && _state.Easing?.Genre == _state.Genre) return;
+        if (betweenSongs && !_genreKnown && _currentKey != null && _state.ListenToSongs && _state.ActiveCustom is null && _state.Easing?.Genre == _state.Genre) return;
         var easing = _state.Fit.Kind == FitKind.Eased ? _state.Fit : null;
         if (easing is null ? _state.Easing is null : _state.Easing is { } now && easing.SameAs(now)) return;
         _state.Easing = easing;
@@ -83,9 +127,10 @@ public sealed partial class AutoEqController
     public void AnswerOffer(EaseChoice? choice)
     {
         if (_state.Fit is not { Ease: not null, Genre: var genre }) return;
-        _choice = choice is { } c ? (c, genre) : null;
+        (_choice, _choiceBefore) = (choice is { } c ? (c, genre) : null, false);
         var saved = Remember();
         RefreshFit();
+        if (choice == EaseChoice.Ease && _state.Bypassed) _state.Bypassed = false; // To hear it.
         if (!saved) SetStatusUnlessInCall("Couldn't save this for next time. It works for now.");
         else SetStatusUnlessInCall(choice switch
         {
@@ -107,8 +152,15 @@ public sealed partial class AutoEqController
             return false;
         }
         _state.RememberedSongs = 0;
-        _choice = null;
-        RefreshFit();
+        // What this playback heard isn't from the memory. It's saved again only if the song goes on for long enough.
+        (_judged, _choice) = (null, null);
+        _judgedBefore = _choiceBefore = false;
+        if (_song is not null)
+        {
+            Recall();
+            RefreshEar();
+        }
+        RefreshFit(betweenSongs: false);
         return true;
     }
 

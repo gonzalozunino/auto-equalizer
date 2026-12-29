@@ -78,6 +78,19 @@ public class ITunesTests
     }
 
     [Fact]
+    public async Task A_cover_of_a_classical_piece_has_the_artists_genre()
+    {
+        var source = new ITunesGenreSource(new HttpClient(new SourceTests.FakeHandler(url => url.ToString()!.Contains("artistTerm")
+            ? """{"results":[{"artistName":"The Night Trams","trackName":"Paper Lanterns","primaryGenreName":"Rock"}]}"""
+            : """
+              {"results":[{"artistName":"Harbor Orchestra","trackName":"Canon in D Major","primaryGenreName":"Classical"},
+                {"artistName":"Velvet Quartet","trackName":"Canon in D Major","primaryGenreName":"Classical"}]}
+              """)));
+        var tags = await source.GetTagsAsync(new TrackInfo("Canon in D Major", "The Night Trams"), default);
+        Assert.Equal("Rock", Assert.Single(tags).Name);
+    }
+
+    [Fact]
     public void Tropical_music_is_latin() => Assert.Equal(Genre.Latin, GenreClassifier.Classify("Música tropical"));
 
     [Fact]

@@ -654,6 +654,8 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.RememberSongs):
             case nameof(AppState.Fit):
                 RefreshSong();
+                RefreshWhy();
+                UpdateComparison();
                 break;
             case nameof(AppState.Easing):
             case nameof(AppState.PreviewGains):
@@ -950,10 +952,14 @@ public partial class MainWindow : FluentWindow
         SessionLegend.Visibility = session && !show && !why ? Visibility.Visible : Visibility.Collapsed;
         var ease = _state.Easing is { Ease: { } eased } && !session && !show && _state.PreviewGains is null ? eased.Change : null;
         EaseLegend.Visibility = ease != null && !why ? Visibility.Visible : Visibility.Collapsed;
-        if (ease != null) EaseChanges.Text = _state.Easing!.Changes(" · ");
+        if (ease != null)
+        {
+            EaseChanges.Text = _state.Easing!.Changes(" · ");
+            EaseName.Text = _state.EasingIsPrevious ? "Eased for the last song" : "Eased for this song";
+        }
         // Without the comparison, only the session: the changes for this output would need explaining.
         MainEq.OutputGains = show || (_state.Adaptive && _state.ShowDnaComparison) ? _state.AppliedGains
-            : session ? _state.SessionGains : ease != null ? _state.Gains.Zip(ease, (gain, change) => gain + change).ToArray() : null;
+            : session || ease != null ? _state.SessionGains : null;
         MainEq.Opacity = _state.HearingBypass && !why ? 0.45 : 1;
     }
 

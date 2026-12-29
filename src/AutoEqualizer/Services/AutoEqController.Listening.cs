@@ -34,7 +34,7 @@ public sealed partial class AutoEqController
             StopEar();
             _song = null;
             _songKey = null;
-            (_judged, _choice) = (null, null);
+            ForgetPlayback();
             _state.Ear = new SongEar(_state.ListenToSongs ? EarStatus.Paused : EarStatus.Off);
             return;
         }
@@ -43,16 +43,18 @@ public sealed partial class AutoEqController
         var sameAlbum = album.Length == 0 || string.IsNullOrEmpty(_songAlbum) || album.Equals(_songAlbum, StringComparison.OrdinalIgnoreCase);
         if (_song is not null && key == _songKey && sameAlbum)
         {
-            var recall = album.Length > 0 && string.IsNullOrEmpty(_songAlbum) && _judged is null;
+            var late = album.Length > 0 && string.IsNullOrEmpty(_songAlbum);
             if (album.Length > 0) _songAlbum = album;
-            if (recall && Recall() is { } known) _state.Ear = new SongEar(EarStatus.Ready, 1, known);
+            if (late) Recall();
         }
         else
         {
             StopEar();
             _song = new SongListener();
             (_songKey, _songAlbum) = (key, album);
-            _state.Ear = Recall() is { } known ? new SongEar(EarStatus.Ready, 1, known) : new SongEar(EarStatus.Paused);
+            ForgetPlayback();
+            _state.Ear = new SongEar(EarStatus.Paused);
+            Recall();
         }
         var inCall = _earCalls.Current.Kind == AudioContextKind.Call;
         if (!_state.IsPlaying || inCall)
@@ -83,10 +85,9 @@ public sealed partial class AutoEqController
 
     private void OnHeard(SongMonitor.Report heard)
     {
+        (_live, _liveSeconds) = (heard.Reading, heard.Seconds);
         if (heard.Reading is { } measured) Judge(measured);
-        // A song heard before shows what is known of it until there is more.
-        var known = _judged is { } judged && judged.Seconds > heard.Seconds ? judged : null;
-        if ((known ?? heard.Reading) is { } reading)
+        if ((_judged ?? heard.Reading) is { } reading)
         {
             var done = heard.Seconds >= SongListener.SecondsMax;
             _state.Ear = new SongEar(heard.Quiet >= QuietLimit && !done ? EarStatus.Interrupted : EarStatus.Ready, 1, reading);

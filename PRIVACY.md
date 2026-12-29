@@ -54,7 +54,7 @@ that plays the music can be measured until that check. A call that you only list
 Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent.
 
 While **Remember songs on this PC** is on, AutoEqualizer keeps the songs it heard for a minute or more: title, artist, album,
-those totals, the genre and whether you eased the preset. It keeps the last 2,000 and never sends them. Next time the song
+those totals, the genre and whether you eased the preset. It keeps up to 2,000 and never sends them. Next time the song
 plays, it starts from there. **Forget all** in the same place deletes them, with the changes you accepted. With the option
 off, nothing new is saved and what was saved isn't used.
 

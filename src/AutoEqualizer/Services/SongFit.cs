@@ -85,7 +85,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     public string Action => Ease is null || Eased.All(i => i < 2) ? "Ease the bass" : Eased.All(i => i == 5) ? "Ease the treble" : "Ease the preset";
 
     /// <summary>Why the preset is different for this song.</summary>
-    public string Reason => $"It already has more {Parts} than most {Songs}";
+    public string Reason => $"It already has more {Parts} than most {Songs} songs";
 
     public string Changes(string separator) => string.Join(separator, Eased.Select(i => $"{SongZone.All[i].Name} −{Number(Ease!.Cuts[i])} dB"));
 
@@ -98,7 +98,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
         get
         {
             var zones = Eased.ToList();
-            if (zones.Contains(0)) zones.Remove(1); // One thing to say, not two.
+            if (zones.Contains(0) && zones.Contains(1)) zones.Remove(Ease!.Cuts[0] >= Ease.Cuts[1] ? 1 : 0); // One thing to say, not two.
             var names = zones.OrderByDescending(i => Ease!.Cuts[i]).Take(2).Order()
                 .Select(i => i switch { 0 => "deep bass", 5 => "treble", _ => SongZone.All[i].Name.ToLowerInvariant() });
             return string.Join(" and ", names);

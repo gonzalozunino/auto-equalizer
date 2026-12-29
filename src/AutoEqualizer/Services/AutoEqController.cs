@@ -587,6 +587,9 @@ public sealed partial class AutoEqController : IDisposable
         StartLookup(track);
     }
 
+    /// <summary>The online lookups never end, and nothing is sent.</summary>
+    internal bool HoldsLookupsForTesting { private get; set; }
+
     private void StartLookup(TrackInfo track)
     {
         _lookup?.Cancel();
@@ -633,7 +636,7 @@ public sealed partial class AutoEqController : IDisposable
             return;
         }
         _lookup = new CancellationTokenSource();
-        _ = LookUpAsync(track, _lookup.Token);
+        if (!HoldsLookupsForTesting) _ = LookUpAsync(track, _lookup.Token);
     }
 
     /// <summary>Forgets genres found so far; they are only stored on this PC.</summary>
@@ -937,6 +940,9 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.SpokenMode):
             case nameof(AppState.SuggestEasing):
                 RefreshFit();
+                break;
+            case nameof(AppState.RememberSongs):
+                RefreshMemory();
                 break;
             case nameof(AppState.Adaptive):
                 UpdateMonitor();

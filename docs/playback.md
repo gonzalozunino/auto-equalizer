@@ -98,7 +98,8 @@ something than most, and the preset adds more of it, the app offers to take part
 - **Ranges.** Eight of every ten songs of the genre are inside. They come from 1,356 songs of the FMA dataset (Defferrard,
   Benzi, Vandergheynst and Bresson, 2017), measured with `SongListener`, at most 160 per genre and two per artist. The app has the
   ranges, not the songs. R&B (38 songs) and Latin (47) are the least certain, so they lean more on the rest.
-- **Rule.** Half of what is over the range, up to 2 dB and up to what the preset adds. Below 1 dB it doesn't ask.
+- **Rule.** Half of what is over the range, up to 2 dB and up to what the preset adds. If no
+  zone gets 1 dB it doesn't ask, and zones under 0.5 dB are left alone.
   It never raises anything and never touches what the preset lowers. All the limits are design choices.
 - **How often.** On artists that weren't used for the ranges, 17% of songs get an offer: from 9% in Classical to 24% in R&B.
 - **When.** At 60 seconds, and again each time twice as much was heard, until the user answers. With 20 seconds, more songs
