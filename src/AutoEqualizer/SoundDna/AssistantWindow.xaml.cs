@@ -49,6 +49,7 @@ public partial class AssistantWindow
         });
         _quick = new QuickCompare(Sides, host.Player(false), change => _host.Compare(UpdateCurve(), change), _host.EndCompare);
         _quick.Changed += () => UseButton.Appearance = Suggests(_quick);
+        StartUsual();
         host.MusicChanged += OnMusicChanged;
         Closed += (_, _) => host.MusicChanged -= OnMusicChanged;
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
@@ -67,8 +68,8 @@ public partial class AssistantWindow
             if (host.Session is { } session)
             {
                 Request.Text = session.Phrase;
-                Strength.Value = Math.Round(session.Intensity * 100);
-                Show(session.Suggestion);
+                SetStrength((int)Math.Round(session.Intensity * 100));
+                Show(session.Suggestion, inUse: true);
             }
             Request.Focus();
             Request.SelectAll();
@@ -209,7 +210,7 @@ public partial class AssistantWindow
         ShowContext();
     }
 
-    private void Show(SoundSuggestion suggestion)
+    private void Show(SoundSuggestion suggestion, bool inUse = false)
     {
         _answer = null;
         _suggestion = suggestion;
@@ -219,6 +220,7 @@ public partial class AssistantWindow
         Show(Found);
         UseButton.Content = _host.Session == null ? "Use for this session" : "Update session";
         RefreshSend();
+        StartAtUsual(suggestion, inUse);
         UpdateCurve();
         _preview.Cancel();
         _songQuick?.End(restore: false);
@@ -282,8 +284,10 @@ public partial class AssistantWindow
     private void OnStrength(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_suggestion == null) return;
+        if (!_byApp) _moved = true;
+        ShowUsual();
         UpdateCurve();
-        _preview.Request();
+        if (!_byApp) _preview.Request();
     }
 
     private void OnUse(object sender, RoutedEventArgs e) => Finish(asPreset: false);
@@ -292,6 +296,8 @@ public partial class AssistantWindow
     private void Finish(bool asPreset)
     {
         if (_suggestion == null || IsListening) return;
+        if (asPreset) _turnedDown = null; // The preset editor learns by itself.
+        else CountUse();
         // The words may have been edited since: the session is what was suggested and heard.
         Result = new SoundSession(_answered, _suggestion, Strength.Value / 100);
         AsPreset = asPreset;
@@ -452,7 +458,7 @@ public partial class AssistantWindow
 
     private void EnableAnswers(bool on)
     {
-        PresetButton.IsEnabled = UseButton.IsEnabled = Sides.IsEnabled = SongSides.IsEnabled = Strength.IsEnabled = SongStrength.IsEnabled =
+        PresetButton.IsEnabled = UseButton.IsEnabled = UsualLine.IsEnabled = Offer.IsEnabled = Sides.IsEnabled = SongSides.IsEnabled = Strength.IsEnabled = SongStrength.IsEnabled =
             TryLessButton.IsEnabled = TuneButton.IsEnabled = on;
         if (_answer?.Report is not null && ShowsFix) ShowUse();
     }
@@ -497,6 +503,7 @@ public partial class AssistantWindow
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;
+        CountTurnedDown();
         _hints.Stop();
         _preview.Cancel();
         StopListening(discard: true);

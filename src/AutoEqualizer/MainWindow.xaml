@@ -969,6 +969,9 @@
                             </StackPanel>
                             <StackPanel Tag="My Sound">
                                 <TextBlock Text="Personalization" Style="{StaticResource SectionTitle}" />
+                                <Border Style="{StaticResource SettingsRow}" Tag="personalize sound assistant learn strength intensity usual forget all genre">
+                                    <learning:UsualSettings x:Name="UsualSection" />
+                                </Border>
                                 <Border Style="{StaticResource SettingsRow}" Tag="learn from saved presets preferences forget all genre">
                                     <StackPanel>
                                         <learning:LearningSettings x:Name="LearningSection" Visibility="Collapsed" />

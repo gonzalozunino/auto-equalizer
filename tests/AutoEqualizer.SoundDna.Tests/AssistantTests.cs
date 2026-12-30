@@ -1,11 +1,14 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AutoEqualizer.Controls;
+using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Core.Personalization.Learning;
 using AutoEqualizer.Listening;
 using Button = System.Windows.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
@@ -100,6 +103,13 @@ public class AssistantTests(WpfThread wpf)
             await Until(() => Shows("Found"), "the suggestion");
         }
 
+        /// <summary>When another suggestion is already on screen.</summary>
+        public async Task SuggestNext(string words, string summary)
+        {
+            await Suggest(words);
+            await Until(() => Said("Summary") == summary, summary);
+        }
+
         public T Find<T>(string name) where T : FrameworkElement => Assert.IsAssignableFrom<T>(Window.FindName(name));
         public bool Shows(string name) => Find<FrameworkElement>(name).IsVisible;
         public string Words => Find<TextBox>("Request").Text;
@@ -115,7 +125,8 @@ public class AssistantTests(WpfThread wpf)
         public Task Until(Func<bool> condition, string what) => TestDialog.Until(condition, what);
     }
 
-    private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true, string? music = "Paper Lanterns") => wpf.Run(async () =>
+    private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true, string? music = "Paper Lanterns",
+        UsualStrengths? usual = null, Genre? genre = Genre.Rock) => wpf.Run(async () =>
     {
         Stage? stage = null;
         var voice = new FakeVoice();
@@ -126,6 +137,8 @@ public class AssistantTests(WpfThread wpf)
             Track = "Paper Lanterns",
             Basis = Rock,
             Session = session,
+            Usual = usual,
+            Genre = genre,
             Player = needsMusic => new ComparisonPlayer(needsMusic, () => stage?.Music, _ => new Passage(), _ => { }) { ClockForTesting = () => stage?.Now ?? TimeSpan.Zero },
             Compare = (_, after) => { calls.Add(after ? "after" : "before"); return audible; },
             EndCompare = () => calls.Add("end"),
@@ -468,5 +481,170 @@ public class AssistantTests(WpfThread wpf)
         s.Voice.Fail!();
         await s.Until(() => s.Shows("Message"), "the problem");
         Assert.StartsWith("The microphone stopped", s.Said("Message"));
+    });
+
+    // ---------- The usual intensity ----------
+
+    private static readonly Guid Output = Guid.NewGuid();
+
+    private static async Task WithUsual(Func<UsualStrengths, Task> steps, bool on = true)
+    {
+        var folder = Directory.CreateTempSubdirectory("ae-usual-ui-");
+        try
+        {
+            var usual = new UsualStrengths(Path.Combine(folder.FullName, "usual-strengths.json"));
+            usual.Select(Output, "Test Headphones");
+            if (on) usual.SetEnabled(true);
+            await steps(usual);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private static void Learn(UsualStrengths usual, string words, int percent, Genre genre = Genre.Rock)
+    {
+        for (var i = 0; i < 3; i++) Assert.True(usual.Used(Output, SoundAssistant.Suggest(words)!, genre, percent));
+    }
+
+    /// <summary>Compares in Blind mode and prefers what was there.</summary>
+    private static async Task TurnDown(Stage s)
+    {
+        s.Window.Comparing!.ChangeIsAForTesting = () => true;
+        s.Sides.BlindToggle.IsChecked = true;
+        await TestDialog.Idle();
+        await s.Wait(4);
+        await s.Wait(2);
+        await s.Press(s.Sides.BetterB);
+    }
+
+    [Fact]
+    public Task Three_choices_make_the_next_one_start_there() => WithUsual(async usual =>
+    {
+        for (var i = 0; i < 3; i++)
+            await Show(async s =>
+            {
+                await s.Suggest("More bass");
+                Assert.False(s.Shows("UsualLine") || s.Shows("Offer"));
+                Assert.Equal(100, s.Find<Slider>("Strength").Value);
+                s.Find<Slider>("Strength").Value = 60;
+                await s.Click("UseButton");
+            }, usual: usual);
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            Assert.Equal((60d, "60%"), (s.Find<Slider>("Strength").Value, s.Said("Percent")));
+            Assert.Equal("Starts at 60%, what you usually choose for this in Rock", s.Said("UsualText"));
+            Assert.Equal(["after"], s.Calls); // Heard once, already at that intensity.
+            Assert.Equal(4.2, s.Find<EqVisualizer>("Curve").OutputGains![0]);
+            await s.Click("UsualButton");
+            Assert.Equal((100d, "Back to 60%"), (s.Find<Slider>("Strength").Value, s.Find<Button>("UsualButton").Content));
+            await s.Click("UsualButton");
+            Assert.Equal(60, s.Find<Slider>("Strength").Value);
+
+            // The next request doesn't take the intensity of this one.
+            await s.SuggestNext("Softer highs", "Softer highs");
+            Assert.Equal(100, s.Find<Slider>("Strength").Value);
+            Assert.False(s.Shows("UsualLine"));
+            await s.SuggestNext("More bass, softer highs", "More bass  ·  Softer highs");
+            Assert.Equal("Starts at 80%, based on what you usually choose", s.Said("UsualText"));
+        }, usual: usual);
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            Assert.Equal(100, s.Find<Slider>("Strength").Value);
+        }, usual: usual, genre: Genre.Pop);
+    });
+
+    [Theory]
+    [InlineData("OfferYes", true)]
+    [InlineData("OfferNo", false)]
+    public Task It_offers_to_remember_once_the_intensity_moves(string answer, bool on) => WithUsual(async usual =>
+    {
+        await Show(async s =>
+        {
+            await s.Suggest("Dinner with friends");
+            s.Find<Slider>("Strength").Value = 60;
+            Assert.False(s.Shows("Offer")); // A moment isn't a taste.
+            await s.SuggestNext("More bass", "More bass");
+            Assert.False(s.Shows("Offer"));
+            s.Find<Slider>("Strength").Value = 50;
+            await TestDialog.Idle();
+            Assert.True(s.Shows("Offer"));
+            await s.Click(answer);
+            Assert.False(s.Shows("Offer"));
+            Assert.StartsWith(on ? "On." : "OK, it won’t ask again.", s.Said("OfferAnswer"));
+            await s.Click("UseButton");
+        }, usual: usual);
+        Assert.Equal((on, on, false), (usual.Enabled, usual.HasChoices, usual.CanOffer));
+    }, on: false);
+
+    [Fact]
+    public Task Preferring_the_old_sound_blind_and_leaving_lowers_the_start() => WithUsual(async usual =>
+    {
+        for (var i = 0; i < 3; i++)
+            await Show(async s =>
+            {
+                await s.Suggest("More bass");
+                await TurnDown(s);
+                Assert.Equal(i > 0, usual.HasChoices); // Not until it's clear that it isn't used.
+            }, usual: usual);
+        Assert.Equal((50, 3), (usual.Usual.Single().Percent, usual.Usual.Single().Choices));
+    });
+
+    [Fact]
+    public Task Using_it_after_all_is_one_choice() => WithUsual(async usual =>
+    {
+        Learn(usual, "More bass", 80);
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            await TurnDown(s);
+            s.Find<Slider>("Strength").Value = 40;
+            await s.Click("UseButton");
+        }, usual: usual);
+        Assert.Equal((80, 4), (usual.Usual.Single().Percent, usual.Usual.Single().Choices)); // 40, 80, 80, 80.
+    });
+
+    [Fact]
+    public Task Leaving_editing_as_a_preset_and_another_output_teach_nothing() => WithUsual(async usual =>
+    {
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            s.Find<Slider>("Strength").Value = 30;
+        }, usual: usual);
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            await TurnDown(s);
+            await s.Click("PresetButton");
+        }, usual: usual);
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            usual.Select(Guid.NewGuid(), "Other");
+            await s.Click("UseButton");
+        }, usual: usual);
+        Assert.False(usual.HasChoices);
+        usual.Select(Output, "Test Headphones");
+        Assert.False(usual.HasChoices);
+    });
+
+    [Fact]
+    public Task Opening_the_session_keeps_its_intensity_and_adjusting_it_is_the_same_choice() => WithUsual(async usual =>
+    {
+        Learn(usual, "More bass", 60);
+        await Show(async s =>
+        {
+            Assert.Equal(90, s.Find<Slider>("Strength").Value);
+            Assert.Equal("At 60% it’s what you usually choose for this in Rock", s.Said("UsualText"));
+            await s.Click("UseButton");
+        }, new SoundSession("More bass", SoundAssistant.Suggest("More bass")!, 0.9), usual: usual);
+        Assert.Equal(4, usual.Usual.Single().Choices);
+        await Show(async s =>
+        {
+            s.Find<Slider>("Strength").Value = 50;
+            await s.Click("UseButton");
+        }, new SoundSession("More bass", SoundAssistant.Suggest("More bass")!, 0.9), usual: usual);
+        Assert.Equal(4, usual.Usual.Single().Choices);
     });
 }

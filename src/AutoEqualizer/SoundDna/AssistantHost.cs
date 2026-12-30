@@ -1,4 +1,6 @@
+using AutoEqualizer.Core;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Core.Personalization.Learning;
 using AutoEqualizer.Listening;
 
 namespace AutoEqualizer.SoundDna;
@@ -8,6 +10,12 @@ public sealed class AssistantHost
 {
     /// <summary>Name of the preset in use.</summary>
     public required string Preset { get; set; }
+
+    /// <summary>The genre of what plays, or null if it has none.</summary>
+    public Genre? Genre { get; set; }
+
+    /// <summary>How strong the user usually takes each change, or null where that isn't kept.</summary>
+    public UsualStrengths? Usual { get; init; }
 
     /// <summary>Title of the song, or null if there is none.</summary>
     public string? Track { get; set; }
@@ -41,10 +49,10 @@ public sealed class AssistantHost
 
     public void OnMusicChanged() => MusicChanged?.Invoke();
 
-    public void Update(string preset, string? track, double[] basis)
+    public void Update(string preset, string? track, double[] basis, Genre? genre)
     {
-        if (preset == Preset && track == Track && ReferenceEquals(basis, Basis)) return;
-        (Preset, Track, Basis) = (preset, track, basis);
+        if (preset == Preset && track == Track && ReferenceEquals(basis, Basis) && genre == Genre) return;
+        (Preset, Track, Basis, Genre) = (preset, track, basis, genre);
         Changed?.Invoke();
     }
 }

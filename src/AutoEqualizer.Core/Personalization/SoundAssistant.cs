@@ -4,14 +4,17 @@ namespace AutoEqualizer.Core.Personalization;
 
 public sealed class SoundSuggestion
 {
-    internal SoundSuggestion(string description, double[] offsets, string? moment = null)
+    internal SoundSuggestion(string[] changes, double[] offsets, string? moment = null)
     {
         Moment = moment;
-        Description = description;
+        Changes = Array.AsReadOnly(changes);
         Offsets = Array.AsReadOnly(offsets);
     }
 
-    public string Description { get; }
+    /// <summary>What it changes, such as "More bass".</summary>
+    public IReadOnlyList<string> Changes { get; }
+
+    public string Description => string.Join("  ·  ", Changes);
 
     /// <summary>What the listener is doing ("Dinner with friends"), or null for a request about the sound alone.</summary>
     public string? Moment { get; }
@@ -244,7 +247,7 @@ public static class SoundAssistant
         }).ToArray();
         var offsets = Enumerable.Range(0, EqBands.Count)
             .Select(b => Math.Clamp(selected.Sum(intent => intent.Curve[b]), -2, 2)).ToArray();
-        return new SoundSuggestion(string.Join("  ·  ", selected.Select(intent => intent.Label)), offsets, moment);
+        return new SoundSuggestion([.. selected.Select(intent => intent.Label)], offsets, moment);
     }
 
     private static (IReadOnlySet<int> Ids, int BassLevel)? Parse(string request, out string feedback, bool useClassifier)

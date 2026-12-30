@@ -92,6 +92,7 @@ public sealed partial class AutoEqController : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoEqualizer/0.1 (Windows desktop app)");
 
         _profiles = new OutputProfiles(Path.Combine(folder, "sound-profiles"), Path.Combine(folder, "learned-preferences"));
+        Usual = new UsualStrengths(Path.Combine(folder, "usual-strengths.json"));
         _headphones = new HeadphoneOutputs(Path.Combine(folder, "headphones"));
         Learning.SoundChanged += (_, _) =>
         {
@@ -211,6 +212,7 @@ public sealed partial class AutoEqController : IDisposable
             if (!_profiles.Select(_watchingOutput ? device : OutputDevice.Unknown))
                 _state.Status = "Couldn't load My Sound for this output. Using the base preset.";
             SelectHeadphones(_watchingOutput ? device : OutputDevice.Unknown);
+            Usual.Select(_watchingOutput && device.Status == OutputStatus.Registered ? device.EndpointId : null, device.Name);
         }
         finally { _selectingOutput = false; }
         _state.PlayerOnDefaultOutput = false;
@@ -236,6 +238,12 @@ public sealed partial class AutoEqController : IDisposable
 
     private bool _selectingOutput;
     public LearningModel Learning => _profiles.Learning;
+
+    /// <summary>How strong the user usually takes what Sound Assistant suggests.</summary>
+    public UsualStrengths Usual { get; }
+
+    /// <summary>The genre of what is playing, or of the preset it plays with. Null if it has none.</summary>
+    public Genre? GenreInUse => LearnedGenre;
 
     /// <summary>The genre whose learned changes apply to what is playing. A draft in the editor already includes them.</summary>
     private Genre? LearnedGenre => _state.PreviewGains != null || _state.SpokenMode ? null

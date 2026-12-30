@@ -299,6 +299,24 @@ public class GlideBypassVoiceTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task QuickVoice_uses_the_usual_intensity_and_teaches_nothing() => Run(async (state, controller, _) =>
+    {
+        var usual = controller.Usual;
+        Assert.True(usual.SetEnabled(true));
+        for (var i = 0; i < 3; i++) Assert.True(usual.Used(usual.Output, SoundAssistant.Suggest("more bass")!, controller.GenreInUse, 60));
+        Assert.Equal(3, usual.Usual.Single().Choices);
+        var voice = new FakeVoice();
+        using var quick = new QuickVoiceController(state, controller, voice, showToasts: false);
+        quick.Toggle();
+        await TestDialog.Until(() => voice.Opened.IsSet, "mic to open");
+        voice.Say("More bass", pause: false);
+        quick.Toggle();
+        await TestDialog.Until(() => state.HasSession, "session to start");
+        Assert.Equal(0.6, state.Session?.Intensity);
+        Assert.Equal(3, usual.Usual.Single().Choices);
+    });
+
+    [Fact]
     public Task QuickVoice_disable_while_active_cancels_cleanly_without_starting_session() => Run(async (state, controller, _) =>
     {
         var voice = new FakeVoice();

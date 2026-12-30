@@ -116,6 +116,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   say it, in English: a moment (“dinner with friends”, “working”, “late at night”, “house party”), up to three
   changes (“more bassy cleaner vocals”) or both (“late at night, clearer vocals”). **Before** and **After** take turns on the
   same four seconds of your song, equally loud. Adjust the intensity, or turn on **Blind mode** to choose without knowing which is which.
+- **Settings → Personalize Sound Assistant** starts off. After you use the same change three times in one genre, it starts at the
+  strength you usually pick, and says so. It stays on this PC, each output has its own, and you can forget it whenever you like.
 - **Ask about the song**: “why does this sound boomy?” or “why does this sound harsh?”. It compares the song with others of its genre, once
   you let the app listen to your music, and proposes a change. Compare it, say “a bit less bass” to adjust it, and press
   **Use for this song**. It comes back the next time that song plays, and other songs stay as they are. **Copy for Equalizer APO** gives you the exact filters.
