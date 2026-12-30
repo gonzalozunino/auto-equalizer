@@ -636,7 +636,7 @@ public class SongAskTests(WpfThread wpf)
             await TestDialog.Until(() => a.Found.IsVisible, "the suggestion");
             await Click(a.Sides.SideA);
             Assert.Contains("Filter:", Written);
-            Assert.Equal(volume, Preamp, 1);
+            Assert.InRange(Preamp, volume - 0.5, volume); // As loud as the quieter one, never louder than it plays.
         });
         controller.StartSession(new SoundSession("more treble", SoundAssistant.Suggest("more treble")!, 1));
         await Task.Delay(300);

@@ -205,6 +205,7 @@ public partial class AssistantWindow
     {
         foreach (var panel in new FrameworkElement[] { Start, Found, Waiting, Answer }) panel.Visibility = Shown(panel == view);
         Heading.Visibility = Shown(view == Start);
+        Words.MinHeight = view == Start ? 50 : 25; // The answer needs the room.
         ShowContext();
     }
 

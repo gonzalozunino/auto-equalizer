@@ -117,7 +117,7 @@ public class AssistantTests(WpfThread wpf)
 
     private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true, string? music = "Paper Lanterns") => wpf.Run(async () =>
     {
-        Stage stage = null!;
+        Stage? stage = null;
         var voice = new FakeVoice();
         var calls = new List<string>();
         var window = new AssistantWindow(new AssistantHost
@@ -126,10 +126,10 @@ public class AssistantTests(WpfThread wpf)
             Track = "Paper Lanterns",
             Basis = Rock,
             Session = session,
-            Player = needsMusic => new ComparisonPlayer(needsMusic, () => stage.Music, _ => new Passage(), _ => { }) { ClockForTesting = () => stage.Now },
+            Player = needsMusic => new ComparisonPlayer(needsMusic, () => stage?.Music, _ => new Passage(), _ => { }) { ClockForTesting = () => stage?.Now ?? TimeSpan.Zero },
             Compare = (_, after) => { calls.Add(after ? "after" : "before"); return audible; },
             EndCompare = () => calls.Add("end"),
-            SetListening = on => { if (stage.Listening != on) calls.Add(on ? "down" : "up"); stage.Listening = on; },
+            SetListening = on => { if (stage!.Listening != on) calls.Add(on ? "down" : "up"); stage.Listening = on; },
         }, voice);
         stage = new Stage(voice, calls) { Window = window, Music = music };
         Task? running = null;

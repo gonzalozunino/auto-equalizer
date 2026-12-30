@@ -77,6 +77,9 @@ public sealed class ComparisonPlayer : IDisposable
     /// <summary>Both sides play the same four seconds. Otherwise the music just goes on.</summary>
     public bool SameSample => _passage is not null && !_live;
 
+    /// <summary>It hasn't looked for a passage yet, but it will repeat one if it can.</summary>
+    public bool WillRepeat => !_opened && !_live;
+
     /// <summary>The user can choose that: the player can jump back. With no music there's only the app's sample.</summary>
     public bool CanChooseSample => _passage is not null && _heardMusic is not null;
 

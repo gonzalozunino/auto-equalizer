@@ -76,7 +76,7 @@ public partial class ComparisonView
         SetText(Time, $"0:{Math.Floor(player.Progress * ComparisonPlayer.Length.TotalSeconds):00} / 0:{ComparisonPlayer.Length.TotalSeconds:00}");
         _syncing = true;
         AutoToggle.IsChecked = player.Auto;
-        SampleToggle.IsChecked = player.SameSample;
+        SampleToggle.IsChecked = player.SameSample || player.Playing is null && player.WillRepeat;
         _syncing = false;
         Votes.Visibility = Voting ? Visibility.Visible : Visibility.Collapsed;
         BetterA.IsEnabled = Same.IsEnabled = BetterB.IsEnabled = player.CanAnswer;

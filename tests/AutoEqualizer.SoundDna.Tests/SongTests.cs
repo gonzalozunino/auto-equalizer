@@ -656,9 +656,10 @@ public class SongTests(WpfThread wpf)
         Assert.True(controller.CompareSuggestion(basis, suggested, after: false));
         Assert.Contains("Preamp: -13.0", Written(controller));
         Assert.True(controller.CompareSuggestion(basis, suggested, after: true));
-        // As loud as the other side: the extra treble is taken back from the pre-amp.
+        // As loud as the other side, in this very song if it was measured: the extra treble is taken back from the pre-amp.
+        var song = songChanges ? null : Long.Bands;
         EqPreset before = EqPreset.Create(Genre.Flat, basis), after = EqPreset.Create(Genre.Flat, suggested);
-        var preamp = -13 + before.LoudnessChange - after.LoudnessChange;
+        var preamp = -13 + before.LoudnessWith(null, song) - after.LoudnessWith(null, song);
         Assert.Contains(FormattableString.Invariant($"Preamp: {preamp:0.0}"), Written(controller));
         controller.EndSuggestion();
         Assert.Contains("Preamp: -13.0", Written(controller));

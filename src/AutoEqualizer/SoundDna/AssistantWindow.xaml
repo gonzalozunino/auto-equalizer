@@ -145,7 +145,7 @@
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
                             <StackPanel>
-                                <Grid MinHeight="50">
+                                <Grid x:Name="Words" MinHeight="50">
                                     <TextBlock x:Name="Hint" FontSize="17" Foreground="#A5A5B2" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
                                     <TextBox x:Name="Request" Padding="0" MaxLength="200" MaxHeight="75" TextWrapping="Wrap" AcceptsReturn="False" FontSize="17"
                                              Foreground="#F3F3F5" CaretBrush="#F3F3F5" SelectionBrush="#8C8CFF" FocusVisualStyle="{x:Null}"
@@ -281,7 +281,7 @@
                                         </StackPanel>
                                         <TextBlock x:Name="Plan" FontSize="15" FontWeight="SemiBold" Foreground="#C9C9FF" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
-                                    <controls:FilterCurve x:Name="SongCurve" Height="126" Margin="0,8,0,0" />
+                                    <controls:FilterCurve x:Name="SongCurve" Height="112" Margin="0,8,0,0" />
                                     <DockPanel Margin="0,8,0,0">
                                         <TextBlock Text="Intensity" FontSize="14" VerticalAlignment="Center" />
                                         <TextBlock x:Name="SongPercent" DockPanel.Dock="Right" Width="44" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" />
@@ -291,7 +291,7 @@
                                 </StackPanel>
                             </Border>
                             <listening:ComparisonView x:Name="SongSides" Margin="0,12,0,0" />
-                            <Border BorderBrush="#34323D" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0">
+                            <Border BorderBrush="#34323D" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,10,0,0">
                                 <StackPanel>
                                     <Button x:Name="FiltersToggle" Height="28" HorizontalAlignment="Left" Foreground="#B9B9FF" Cursor="Hand" Click="OnFilters"
                                             AutomationProperties.Name="{Binding Text, ElementName=FiltersToggleText}">
@@ -329,7 +329,7 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <DockPanel Margin="0,12,0,0">
+                            <DockPanel Margin="0,8,0,0">
                                 <ui:Button x:Name="KeepButton" DockPanel.Dock="Right" Margin="14,0,0,0" Appearance="Primary" Content="Use for this song" Click="OnKeep" />
                                 <TextBlock x:Name="KeepText" FontSize="13.5" Foreground="#C8C8D2" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                             </DockPanel>
