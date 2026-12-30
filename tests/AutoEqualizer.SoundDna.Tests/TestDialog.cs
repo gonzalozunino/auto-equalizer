@@ -40,15 +40,16 @@ internal sealed class TestDialog
     private int? _callsWhenClosed;
     private int _running; // Callbacks that haven't returned yet.
 
-    private TestDialog(string outputName)
+    private TestDialog(string outputName, bool remote)
     {
+        if (remote) (Song, Elsewhere) = (null, true);
         Window = new SoundDnaWindow(outputName,
             (preset, _) => Record(new Audition(preset), OnAudition),
             (profile, intensity, after) => Record(new Preview(profile, intensity, after, _clock.Elapsed), OnCompare),
             (profile, intensity) => Record(new Save(profile, intensity), OnSave),
             sample => new ComparisonPlayer(!sample, () => sample ? null : Song?.Title, _ => new Passage(), on => Active = on)
                 { ClockForTesting = () => _time, SampleChosen = sample, Elsewhere = () => !sample && Elsewhere },
-            () => Song) { Elsewhere = () => Elsewhere };
+            () => Song, () => Elsewhere);
         Window.Closed += (_, _) => _callsWhenClosed = Calls.Count;
     }
 
@@ -100,9 +101,9 @@ internal sealed class TestDialog
     /// Shows the window, runs the steps in it and closes it if they left it open. Always checks that the host gets no
     /// call after the window closed.
     /// </summary>
-    public static async Task<TestDialog> Show(Func<TestDialog, Task> steps, string outputName = Speakers)
+    public static async Task<TestDialog> Show(Func<TestDialog, Task> steps, string outputName = Speakers, bool remote = false)
     {
-        var dialog = new TestDialog(outputName);
+        var dialog = new TestDialog(outputName, remote);
         Task? running = null;
         dialog.Window.Loaded += (_, _) => running ??= dialog.Drive(steps);
         dialog.Result = dialog.Window.ShowDialog();

@@ -8,6 +8,20 @@ namespace AutoEqualizer.SoundDna.Tests;
 public class RoundTests(WpfThread wpf)
 {
     [Fact]
+    public Task Opening_while_Spotify_is_already_remote_explains_the_sample() => wpf.Run(() => Show(async d =>
+    {
+        Assert.Contains("another device", d.Text("SongText"));
+        Assert.False(d.Window.UseSong.IsEnabled);
+        Assert.True(d.Window.UseSample.IsChecked);
+
+        (d.Song, d.Elsewhere) = (("Low Tide", "Marlow Kane"), false);
+        d.Window.OnMusicChanged();
+        await Idle();
+        Assert.True(d.Window.UseSong.IsChecked);
+        Assert.DoesNotContain("another device", d.Text("SongText"));
+    }, remote: true));
+
+    [Fact]
     public Task Start_plays_the_first_round_by_itself() => wpf.Run(async () =>
     {
         var dialog = await Show(async d =>

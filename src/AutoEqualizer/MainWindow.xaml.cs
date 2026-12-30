@@ -1175,8 +1175,8 @@ public partial class MainWindow : FluentWindow
             using var watching = _controller.WatchPlayback(); // The first screen offers the song.
             var dialog = new SoundDnaWindow(_state.Output.Name, session.Audition, session.Compare, session.Save,
                 sample => _controller.Compare(needsMusic: true, sample),
-                () => _state is { HasTrack: true, IsPlaying: true, MusicElsewhere: false } ? (_state.TrackTitle, _state.Artist) : null)
-                { Owner = this, Elsewhere = () => _state.MusicElsewhere };
+                () => _state is { HasTrack: true, IsPlaying: true, MusicElsewhere: false } ? (_state.TrackTitle, _state.Artist) : null,
+                () => _state.MusicElsewhere) { Owner = this };
             void OnMusic(object? source, PropertyChangedEventArgs args)
             {
                 if (args.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.MusicElsewhere)) dialog.OnMusicChanged();
