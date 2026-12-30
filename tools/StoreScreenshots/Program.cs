@@ -12,9 +12,11 @@ using AutoEqualizer;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Core.Themes;
 using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
+using AutoEqualizer.Themes;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Markup;
 
@@ -42,6 +44,7 @@ static class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ThemesDictionary { Theme = ApplicationTheme.Dark });
         app.Resources.MergedDictionaries.Add(new ControlsDictionary());
+        ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Dark, albumTint: false, MotionMode.Full);
 
         var result = 1;
         app.Dispatcher.BeginInvoke(async () =>
@@ -176,6 +179,7 @@ static class Program
     {
         TrackTitle = title, Artist = artist, HasTrack = true, IsPlaying = true, Cover = MakeCover(a, b),
         Genre = genre, DetectedGenre = genre, Status = $"{genre.DisplayName()} preset, picked for this song",
+        Appearance = AppearanceMode.Dark,
     };
 
     private static async Task WithMainWindow(AppState state, Func<MainWindow, Task> arrange, string name,

@@ -8,8 +8,10 @@ using System.Windows.Shapes;
 using AutoEqualizer.Controls;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Core.Themes;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
+using AutoEqualizer.Themes;
 using AutoEqualizer.Why;
 using Wpf.Ui.Controls;
 using Button = System.Windows.Controls.Button;
@@ -19,20 +21,18 @@ namespace AutoEqualizer;
 
 public partial class MainWindow : FluentWindow
 {
-    private static readonly Brush SelectedBg = Frozen(Color.FromRgb(0x2F, 0x2F, 0x4A));
-    private static readonly Brush NormalBg = Frozen(Color.FromRgb(0x26, 0x26, 0x2F));
-    private static readonly Brush SelectedBorder = Frozen(Color.FromRgb(0x8C, 0x8C, 0xFF));
-    private static readonly Brush NormalBorder = Frozen(Color.FromRgb(0x34, 0x34, 0x3F));
-    private static readonly Brush SelectedCurve = Frozen(Color.FromRgb(0xB4, 0xB4, 0xFF));
-    private static readonly Brush NormalCurve = Frozen(Color.FromRgb(0x8A, 0x8A, 0x99));
-    private static readonly Brush Accent = Frozen(Color.FromRgb(0xB4, 0xB4, 0xFF));
-    private static readonly Brush Danger = Frozen(Color.FromRgb(0xFF, 0x9B, 0x8F));
-    private static readonly Brush FallbackBg = Frozen(Color.FromRgb(0x3A, 0x33, 0x26));
-    private static readonly Brush FallbackColor = Frozen(Color.FromRgb(0xFF, 0xCF, 0x7A));
-    private static readonly Brush BypassNormalBg = Frozen(Color.FromRgb(0x2B, 0x2B, 0x36));
-    private static readonly Brush BypassNormalBorder = Frozen(Color.FromRgb(0x46, 0x46, 0x56));
-    private static readonly Brush BypassNormalFg = Frozen(Color.FromRgb(0xDC, 0xDC, 0xE6));
-    private static readonly Brush BypassActiveBg = Frozen(Color.FromRgb(0x4A, 0x3B, 0x1E));
+    private static Brush SelectedBg => ThemeManager.FrozenBrush(ThemeManager.Current.CardActive);
+    private static Brush NormalBg => ThemeManager.FrozenBrush(ThemeManager.Current.Card);
+    private static Brush SelectedBorder => ThemeManager.FrozenBrush(ThemeManager.Current.Accent);
+    private static Brush NormalBorder => ThemeManager.FrozenBrush(ThemeManager.Current.Line);
+    private static Brush SelectedCurve => ThemeManager.FrozenBrush(ThemeManager.Current.Accent);
+    private static Brush NormalCurve => ThemeManager.FrozenBrush(ThemeManager.Current.Muted);
+    private static Brush FallbackBg => ThemeManager.FrozenBrush(ThemeManager.Current.WarnSoft);
+    private static Brush FallbackColor => ThemeManager.FrozenBrush(ThemeManager.Current.WarnInk);
+    private static Brush BypassNormalBg => ThemeManager.FrozenBrush(ThemeManager.Current.CtrlBg);
+    private static Brush BypassNormalBorder => ThemeManager.FrozenBrush(ThemeManager.Current.LineStrong);
+    private static Brush BypassNormalFg => ThemeManager.FrozenBrush(ThemeManager.Current.Ink);
+    private static Brush BypassActiveBg => ThemeManager.FrozenBrush(ThemeManager.Current.WarnSoft);
     private const string NormalHint = "Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off.";
     private const string DefaultHint = "Default plays whenever a song has no genre, and Auto stays on. You can change how it sounds, but not rename or delete it.";
 
@@ -40,6 +40,7 @@ public partial class MainWindow : FluentWindow
     private readonly AutoEqController _controller;
     private readonly PreviewThrottle _dnaChanges;
     private bool _syncingDna;
+    private bool _syncingTheme;
     private Action<IReadOnlyList<double>>? _learnOnSave;
     private PresetDraft? _editorDraft;
     private readonly Dictionary<Genre, (Button Button, MiniCurve Curve, TextBlock Badge)> _genreTiles = new();
@@ -63,8 +64,13 @@ public partial class MainWindow : FluentWindow
         _state = state;
         _controller = controller;
         _dnaChanges = new PreviewThrottle(ApplyDnaControls);
+        ThemeManager.EnsureResources();
+        ApplyThemeFromState();
         DataContext = state;
         InitializeComponent();
+        SyncThemeControls();
+        RefreshAmbientTint();
+        ThemeManager.Changed += OnThemeResourcesChanged;
         PreferenceCard.Model = LearningSection.Model = _controller.Learning;
         UsualSection.Model = _controller.Usual;
         PreferenceCard.IsVisibleChanged += (_, _) =>
@@ -212,7 +218,8 @@ public partial class MainWindow : FluentWindow
     {
         var curve = new MiniCurve { Gains = gains, Stroke = NormalCurve };
         var title = new TextBlock { Text = name, FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var badge = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Accent, VerticalAlignment = VerticalAlignment.Center };
+        var badge = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        badge.SetResourceReference(TextBlock.ForegroundProperty, "AeAccentBrush");
         var bottom = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 10, 7) };
         DockPanel.SetDock(badge, Dock.Right);
         bottom.Children.Add(badge);
@@ -231,7 +238,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>A genre card with a pencil that shows on hover or keyboard focus, so ten pencils don't clutter the window.</summary>
     private Grid WithHoverPencil(Button tile, Genre genre)
     {
-        var edit = IconButton(EditIcon(), $"Edit {genre.DisplayName()}", Accent);
+        var edit = IconButton(EditIcon(), $"Edit {genre.DisplayName()}", "AeAccentBrush");
         edit.HorizontalAlignment = HorizontalAlignment.Right;
         edit.VerticalAlignment = VerticalAlignment.Top;
         edit.Margin = new Thickness(0, 6, 16, 0);
@@ -257,7 +264,7 @@ public partial class MainWindow : FluentWindow
             button.Click += (_, _) => _controller.PickCustom(preset);
             button.Tag = (preset, curve, badge);
 
-            var edit = IconButton(EditIcon(), $"Edit {preset.Name}", Accent);
+            var edit = IconButton(EditIcon(), $"Edit {preset.Name}", "AeAccentBrush");
             edit.Click += (_, _) => OpenEditor(preset);
 
             var actions = new StackPanel
@@ -270,7 +277,7 @@ public partial class MainWindow : FluentWindow
             actions.Children.Add(edit);
             if (!preset.IsDefault) // Default can't be deleted: Auto falls back to it.
             {
-                var delete = IconButton(DeleteIcon(), $"Delete {preset.Name}", Danger);
+                var delete = IconButton(DeleteIcon(), $"Delete {preset.Name}", "AeDangerBrush");
                 delete.Click += async (_, _) => await ConfirmDeleteAsync(preset);
                 actions.Children.Add(delete);
             }
@@ -281,12 +288,17 @@ public partial class MainWindow : FluentWindow
             CustomGrid.Children.Add(cell);
         }
 
-        var add = new Button { Margin = new Thickness(0, 0, 10, 10), BorderBrush = Frozen(Color.FromRgb(0x55, 0x55, 0x66)), Background = Brushes.Transparent };
+        var add = new Button { Margin = new Thickness(0, 0, 10, 10), Background = Brushes.Transparent };
         add.SetResourceReference(StyleProperty, "TileButton");
+        add.SetResourceReference(BorderBrushProperty, "AeLineStrongBrush");
         System.Windows.Automation.AutomationProperties.SetName(add, "New preset");
         var plus = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        plus.Children.Add(new Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), Stroke = Brushes.Gainsboro, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Center });
-        plus.Children.Add(new TextBlock { Text = "New preset", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), Foreground = Brushes.Gainsboro });
+        var plusPath = new Path { Data = Geometry.Parse("M8,0 V16 M0,8 H16"), StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Center };
+        plusPath.SetResourceReference(Shape.StrokeProperty, "AeMutedBrush");
+        var plusLabel = new TextBlock { Text = "New preset", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0) };
+        plusLabel.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
+        plus.Children.Add(plusPath);
+        plus.Children.Add(plusLabel);
         add.Content = plus;
         add.Click += (_, _) => OpenEditor(null);
         CustomGrid.Children.Add(add);
@@ -294,10 +306,11 @@ public partial class MainWindow : FluentWindow
         RefreshSelection();
     }
 
-    private static Button IconButton(UIElement icon, string label, Brush color)
+    private static Button IconButton(UIElement icon, string label, string foregroundResourceKey)
     {
-        var b = new Button { Content = icon, ToolTip = label.Split(' ')[0], Foreground = color, Margin = new Thickness(2, 0, 0, 0) };
+        var b = new Button { Content = icon, ToolTip = label.Split(' ')[0], Margin = new Thickness(2, 0, 0, 0) };
         b.SetResourceReference(StyleProperty, "IconButton");
+        b.SetResourceReference(Control.ForegroundProperty, foregroundResourceKey);
         System.Windows.Automation.AutomationProperties.SetName(b, label);
         return b;
     }
@@ -356,8 +369,8 @@ public partial class MainWindow : FluentWindow
     // ---------- Editor ----------
 
     private const double TrackHeight = 180, WideTrackMax = 420, TrackMin = 110, CurveMinHeight = 180;
-    private static readonly Brush ZeroValueBrush = Frozen(Color.FromRgb(0xA9, 0xA9, 0xB6));
-    private static readonly Brush BandLabelBrush = Frozen(Color.FromRgb(0xCF, 0xCF, 0xD8));
+    private static Brush ZeroValueBrush => ThemeManager.FrozenBrush(ThemeManager.Current.Muted);
+    private static Brush ActiveValueBrush => ThemeManager.FrozenBrush(ThemeManager.Current.Ink);
     private readonly List<BandRail> _rails = [];
 
     private void BuildSliders()
@@ -391,9 +404,10 @@ public partial class MainWindow : FluentWindow
             };
             var label = new TextBlock
             {
-                Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 15, Foreground = BandLabelBrush,
+                Text = EqBands.Label(EqBands.Frequencies[i]), FontSize = 15,
                 Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
             };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
             var track = new Grid();
             track.Children.Add(rail);
             track.Children.Add(slider);
@@ -408,10 +422,21 @@ public partial class MainWindow : FluentWindow
         }
     }
 
+    private void RefreshSliderColors()
+    {
+        for (var i = 0; i < _sliders.Count; i++)
+        {
+            var color = Frozen(EqVisualizer.ColorAt(i / (double)(EqBands.Count - 1)));
+            _sliders[i].Slider.Foreground = color;
+            _rails[i].Fill = color;
+            ShowValue(_sliders[i].Value, _rails[i], _sliders[i].Slider.Value);
+        }
+    }
+
     private static void ShowValue(TextBlock text, BandRail rail, double v)
     {
         text.Text = FormatDb(v);
-        text.Foreground = v == 0 ? ZeroValueBrush : Brushes.White;
+        text.Foreground = v == 0 ? ZeroValueBrush : ActiveValueBrush;
         rail.Value = v;
     }
 
@@ -748,6 +773,20 @@ public partial class MainWindow : FluentWindow
                 RefreshSong();
                 GenreMenu.IsOpen = false; // It was about the previous song.
                 RefreshSongButton();
+                ApplyThemeFromState();
+                RefreshAmbientTint();
+                break;
+            case nameof(AppState.CoverSeed):
+                ApplyThemeFromState();
+                RefreshAmbientTint();
+                break;
+            case nameof(AppState.Theme):
+            case nameof(AppState.Appearance):
+            case nameof(AppState.AlbumTint):
+            case nameof(AppState.Motion):
+                SyncThemeControls();
+                ApplyThemeFromState();
+                RefreshAmbientTint();
                 break;
             case nameof(AppState.AudioContext):
                 RefreshEasingTest();
@@ -909,7 +948,7 @@ public partial class MainWindow : FluentWindow
         RefreshScope();
     }
 
-    private static readonly Brush OptionBg = Frozen(Color.FromRgb(0x3B, 0x3B, 0x78));
+    private static Brush OptionBg => ThemeManager.FrozenBrush(ThemeManager.Current.AccentSoft);
 
     private void RefreshScope()
     {
@@ -1254,6 +1293,64 @@ public partial class MainWindow : FluentWindow
         e.Handled = true;
     }
 
+    // ---------- Appearance & themes ----------
+
+    private void ApplyThemeFromState() =>
+        ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.HasTrack ? _state.CoverSeed : null);
+
+    private void RefreshAmbientTint() =>
+        AmbientTintLayer.Background = ThemeManager.CreateAmbientBrush(ThemeManager.Current, _state.HasTrack);
+
+    private void OnThemeResourcesChanged(object? sender, EventArgs e)
+    {
+        SetResourceReference(BackgroundProperty, "AeBgBrush");
+        SetResourceReference(ForegroundProperty, "AeInkBrush");
+        RefreshAmbientTint();
+        RefreshSelection();
+        RefreshBypass();
+        RefreshSliderColors();
+        if (GenreMenu.IsOpen) PrepareGenreMenu();
+    }
+
+    private void SyncThemeControls()
+    {
+        _syncingTheme = true;
+        SelectByTag(AppearanceCombo, _state.Appearance.ToString());
+        SelectByTag(ThemeCombo, _state.Theme.ToString());
+        SelectByTag(MotionCombo, _state.Motion.ToString());
+        _syncingTheme = false;
+    }
+
+    private static void SelectByTag(ComboBox combo, string tag)
+    {
+        foreach (var item in combo.Items.OfType<ComboBoxItem>())
+        {
+            if (string.Equals(item.Tag as string, tag, StringComparison.Ordinal))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    private void OnAppearanceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTheme || AppearanceCombo?.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        if (Enum.TryParse<AppearanceMode>(tag, out var mode)) _state.Appearance = mode;
+    }
+
+    private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTheme || ThemeCombo?.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        if (Enum.TryParse<VisualTheme>(tag, out var theme)) _state.Theme = theme;
+    }
+
+    private void OnMotionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTheme || MotionCombo?.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        if (Enum.TryParse<MotionMode>(tag, out var motion)) _state.Motion = motion;
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         if (_dnaChanges.Cancel()) ApplyDnaControls();
@@ -1265,6 +1362,13 @@ public partial class MainWindow : FluentWindow
             Hide();
         }
         base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        ThemeManager.Changed -= OnThemeResourcesChanged;
+        _state.PropertyChanged -= OnStateChanged;
+        base.OnClosed(e);
     }
 
     private static SolidColorBrush Frozen(Color c)

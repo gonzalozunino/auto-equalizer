@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using AutoEqualizer.Core;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Controls;
 
@@ -14,10 +15,30 @@ public sealed class BandRail : FrameworkElement
 {
     public const double KnobSize = 18;
 
-    private static readonly Brush RailBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x46)));
-    private static readonly Brush MarkBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xC1, 0xBE, 0xCD)));
-    private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x58)), 1)
-        { DashStyle = new DashStyle([3, 3], 0) });
+    private bool _subscribed;
+
+    public BandRail()
+    {
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        ThemeManager.Changed += OnThemeChanged;
+        InvalidateVisual();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribed) return;
+        _subscribed = false;
+        ThemeManager.Changed -= OnThemeChanged;
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => InvalidateVisual();
 
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(
         nameof(Value), typeof(double), typeof(BandRail), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -58,13 +79,19 @@ public sealed class BandRail : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight, x = w / 2 - 2;
         if (w <= 0 || h <= 0) return;
+        var palette = ThemeManager.Current;
+        var zeroPen = Freeze(new Pen(ThemeManager.FrozenBrush(palette.GridMajor), 1)
+            { DashStyle = new DashStyle([3, 3], 0) });
+        var railBrush = ThemeManager.FrozenBrush(palette.TrackBg);
+        var markBrush = ThemeManager.FrozenBrush(palette.Muted);
+
         var zero = Math.Round(YFor(0, h)) + 0.5;
-        dc.DrawLine(ZeroPen, new Point(0, zero), new Point(w, zero));
-        dc.DrawRoundedRectangle(RailBrush, null, new Rect(x, 0, 4, h), 2, 2);
+        dc.DrawLine(zeroPen, new Point(0, zero), new Point(w, zero));
+        dc.DrawRoundedRectangle(railBrush, null, new Rect(x, 0, 4, h), 2, 2);
         var y = YFor(Value, h);
         if (Math.Abs(y - zero) > 0.5)
             dc.DrawRoundedRectangle(Fill, null, new Rect(x, Math.Min(y, zero), 4, Math.Abs(y - zero)), 2, 2);
-        if (Mark is { } mark) dc.DrawRectangle(MarkBrush, null, new Rect(w / 2 - 12, Math.Round(YFor(mark, h)) - 1, 24, 2));
+        if (Mark is { } mark) dc.DrawRectangle(markBrush, null, new Rect(w / 2 - 12, Math.Round(YFor(mark, h)) - 1, 24, 2));
     }
 
     private static T Freeze<T>(T freezable) where T : Freezable
@@ -77,26 +104,44 @@ public sealed class BandRail : FrameworkElement
 /// <summary>The dB scale to the left of the editor sliders (+12, +6, 0, -6, -12).</summary>
 public sealed class BandScale : FrameworkElement
 {
-    private static readonly Brush TextBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xA9, 0xA9, 0xB6)));
     private static readonly Typeface Face = new("Segoe UI");
+    private bool _subscribed;
+
+    public BandScale()
+    {
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribed) return;
+        _subscribed = true;
+        ThemeManager.Changed += OnThemeChanged;
+        InvalidateVisual();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribed) return;
+        _subscribed = false;
+        ThemeManager.Changed -= OnThemeChanged;
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => InvalidateVisual();
 
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var textBrush = ThemeManager.FrozenBrush(ThemeManager.Current.Muted);
         foreach (var g in new[] { 12, 6, 0, -6, -12 })
         {
             var text = g > 0 ? $"+{g}" : g.ToString(CultureInfo.InvariantCulture);
-            var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 13, TextBrush, dpi)
+            var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 13, textBrush, dpi)
                 { TextAlignment = TextAlignment.Right };
             dc.DrawText(ft, new Point(w - 8, BandRail.YFor(g, h) - ft.Height / 2));
         }
-    }
-
-    private static T Freeze<T>(T freezable) where T : Freezable
-    {
-        freezable.Freeze();
-        return freezable;
     }
 }

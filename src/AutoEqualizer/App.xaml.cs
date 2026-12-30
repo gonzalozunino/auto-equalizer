@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
+using AutoEqualizer.Themes;
 using Hardcodet.Wpf.TaskbarNotification;
 
 namespace AutoEqualizer;
@@ -64,7 +65,14 @@ public partial class App : Application
             SuggestEasing = _settings.SuggestEasing,
             EaseAutomatically = _settings.EaseAutomatically,
             RememberSongs = _settings.RememberSongs ?? true,
+            Theme = _settings.Theme,
+            Appearance = _settings.Appearance,
+            AlbumTint = _settings.AlbumTint,
+            Motion = _settings.Motion,
         };
+
+        ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.CoverSeed);
+        ThemeManager.WatchSystemPreferences(Dispatcher);
 
         _controller = new AutoEqController(_state, Dispatcher, _settings);
         _quickVoice = new QuickVoiceController(_state, _controller);
@@ -259,6 +267,27 @@ public partial class App : Application
             case nameof(AppState.TrueBypass):
                 _settings.TrueBypass = _state.TrueBypass;
                 break;
+            case nameof(AppState.Theme):
+                _settings.Theme = _state.Theme;
+                ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.HasTrack ? _state.CoverSeed : null);
+                break;
+            case nameof(AppState.Appearance):
+                _settings.Appearance = _state.Appearance;
+                ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.HasTrack ? _state.CoverSeed : null);
+                break;
+            case nameof(AppState.AlbumTint):
+                _settings.AlbumTint = _state.AlbumTint;
+                ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.HasTrack ? _state.CoverSeed : null);
+                break;
+            case nameof(AppState.Motion):
+                _settings.Motion = _state.Motion;
+                ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.HasTrack ? _state.CoverSeed : null);
+                break;
+            case nameof(AppState.CoverSeed):
+            case nameof(AppState.HasTrack):
+                if (_state.AlbumTint)
+                    ThemeManager.Apply(_state.Theme, _state.Appearance, _state.AlbumTint, _state.Motion, _state.HasTrack ? _state.CoverSeed : null);
+                return;
             case nameof(AppState.GenreName):
                 RememberManualPick();
                 UpdateTrayToolTip();
@@ -301,6 +330,7 @@ public partial class App : Application
             _main.Close();
         }
         _overlay?.Close();
+        ThemeManager.StopWatchingSystemPreferences();
         _hotkeys?.Dispose();
         _quickVoice?.Dispose();
         _tray?.Dispose();
@@ -314,6 +344,7 @@ public partial class App : Application
         base.OnSessionEnding(e);
         if (!e.Cancel)
         {
+            ThemeManager.StopWatchingSystemPreferences();
             _hotkeys?.Dispose();
             _quickVoice?.Dispose();
             _controller?.Dispose();
@@ -322,6 +353,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ThemeManager.StopWatchingSystemPreferences();
         _hotkeys?.Dispose();
         _quickVoice?.Dispose();
         _tray?.Dispose();

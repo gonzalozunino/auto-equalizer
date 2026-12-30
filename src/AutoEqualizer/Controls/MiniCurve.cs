@@ -1,12 +1,34 @@
 using System.Windows;
 using System.Windows.Media;
 using AutoEqualizer.Core;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Controls;
 
 /// <summary>The EQ curve that fills a preset card, softly shaded below. The card's name goes over its bottom edge.</summary>
 public sealed class MiniCurve : FrameworkElement
 {
+    private bool _themeSubscribed;
+
+    public MiniCurve()
+    {
+        Loaded += (_, _) =>
+        {
+            if (_themeSubscribed) return;
+            _themeSubscribed = true;
+            ThemeManager.Changed += OnThemeChanged;
+            InvalidateVisual();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (!_themeSubscribed) return;
+            _themeSubscribed = false;
+            ThemeManager.Changed -= OnThemeChanged;
+        };
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => InvalidateVisual();
+
     public static readonly DependencyProperty GainsProperty = DependencyProperty.Register(
         nameof(Gains), typeof(IReadOnlyList<double>), typeof(MiniCurve),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -45,6 +67,11 @@ public sealed class MiniCurve : FrameworkElement
         var gains = Gains;
         if (gains is null || gains.Count < 2) return;
 
+        var palette = ThemeManager.Current;
+        double corner = Math.Max(4, palette.CardRadius - 1);
+        var zeroPen = new Pen(ThemeManager.FrozenBrush(palette.GridMajor), 1) { DashStyle = new DashStyle([3, 4], 0) };
+        zeroPen.Freeze();
+
         double zero = h * CardScale.Zero, perDb = h * HeightPerDb;
         var pts = gains.Select((g, i) => new Point(i * w / (gains.Count - 1), zero - g * perDb)).ToArray();
         var line = Smooth(pts);
@@ -55,23 +82,13 @@ public sealed class MiniCurve : FrameworkElement
         figure.Segments.Add(new LineSegment(new Point(0, h), false));
         figure.IsClosed = figure.IsFilled = true;
 
-        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), CornerRadius, CornerRadius));
+        dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), corner, corner));
         dc.PushOpacity(0.13);
         dc.DrawGeometry(Stroke, null, area);
         dc.Pop();
-        dc.DrawLine(ZeroPen, new Point(0, zero), new Point(w, zero));
+        dc.DrawLine(zeroPen, new Point(0, zero), new Point(w, zero));
         dc.DrawGeometry(null, new Pen(Stroke, 2), line);
         dc.Pop();
-    }
-
-    private const double CornerRadius = 9;
-    private static readonly Pen ZeroPen = MakeZeroPen();
-
-    private static Pen MakeZeroPen()
-    {
-        var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x6D, 0x6D, 0x7C)), 1) { DashStyle = new DashStyle([3, 4], 0) };
-        pen.Freeze();
-        return pen;
     }
 
     /// <summary>Catmull-Rom spline through the points, as Bezier segments.</summary>

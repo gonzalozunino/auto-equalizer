@@ -19,22 +19,47 @@ public partial class SongView : UserControl
     private const string AboutRange = "Shaded: where most {0} songs are. The line in the middle is typical music. Point at a line to see what it means.";
     private const double FullBar = 12; // dB
 
-    private static readonly Brush Muted = Frozen(Color.FromRgb(0xC8, 0xC8, 0xD2));
-    private static readonly Brush Ink = Frozen(Color.FromRgb(0xF3, 0xF3, 0xF5));
-    private static readonly Brush Track = Frozen(Color.FromRgb(0x33, 0x33, 0x3E));
-    private static readonly Brush Middle = Frozen(Color.FromRgb(0xC1, 0xBE, 0xCD));
-    private static readonly Brush ChosenBg = Frozen(Color.FromRgb(0x3A, 0x3A, 0x5C));
+    private static Brush Muted => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush Ink => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Ink);
+    private static Brush Track => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.TrackBg);
+    private static Brush Middle => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.GridMajor);
+    private static Brush ChosenBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.AccentSoft);
 
-    private static readonly Brush UsualBg = Frozen(Color.FromRgb(0x4C, 0x4C, 0x68));
-    private static readonly Brush UnusualInk = Frozen(Color.FromRgb(0xFF, 0xDF, 0x9E));
-    private static readonly Brush OfferBg = Frozen(Color.FromRgb(0x3F, 0x3F, 0x66));
-    private static readonly Brush FitBg = Frozen(Color.FromRgb(0x30, 0x30, 0x39));
+    private static Brush UsualBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.AccentBorder);
+    private static Brush UnusualInk => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.WarnInk);
+    private static Brush OfferBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.AccentSoft);
+    private static Brush FitBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Elevated);
 
     private string _about = About;
     private readonly List<Row> _rows = [];
     private int _hovered = -1, _focused = -1;
+    private bool _subscribedTheme;
+    private FitKind _lastFitKind = FitKind.None;
 
-    public SongView() => InitializeComponent();
+    public SongView()
+    {
+        InitializeComponent();
+        Loaded += (_, _) =>
+        {
+            if (_subscribedTheme) return;
+            _subscribedTheme = true;
+            Themes.ThemeManager.Changed += OnThemeChanged;
+        };
+        Unloaded += (_, _) =>
+        {
+            if (!_subscribedTheme) return;
+            _subscribedTheme = false;
+            Themes.ThemeManager.Changed -= OnThemeChanged;
+        };
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        Fit.Background = _lastFitKind == FitKind.Offer ? OfferBg : FitBg;
+        for (var i = 0; i < _rows.Count; i++)
+            _rows[i].RefreshTheme(Frozen(EqVisualizer.ColorAt(i / (SongZone.All.Count - 1.0))));
+        ShowZone();
+    }
 
     public event EventHandler? NotNow;
     public event EventHandler? TurnedOn;
@@ -110,6 +135,7 @@ public partial class SongView : UserControl
 
     private void ShowFit(SongFit fit, bool remembers)
     {
+        _lastFitKind = fit.Kind;
         Fit.Visibility = Visible(fit.Kind != FitKind.None);
         OnlyListening.Visibility = Visible(fit.Kind != FitKind.Eased);
         _about = fit.Ranges is null ? About : string.Format(AboutRange, fit.Songs);
@@ -206,12 +232,17 @@ public partial class SongView : UserControl
     private sealed class Row
     {
         private readonly SongZone _zone;
+        private readonly TextBlock _rangeText;
         private readonly TextBlock _word = new() { FontSize = 14, Margin = new Thickness(0, 0, 6, 0), TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         private readonly Border _bar;
+        private readonly Border _track;
+        private readonly Border _middle;
         // The bar takes its share of the left or the right half.
         private readonly ColumnDefinition[] _columns = [new(), new(), new(), new()];
         private readonly Border _usual = new() { Background = UsualBg, CornerRadius = new CornerRadius(5) };
         private readonly ColumnDefinition[] _usualColumns = [new(), new(), new()];
+        private bool _lastTypical = true;
+        private bool _lastHasRange;
 
         public Button Button { get; }
 
@@ -219,11 +250,14 @@ public partial class SongView : UserControl
         {
             _zone = zone;
             _bar = new Border { Background = color, CornerRadius = new CornerRadius(5) };
+            _track = new Border { Background = Track, CornerRadius = new CornerRadius(5), Height = 10 };
+            _middle = new Border { Background = Middle, Width = 2 };
+            _rangeText = new TextBlock { Text = zone.Range, FontSize = 13.5, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center };
             var bars = new Grid();
             foreach (var column in _columns) bars.ColumnDefinitions.Add(column);
             bars.Children.Add(_bar);
             var scale = new Grid { Height = 18, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
-            scale.Children.Add(new Border { Background = Track, CornerRadius = new CornerRadius(5), Height = 10 });
+            scale.Children.Add(_track);
             bars.Height = 10;
             var usual = new Grid();
             foreach (var column in _usualColumns) usual.ColumnDefinitions.Add(column);
@@ -231,7 +265,7 @@ public partial class SongView : UserControl
             usual.Children.Add(_usual);
             scale.Children.Add(usual);
             scale.Children.Add(bars);
-            scale.Children.Add(new Border { Background = Middle, Width = 2 });
+            scale.Children.Add(_middle);
 
             var content = new Grid();
             foreach (var width in new[] { new GridLength(86), new GridLength(116), new GridLength(1, GridUnitType.Star), new GridLength(104) })
@@ -239,7 +273,7 @@ public partial class SongView : UserControl
             FrameworkElement[] cells =
             [
                 new TextBlock { Text = zone.Name, FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center },
-                new TextBlock { Text = zone.Range, FontSize = 13.5, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center },
+                _rangeText,
                 scale, _word,
             ];
             for (var i = 0; i < cells.Length; i++)
@@ -250,12 +284,24 @@ public partial class SongView : UserControl
             Button = new Button { Style = style, Height = 34, Content = content };
         }
 
+        public void RefreshTheme(Brush color)
+        {
+            _bar.Background = color;
+            _track.Background = Track;
+            _middle.Background = Middle;
+            _usual.Background = UsualBg;
+            _rangeText.Foreground = Muted;
+            _word.Foreground = _lastTypical ? Muted : !_lastHasRange ? Ink : UnusualInk;
+        }
+
         /// <param name="range">Where most songs of the genre are, or null to compare only with typical music.</param>
         public void Show(double db, (double Low, double High)? range)
         {
             var share = Math.Min(1, Math.Abs(db) / FullBar);
             var word = range is not { } r ? SongZone.Describe(db) : db > r.High ? "Above usual" : db < r.Low ? "Below usual" : "Usual";
             var typical = word is "Typical" or "Usual";
+            _lastTypical = typical;
+            _lastHasRange = range is not null;
             _usual.Visibility = Visible(range is not null);
             if (range is { } usual)
             {

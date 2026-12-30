@@ -1,0 +1,52 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <!-- Default Studio Graphite (Dark) design tokens — updated live by ThemeManager -->
+    <SolidColorBrush x:Key="AeBgBrush" Color="#101319" />
+    <SolidColorBrush x:Key="AeSurfaceBrush" Color="#171B24" />
+    <SolidColorBrush x:Key="AeElevatedBrush" Color="#1E2430" />
+    <SolidColorBrush x:Key="AeCardBrush" Color="#161B23" />
+    <SolidColorBrush x:Key="AeCardActiveBrush" Color="#1A2637" />
+    <SolidColorBrush x:Key="AeInkBrush" Color="#F1F5FB" />
+    <SolidColorBrush x:Key="AeMutedBrush" Color="#A3B0C2" />
+    <SolidColorBrush x:Key="AeAccentBrush" Color="#67B8F7" />
+    <SolidColorBrush x:Key="AeOnAccentBrush" Color="#091522" />
+    <SolidColorBrush x:Key="AeSecondaryBrush" Color="#4FD1B5" />
+    <SolidColorBrush x:Key="AeDangerBrush" Color="#F88A80" />
+    <SolidColorBrush x:Key="AeLineBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="AeLineStrongBrush" Color="#3DFFFFFF" />
+    <SolidColorBrush x:Key="AeCtrlBgBrush" Color="#0DFFFFFF" />
+    <SolidColorBrush x:Key="AeCtrlHoverBrush" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="AeAccentSoftBrush" Color="#2467B8F7" />
+    <SolidColorBrush x:Key="AeAccentSoftHoverBrush" Color="#3867B8F7" />
+    <SolidColorBrush x:Key="AeAccentBorderBrush" Color="#7367B8F7" />
+    <SolidColorBrush x:Key="AeGridMajorBrush" Color="#42FFFFFF" />
+    <SolidColorBrush x:Key="AeGridMinorBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="AeTrackBgBrush" Color="#21FFFFFF" />
+    <SolidColorBrush x:Key="AeWarnSoftBrush" Color="#29F59E0B" />
+    <SolidColorBrush x:Key="AeWarnBorderBrush" Color="#8CF59E0B" />
+    <SolidColorBrush x:Key="AeWarnInkBrush" Color="#FCD34D" />
+
+    <LinearGradientBrush x:Key="AeCurveGradientBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#67B8F7" Offset="0" />
+        <GradientStop Color="#4FD1B5" Offset="1" />
+    </LinearGradientBrush>
+
+    <CornerRadius x:Key="AeCardRadius">12</CornerRadius>
+    <CornerRadius x:Key="AeIconRadius">9</CornerRadius>
+    <CornerRadius x:Key="AePillRadius">14</CornerRadius>
+    <FontFamily x:Key="AeDisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="AeBodyFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="AeMonoFont">Cascadia Mono, Consolas</FontFamily>
+
+    <!-- Legacy keys bridged to V4.1 tokens so existing XAML surfaces adapt automatically -->
+    <SolidColorBrush x:Key="CardBg" Color="#171B24" />
+    <SolidColorBrush x:Key="CardBorder" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="Muted" Color="#A3B0C2" />
+    <SolidColorBrush x:Key="Hint" Color="#A3B0C2" />
+    <SolidColorBrush x:Key="Amber" Color="#FCD34D" />
+    <LinearGradientBrush x:Key="EqGradient" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#67B8F7" Offset="0" />
+        <GradientStop Color="#4FD1B5" Offset="1" />
+    </LinearGradientBrush>
+</ResourceDictionary>

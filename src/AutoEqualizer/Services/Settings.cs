@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using AutoEqualizer.Core.Themes;
 
 namespace AutoEqualizer.Services;
 
@@ -19,6 +20,15 @@ public sealed class Settings
     public string? ManualPreset { get; set; }
 
     public bool StartMinimized { get; set; }
+
+    /// <summary>Visual workspace theme: Studio Graphite (default), Warm Silver, or Pressing.</summary>
+    public VisualTheme Theme { get; set; } = VisualTheme.Graphite;
+    /// <summary>Surface polarity: follows Windows by default, or fixed Light / Dark.</summary>
+    public AppearanceMode Appearance { get; set; } = AppearanceMode.System;
+    /// <summary>Subtly tint the window from the playing album's artwork locally (Album Glow). Off by default.</summary>
+    public bool AlbumTint { get; set; }
+    /// <summary>Decorative motion level (Full, Reduced, or Off), further bounded by Windows animation settings.</summary>
+    public MotionMode Motion { get; set; } = MotionMode.Full;
 
     /// <summary>Raise bass and treble a little when Windows volume is low. Off until the user turns it on.</summary>
     public bool LowVolumeBoost { get; set; }
@@ -100,12 +110,14 @@ public sealed class Settings
         return new Settings { LastTourVersion = "", RememberSongs = true };
     }
 
-    public void Save()
+    public void Save() => Save(FilePath);
+
+    internal void Save(string path)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
         }
         catch (Exception)
         {

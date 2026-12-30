@@ -1,17 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- What the learning card and its Settings section share. The colors are the main window's. -->
-    <SolidColorBrush x:Key="Muted" Color="#B4B4C0" />
-    <SolidColorBrush x:Key="Hint" Color="#C8C8D2" />
-    <SolidColorBrush x:Key="Accent" Color="#B4B4FF" />
-    <SolidColorBrush x:Key="Selected" Color="#3B3B78" />
-    <SolidColorBrush x:Key="Line" Color="#34343F" />
-    <SolidColorBrush x:Key="Amber" Color="#FFCF7A" />
+    <!-- What the learning card and its Settings section share. The colors follow the active theme. -->
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
     <!-- Undo, as text -->
     <Style x:Key="LinkButton" TargetType="Button">
-        <Setter Property="Foreground" Value="{StaticResource Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource AeAccentBrush}" />
         <Setter Property="FontSize" Value="14.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="8,4" />
@@ -27,8 +21,8 @@
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" /></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -37,7 +31,7 @@
 
     <!-- The X that dismisses a question or forgets a preference. -->
     <Style x:Key="CloseButton" TargetType="Button" BasedOn="{StaticResource LinkButton}">
-        <Setter Property="Foreground" Value="{StaticResource Hint}" />
+        <Setter Property="Foreground" Value="{DynamicResource AeMutedBrush}" />
         <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="32" />
         <Setter Property="Padding" Value="0" />
@@ -46,7 +40,7 @@
 
     <!-- One side of "Only Rock / All genres". -->
     <Style x:Key="ScopeOption" TargetType="RadioButton">
-        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="11,4" />
         <Setter Property="Cursor" Value="Hand" />
@@ -59,9 +53,9 @@
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" /></Trigger>
-                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource Selected}" /></Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" /></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeAccentSoftBrush}" /></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
