@@ -140,8 +140,9 @@ public sealed partial class AutoEqController
     /// <see cref="EndSuggestion"/> when it's over.
     /// </summary>
     /// <param name="needsMusic">It's about the playing song. Otherwise, with nothing playing, the app plays its own sample.</param>
-    public ComparisonPlayer Compare(bool needsMusic) => new(needsMusic,
-        () => _state is { HasTrack: true, IsPlaying: true } ? _currentKey : null,
+    /// <param name="sample">The app's own sample even if music plays.</param>
+    public ComparisonPlayer Compare(bool needsMusic, bool sample = false) => new(needsMusic && !sample,
+        () => !sample && _state is { HasTrack: true, IsPlaying: true } ? _currentKey : null,
         music =>
         {
             _playsSample = !music;
@@ -154,7 +155,7 @@ public sealed partial class AutoEqController
             if (_repeating == on) return;
             _repeating = on;
             RefreshEar();
-        }) { ClockForTesting = ClockForTesting };
+        }) { ClockForTesting = ClockForTesting, SampleChosen = sample };
 
     /// <summary>
     /// Plays one side of a comparison as loud as the quieter one. Neither goes over what it plays with outside the comparison.

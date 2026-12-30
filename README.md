@@ -99,8 +99,9 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   Compare **Before** and **After** at the same loudness, choose the amount and press **Use correction**. **Import file** reads a `.txt` with
   parametric filters from AutoEq, squig.link or Room EQ Wizard. The A/B button and calls play without the correction. If you had calibrated
   My Sound, it waits until you calibrate it with the correction on, so nothing is corrected twice.
-- **Settings → My Sound → Calibrate** lets you compare up to 12 pairs while a familiar song plays.
-  Compare **Original** and **My Sound**, adjust intensity and save for this Windows output. Switching outputs
+- **Settings → My Sound → Calibrate** plays two versions of the same four seconds, of your song or of a built-in
+  sample, and asks which one you like better, 6 to 12 times. Then compare **Original** and **My Sound**, with their names or in
+  **Blind mode**, adjust the intensity and save it for this Windows output. Switching outputs
   cancels an unfinished test. Recalibrate whenever you like and discard to keep your previous profile.
 - With a saved profile the main EQ compares the dashed **Preset** with the colored **Output** before
   preamp, including any low-volume boost. Hover a band for both values. The **My Sound** switch bypasses

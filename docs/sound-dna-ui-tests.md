@@ -24,7 +24,7 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 - `WpfThread`: one STA thread with a running Dispatcher and a plain `Application` with the app's theme. The app's own
   `App` is never created, so Equalizer APO, devices, audio and Spotify are out of reach.
 - `TestDialog`: opens the window with `ShowDialog` and a fake host that records each callback in order. A test sets
-  the fake's answers and can close the window or keep the host busy inside a callback.
+  the fake's answers, moves the comparison's clock with `Wait`, and can close the window or keep the host busy inside a callback.
 - `LearningHost`: a window with the learning card and Settings section, on the real learning code in a temporary folder.
 - Clicks go through UI Automation. `Queue` piles them up like a double click, `Click` also waits until the window is idle.
 - Keys go through WPF's input processing. Slider drags are the thumb's own drag events.
@@ -38,8 +38,8 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 | `ComparisonPlayerTests` | The same four seconds on both sides, changing by itself or by hand, two seconds of each, players that can't jump, pauses and new songs |
 | `BlindTestTests` | A round for a song and for headphones, the hidden pick, song and output changes, the result, easing by itself and its Undo, failed saves |
 | `AssistantTests` | Words and voice, Before and After taking turns, Blind mode with one vote, another intensity, silence, the microphone during a comparison |
-| `RoundTests` | 12 rounds, votes locked until both versions played, failed audition and retry, double clicks, clicks while the host is busy |
-| `ResultTests` | Neutral and non-neutral profiles, Before and After, failed preview and retry, slider limit of ten previews a second and its final value |
+| `RoundTests` | The song or the sample, 12 rounds, votes locked until two seconds of each version, the music pausing, failed audition and retry, double clicks, clicks while the host is busy |
+| `ResultTests` | Neutral and non-neutral profiles, Original and My Sound, Blind mode with one vote, failed preview and retry, slider limit of ten previews a second and its final value |
 | `SaveTests` | Saving right after dragging, After failing at 81%, save errors that outlive previews, retries, double clicks |
 | `ClosingTests` | Cancel, Discard, Esc, X and the system close at each step, and closing inside every callback |
 | `KeyboardAndLayoutTests` | The whole flow with the keyboard, holding Enter, a long output name in the smallest window |

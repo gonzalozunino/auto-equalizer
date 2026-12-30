@@ -8,13 +8,14 @@ namespace AutoEqualizer.SoundDna.Tests;
 public class RoundTests(WpfThread wpf)
 {
     [Fact]
-    public Task Nothing_plays_until_Listen_is_pressed() => wpf.Run(async () =>
+    public Task Start_plays_the_first_round_by_itself() => wpf.Run(async () =>
     {
         var dialog = await Show(async d =>
         {
             Assert.True(d.Shows("IntroStep"));
             Assert.False(d.Shows("RoundStep"));
             Assert.False(d.Shows("SaveButton"));
+            Assert.Empty(d.Calls);
 
             d.Queue("StartButton");
             d.Queue("StartButton");
@@ -22,10 +23,82 @@ public class RoundTests(WpfThread wpf)
 
             Assert.False(d.Shows("IntroStep"));
             Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
+            Assert.Equal("Low Tide · Marlow Kane · " + Speakers, d.Text("RoundOutput"));
+            Assert.Equal(("A", "B"), (d.Text("NameA"), d.Text("NameB")));
+            Assert.True(d.Playing);
+            Assert.True(d.Active);
+            Assert.False(d.Shows("BlindToggle")); // It's always blind.
+            Assert.True(d.Shows("Loudness"));
+
+            await d.Wait(4.2);
+            Assert.False(d.Playing); // It changes by itself.
+            Assert.False(d.CanVote);
+            await d.Wait(2.2);
+            Assert.True(d.CanVote);
+            Assert.StartsWith("If you can’t tell", d.Tip);
         });
-        Assert.Empty(dialog.Calls);
+        Assert.Equal(2, dialog.Calls.Count);
+        Assert.False(dialog.Active);
         Assert.NotEqual(true, dialog.Result);
     });
+
+    [Fact]
+    public Task The_song_is_the_source_unless_the_user_or_the_silence_says_otherwise() => wpf.Run(() => Show(async d =>
+    {
+        async Task Music((string, string)? song)
+        {
+            d.Song = song;
+            d.Window.OnMusicChanged();
+            await Idle();
+        }
+        (bool, bool?, bool?) Sources() => (d.Window.UseSong.IsEnabled, d.Window.UseSong.IsChecked, d.Window.UseSample.IsChecked);
+
+        Assert.Equal("Your song: Low Tide", d.Text("SongTitle"));
+        Assert.Equal((true, true, false), Sources());
+        await Music(null);
+        Assert.Equal((false, false, true), Sources());
+        Assert.StartsWith("Nothing is playing", d.Text("SongText"));
+        await Music(("Copper Wire", "Hollow Pines"));
+        Assert.Equal("Your song: Copper Wire", d.Text("SongTitle"));
+        Assert.Equal((true, true, false), Sources());
+
+        ((System.Windows.Automation.Provider.ISelectionItemProvider)System.Windows.Automation.Peers.UIElementAutomationPeer
+            .CreatePeerForElement(d.Window.UseSample).GetPattern(System.Windows.Automation.Peers.PatternInterface.SelectionItem)).Select();
+        await Idle();
+        await Music(("Low Tide", "Marlow Kane"));
+        Assert.Equal((true, false, true), Sources());
+
+        await d.Click("StartButton");
+        Assert.True(d.Window.Player!.SampleChosen);
+        Assert.Equal("Built-in sample · " + Speakers, d.Text("RoundOutput"));
+        await Music(null);
+        await d.Wait(1);
+        Assert.True(d.Playing); // The sample doesn't need the music.
+        await d.Rounds(12);
+        Assert.False(d.Playing); // And the result goes on with it.
+        Assert.Single(d.Previews);
+    }));
+
+    [Fact]
+    public Task A_round_waits_while_the_music_is_paused() => wpf.Run(() => Show(async d =>
+    {
+        await d.Click("StartButton");
+        await d.Hear("A");
+        d.Song = null;
+        d.Window.OnMusicChanged();
+        await d.Wait(1);
+        Assert.Null(d.Playing);
+        Assert.Contains("paused", d.Tip);
+        Assert.False(d.CanPress("ListenA"));
+
+        d.Song = ("Copper Wire", "Hollow Pines");
+        d.Window.OnMusicChanged();
+        await d.Wait(1);
+        Assert.Equal("Copper Wire · Hollow Pines · " + Speakers, d.Text("RoundOutput"));
+        await d.Hear("B");
+        Assert.True(d.CanVote);
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
+    }));
 
     [Fact]
     public Task Twelve_rounds_lead_to_the_result() => wpf.Run(() => Show(async d =>
@@ -34,10 +107,10 @@ public class RoundTests(WpfThread wpf)
         for (var round = 1; round <= 12; round++)
         {
             Assert.Equal($"Round {round} · Up to 12", d.Text("RoundHeading"));
-            Assert.Equal(round - 1, d.Find<ProgressBar>("Progress").Value);
+            Assert.Equal(12, d.Window.Steps.Children.Count);
+            Assert.Equal(12 - round, d.Window.Steps.Children.OfType<Border>().Skip(round).Count(step => step.Background != ((Border)d.Window.Steps.Children[0]).Background));
             Assert.False(d.CanVote);
             Assert.False(d.Shows("ResultStep"));
-            Assert.Equal("", d.Error);
 
             await d.Hear("A");
             await d.Hear("B");
@@ -61,20 +134,21 @@ public class RoundTests(WpfThread wpf)
         Assert.Empty(d.Saves);
     }));
 
-    [Theory]
-    [InlineData("A", "B")]
-    [InlineData("B", "A")]
-    public Task Voting_needs_both_versions(string first, string second) => wpf.Run(() => Show(async d =>
+    [Fact]
+    public Task Voting_needs_two_seconds_of_both() => wpf.Run(() => Show(async d =>
     {
         await d.Click("StartButton");
-        Assert.False(d.CanVote);
-
-        await d.Hear(first);
-        await d.Hear(first);
+        await d.Hear("A");
+        await d.Click("ListenA");
+        await d.Wait(2.3);
         Assert.False(d.CanVote);
         Assert.Same(d.Auditions[0], d.Auditions[1]);
 
-        await d.Hear(second);
+        await d.Click("ListenB");
+        await d.Wait(1);
+        Assert.False(d.CanVote);
+        Assert.StartsWith("Listen to each one", d.Tip);
+        await d.Wait(1.3);
         Assert.True(d.CanPress("VoteA") && d.CanPress("VoteB") && d.CanPress("VoteNone"));
         Assert.NotEqual(d.Auditions[0].Gains, d.Auditions[2].Gains);
 
@@ -92,19 +166,19 @@ public class RoundTests(WpfThread wpf)
         await d.Hear(other);
 
         d.OnAudition = () => false;
-        await d.Hear(failing);
-        await d.Hear(failing);
-        Assert.Contains($"Couldn't play version {failing}", d.Error);
+        await d.Click("Listen" + failing);
+        await d.Click("Listen" + failing);
+        Assert.StartsWith("Couldn’t play it", d.Tip);
+        Assert.Null(d.Playing);
         Assert.False(d.CanVote);
         Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
 
         d.OnAudition = () => true;
         await d.Hear(failing);
-        Assert.Equal("", d.Error);
+        Assert.DoesNotContain("Couldn’t", d.Tip);
         Assert.True(d.CanVote);
-        Assert.Equal(4, d.Auditions.Count);
-        Assert.Same(d.Auditions[1], d.Auditions[2]);
-        Assert.Same(d.Auditions[1], d.Auditions[3]); // The retry plays what failed, not a new pair.
+        Assert.Same(d.Auditions[^3], d.Auditions[^2]);
+        Assert.Same(d.Auditions[^3], d.Auditions[^1]); // The retry plays what failed, not a new pair.
 
         await d.Click("VoteA");
         Assert.Equal("Round 2 · Up to 12", d.Text("RoundHeading"));
@@ -126,7 +200,7 @@ public class RoundTests(WpfThread wpf)
 
         Assert.Equal("Round 2 · Up to 12", d.Text("RoundHeading"));
         Assert.False(d.CanVote);
-        Assert.Equal(2, d.Auditions.Count);
+        Assert.Equal(3, d.Auditions.Count); // The next round started.
     }));
 
     [Fact]
@@ -173,9 +247,10 @@ public class RoundTests(WpfThread wpf)
             PumpInCallback();
             return true;
         };
-        await d.Hear("A");
+        await d.Click("ListenA");
 
         Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
+        Assert.True(d.Playing);
         Assert.Equal(3, d.Auditions.Count);
         Assert.True(d.CanVote);
     }));

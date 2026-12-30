@@ -5,8 +5,8 @@ namespace AutoEqualizer.SoundDna.Tests;
 [Collection(WpfCollection.Name)]
 public class SaveTests(WpfThread wpf)
 {
-    private const string NotSaved = "Couldn't save your profile";
-    private const string NotPlayed = "wasn't saved, because My Sound couldn't be played";
+    private const string NotSaved = "Couldn’t save your profile";
+    private const string NotPlayed = "wasn’t saved, because My Sound couldn’t be played";
 
     [Fact]
     public Task Saving_right_after_dragging_plays_and_saves_the_final_value() => wpf.Run(async () =>
@@ -35,7 +35,7 @@ public class SaveTests(WpfThread wpf)
             d.OnCompare = () => false;
             d.Drag(81);
             await Settle();
-            Assert.Contains("Couldn't play My Sound", d.Error);
+            Assert.StartsWith("Couldn’t play it", d.Tip);
 
             d.Queue("SaveButton");
             d.Queue("SaveButton");
@@ -82,7 +82,9 @@ public class SaveTests(WpfThread wpf)
             d.OnCompare = () => !d.Previews[^1].After; // Only After fails.
             await d.Click("SaveButton");
             Assert.Empty(d.Saves);
-            Assert.True(d.Previews[^1] is { After: true, Intensity: 0.55 });
+            Assert.True(d.Previews[^2] is { After: true, Intensity: 0.55 });
+            Assert.False(d.Previews[^1].After); // Back to the side on screen.
+            Assert.True(d.Playing);
             Assert.Contains(NotPlayed, d.Error);
 
             d.OnCompare = () => true;
@@ -128,15 +130,15 @@ public class SaveTests(WpfThread wpf)
             Assert.Equal(0.7, d.Previews[^1].Intensity);
             Assert.Contains(NotSaved, d.Error);
 
-            // A preview error joins it, and leaves alone when a preview works again.
+            // A preview error has its own place.
             d.OnCompare = () => false;
             await d.Click("AfterButton");
             Assert.Contains(NotSaved, d.Error);
-            Assert.Contains("Couldn't play My Sound", d.Error);
+            Assert.StartsWith("Couldn’t play it", d.Tip);
             d.OnCompare = () => true;
             await d.Click("AfterButton");
             Assert.Contains(NotSaved, d.Error);
-            Assert.DoesNotContain("Couldn't play", d.Error);
+            Assert.False(d.Shows("Tip"));
             Assert.Single(d.Saves);
 
             d.OnSave = () => true;

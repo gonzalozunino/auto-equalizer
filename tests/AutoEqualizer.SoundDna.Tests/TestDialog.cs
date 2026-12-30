@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Listening;
 using Wpf.Ui.Controls;
 using Button = System.Windows.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
@@ -42,13 +43,35 @@ internal sealed class TestDialog
     private TestDialog(string outputName)
     {
         Window = new SoundDnaWindow(outputName,
-            preset => Record(new Audition(preset), OnAudition),
+            (preset, _) => Record(new Audition(preset), OnAudition),
             (profile, intensity, after) => Record(new Preview(profile, intensity, after, _clock.Elapsed), OnCompare),
-            (profile, intensity) => Record(new Save(profile, intensity), OnSave));
+            (profile, intensity) => Record(new Save(profile, intensity), OnSave),
+            sample => new ComparisonPlayer(!sample, () => sample ? null : Song?.Title, _ => new Passage(), on => Active = on)
+                { ClockForTesting = () => _time, SampleChosen = sample },
+            () => Song);
         Window.Closed += (_, _) => _callsWhenClosed = Calls.Count;
     }
 
+    /// <summary>Four seconds that a player can always start again.</summary>
+    private sealed class Passage : IPassage
+    {
+        public TimeSpan Delay => TimeSpan.FromMilliseconds(200);
+        public bool Restart() => true;
+        public void Next() { }
+        public void Dispose() { }
+    }
+
     public SoundDnaWindow Window { get; }
+
+    /// <summary>What plays. After changing it, call the window's OnMusicChanged.</summary>
+    public (string Title, string Artist)? Song { get; set; } = ("Low Tide", "Marlow Kane");
+
+    /// <summary>A comparison is playing.</summary>
+    public bool Active { get; private set; }
+
+    /// <summary>The side that plays: A (true), B (false) or none.</summary>
+    public bool? Playing => Window.Player?.Playing;
+    private TimeSpan _time;
     public bool IsOpen => _callsWhenClosed is null;
     public bool? Result { get; private set; }
 
@@ -145,8 +168,20 @@ internal sealed class TestDialog
 
     // ---- What the window shows ----
 
-    public T Find<T>(string name) where T : FrameworkElement =>
-        Assert.IsAssignableFrom<T>(Window.FindName(name));
+    /// <summary>A control by its name, or by what it means in the comparison of the step on screen.</summary>
+    public T Find<T>(string name) where T : FrameworkElement
+    {
+        var sides = Window.Comparing is null ? Window.Sides : Window.ResultSides;
+        return Assert.IsAssignableFrom<T>(name switch
+        {
+            "ListenA" or "BeforeButton" => sides.SideA,
+            "ListenB" or "AfterButton" => sides.SideB,
+            "VoteA" => sides.BetterA,
+            "VoteB" => sides.BetterB,
+            "VoteNone" => sides.Same,
+            _ => Window.FindName(name) ?? sides.FindName(name),
+        });
+    }
 
     public string Text(string name) => Find<TextBlock>(name).Text;
     public bool Shows(string name) => Find<FrameworkElement>(name).IsVisible;
@@ -155,6 +190,8 @@ internal sealed class TestDialog
 
     /// <summary>The message as the user sees it: empty when the error panel is hidden.</summary>
     public string Error => Shows("ErrorPanel") ? Text("ErrorText") : "";
+    /// <summary>What it says under the two sounds.</summary>
+    public string Tip => Text("Tip");
     public Slider Slider => Find<Slider>("Intensity");
 
     // ---- What the user does ----
@@ -175,7 +212,20 @@ internal sealed class TestDialog
     public static void Invoke(UIElement button) =>
         ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
 
-    public Task Hear(string version) => Click("Listen" + version);
+    /// <summary>Time goes by for the comparison only.</summary>
+    public async Task Wait(double seconds)
+    {
+        _time += TimeSpan.FromSeconds(seconds);
+        Window.Player!.Tick();
+        await Finished();
+    }
+
+    /// <summary>Listens to a version for long enough to answer, pressing it if it isn't playing already.</summary>
+    public async Task Hear(string version)
+    {
+        if (Playing != (version == "A")) await Click("Listen" + version);
+        if (IsOpen) await Wait(2.3);
+    }
 
     /// <summary>Starts the test and answers every round.</summary>
     public async Task GoToResult(Func<EqPreset, EqPreset, string>? vote = null)

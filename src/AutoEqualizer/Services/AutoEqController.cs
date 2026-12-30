@@ -411,8 +411,8 @@ public sealed partial class AutoEqController : IDisposable
         if (!CanCalibrate) return;
         var basis = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
         var headphones = WithHeadphones(null);
-        var session = _profiles.Begin(basis, _boost, (preset, cut) =>
-            !_disposed && _apo.Apply(preset, "My Sound", cut, headphones), headphones);
+        var session = _profiles.Begin(basis, _boost, (play, other) => !_disposed &&
+            PlayMatched((play, headphones, play.PreampWith(headphones)), (other, headphones, other.PreampWith(headphones)), "My Sound"));
         if (_state.Bypassed) _state.Bypassed = false;
         UpdateMonitor();
         try

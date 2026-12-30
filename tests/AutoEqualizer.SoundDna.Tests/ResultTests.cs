@@ -1,4 +1,6 @@
 using AutoEqualizer.Core;
+using Wpf.Ui.Controls;
+using Button = Wpf.Ui.Controls.Button;
 using static AutoEqualizer.SoundDna.Tests.TestDialog;
 
 namespace AutoEqualizer.SoundDna.Tests;
@@ -28,6 +30,7 @@ public class ResultTests(WpfThread wpf)
         await d.GoToResult(warm ? Voters.Warm : Voters.Bright);
 
         Assert.Equal("Your sound profile", d.Text("ResultHeading"));
+        Assert.Contains(Speakers, d.Text("ResultText"));
         var shown = Assert.Single(d.Previews);
         Assert.True(shown is { After: true, Intensity: 1 });
         Assert.False(shown.Profile.IsNeutral);
@@ -43,11 +46,13 @@ public class ResultTests(WpfThread wpf)
 
         await d.Click("BeforeButton");
         Assert.False(d.Previews[^1].After);
-        Assert.Contains("Playing Original", d.Text("ResultStatus"));
+        Assert.True(d.Playing);
+        Assert.Equal(("Original", "Playing"), (d.Text("NameA"), d.Text("WordA")));
 
         await d.Click("AfterButton");
         Assert.True(d.Previews[^1].After);
-        Assert.Contains("Playing My Sound", d.Text("ResultStatus"));
+        Assert.False(d.Playing);
+        Assert.Equal(("My Sound", "Playing"), (d.Text("NameB"), d.Text("WordB")));
 
         Assert.Equal(3, d.Previews.Count);
         Assert.All(d.Previews, preview =>
@@ -59,20 +64,20 @@ public class ResultTests(WpfThread wpf)
     }));
 
     [Theory]
-    [InlineData("BeforeButton", "Original")]
-    [InlineData("AfterButton", "My Sound")]
-    public Task A_failed_preview_shows_an_error_until_a_retry_works(string button, string name) => wpf.Run(() => Show(async d =>
+    [InlineData("BeforeButton")]
+    [InlineData("AfterButton")]
+    public Task A_failed_preview_shows_an_error_until_a_retry_works(string button) => wpf.Run(() => Show(async d =>
     {
         await d.GoToResult();
         d.OnCompare = () => false;
         await d.Click(button);
-        Assert.Contains($"Couldn't play {name}", d.Error);
-        Assert.DoesNotContain("Playing", d.Text("ResultStatus"));
+        Assert.StartsWith("Couldn’t play it", d.Tip);
+        Assert.Null(d.Playing);
 
         d.OnCompare = () => true;
         await d.Click(button);
-        Assert.Equal("", d.Error);
-        Assert.Contains($"Playing {name}", d.Text("ResultStatus"));
+        Assert.False(d.Shows("Tip"));
+        Assert.Equal(button == "BeforeButton", d.Playing);
         Assert.Equal(button == "AfterButton", d.Previews[^1].After);
     }));
 
@@ -87,7 +92,6 @@ public class ResultTests(WpfThread wpf)
         await Settle();
         Assert.Equal([1, 0.9, 0.37], d.Previews.Select(preview => preview.Intensity));
         Assert.All(d.Previews, preview => Assert.True(preview.After));
-        Assert.Contains("37%", d.Text("ResultStatus"));
     }));
 
     [Fact]
@@ -138,6 +142,40 @@ public class ResultTests(WpfThread wpf)
         await Settle();
 
         Assert.Equal([1, 1, 0.64], d.Previews.Select(preview => preview.Intensity));
-        Assert.Contains("64%", d.Text("ResultStatus"));
+        Assert.Equal("64%", d.Text("IntensityText"));
     }));
+
+    [Theory]
+    [InlineData("VoteA", "You picked My Sound.", true)]
+    [InlineData("VoteB", "You picked the original. Lower the intensity, or discard it.", false)]
+    [InlineData("VoteNone", "You couldn’t tell them apart. Either one is fine for you.", false)]
+    public Task Blind_mode_takes_one_vote_and_changes_nothing_in_the_profile(string vote, string says, bool saves) => wpf.Run(async () =>
+    {
+        var dialog = await Show(async d =>
+        {
+            var save = d.Find<Button>("SaveButton");
+            await d.GoToResult();
+            Assert.False(d.Shows("Votes")); // The names are in view.
+            Assert.Equal(ControlAppearance.Primary, save.Appearance);
+
+            d.Window.Comparing!.ChangeIsAForTesting = () => true;
+            d.Find<ToggleSwitch>("BlindToggle").IsChecked = true;
+            await Idle();
+            Assert.Equal(("A", "B"), (d.Text("NameA"), d.Text("NameB")));
+            Assert.Equal(ControlAppearance.Secondary, save.Appearance);
+            await d.Hear("A");
+            await d.Hear("B");
+            Assert.Equal([true, false], d.Previews.TakeLast(2).Select(preview => preview.After));
+            await d.Click(vote);
+            Assert.Equal(("A · My Sound", "B · Original"), (d.Text("NameA"), d.Text("NameB")));
+            Assert.Equal(says, d.Window.ResultSides.ResultText.Text);
+            Assert.Equal(saves ? ControlAppearance.Primary : ControlAppearance.Secondary, save.Appearance);
+            Assert.False(d.Previews[^1].After); // Nothing changes until it's saved.
+            Assert.Empty(d.Saves);
+            await d.Click("SaveButton");
+        });
+        Assert.True(dialog.Result);
+        Assert.Same(dialog.Previews[0].Profile, Assert.Single(dialog.Saves).Profile);
+        Assert.Equal(1, dialog.Saves[0].Intensity);
+    });
 }

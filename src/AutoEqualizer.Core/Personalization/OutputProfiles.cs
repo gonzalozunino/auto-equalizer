@@ -283,11 +283,11 @@ public sealed class OutputProfiles
         return EqPreset.Create(basis.Genre, LowVolumeBoost.Apply(gains, boost));
     }
 
-    /// <param name="filters">What plays on top of everything meanwhile. Both sides of a comparison are matched with it.</param>
-    public Calibration Begin(EqPreset basis, double boost, Func<EqPreset, double, bool> preview, ParametricEq? filters = null)
+    /// <param name="preview">Plays the first preset, as loud as the second one would play. False if it couldn't.</param>
+    public Calibration Begin(EqPreset basis, double boost, Func<EqPreset, EqPreset, bool> preview)
     {
         if (!CanCalibrate) throw new InvalidOperationException("Select a registered output first.");
-        return _session = new Calibration(this, EqPreset.Create(basis.Genre, basis.Gains.ToArray()), boost, preview, filters);
+        return _session = new Calibration(this, EqPreset.Create(basis.Genre, basis.Gains.ToArray()), boost, preview);
     }
 
     /// <summary>Only callbacks from the current modal window can play or save. Dispose on every close path.</summary>
@@ -296,42 +296,26 @@ public sealed class OutputProfiles
         private readonly OutputProfiles _owner;
         private readonly EqPreset _basis;
         private readonly double _boost;
-        private readonly ParametricEq? _filters;
-        private Func<EqPreset, double, bool> _preview;
-        private bool _local;
+        private readonly Func<EqPreset, EqPreset, bool> _preview;
         private bool _saved;
-        internal Calibration(OutputProfiles owner, EqPreset basis, double boost, Func<EqPreset, double, bool> preview, ParametricEq? filters)
+        internal Calibration(OutputProfiles owner, EqPreset basis, double boost, Func<EqPreset, EqPreset, bool> preview)
         {
-            (_owner, _basis, _boost, _preview, _filters) = (owner, basis, boost, preview, filters);
+            (_owner, _basis, _boost, _preview) = (owner, basis, boost, preview);
         }
 
         public event Action? OutputChanged;
         internal void Invalidate() => OutputChanged?.Invoke();
         private bool Current => !_saved && _owner._session == this;
 
-        // Hold system EQ flat for the whole reference session. Only the in-memory
-        // renderer receives the changing curves, including the final comparison.
-        public bool UseReference(Func<EqPreset, double, bool> render)
-        {
-            ArgumentNullException.ThrowIfNull(render);
-            if (!Current || _local || !_preview(DefaultPresets.For(Genre.Flat), 0) || !Current) return false;
-            _preview = render;
-            _local = true;
-            return true;
-        }
-
-        // The engine already loudness-matched these pairs. No existing EQ or boost on top.
-        public bool Audition(EqPreset preset) => Current && _preview(preset, _local ? preset.ComparisonChangeBefore(_filters) : 0);
+        /// <summary>Plays one version of a round. No existing EQ or boost on top.</summary>
+        public bool Audition(EqPreset preset, EqPreset other) => Current && _preview(preset, other);
 
         public bool Compare(SoundProfile profile, double intensity, bool after)
         {
             if (!Current) return false;
             var original = Compose(_basis, _boost, null);
             var corrected = Compose(_basis, _boost, new Entry(profile, intensity));
-            var selected = after ? corrected : original;
-            var other = after ? original : corrected;
-            // Attenuate only the louder side. Never spend the headroom reserved for peaks.
-            return _preview(selected, _local ? selected.MatchCutBefore(other, _filters) : selected.MatchCut(other, _filters));
+            return after ? _preview(corrected, original) : _preview(original, corrected);
         }
 
         public bool Save(SoundProfile profile, double intensity)

@@ -499,4 +499,57 @@ public class BlindTestTests(WpfThread wpf)
         Assert.Equal(0, Filters);
         Assert.DoesNotContain("Blind test", Written);
     }, Jbl);
+
+    /// <summary>My Sound's calibration on the same engine: the real window, with the loudness of the playing song.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task My_Sound_compares_at_the_same_loudness(bool sample) => Run(async (state, controller, window) =>
+    {
+        await Play(controller, "Paper Lanterns", Bassy);
+        var heard = sample ? AutoEqController.SampleReading.Value!.Bands : Bassy.Bands;
+        // What the file plays, as loud as it is in what was measured. The file has a tenth of a dB.
+        double Loudness()
+        {
+            var bands = Regex.Match(Written, "GraphicEQ: (.*)").Groups[1].Value.Split(';')
+                .Select(b => double.Parse(b.Trim().Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.Equal(EqBands.Count, bands.Length);
+            return EqPreset.Create(Genre.Flat, bands).LoudnessWith(null, heard) + Preamp;
+        }
+        await Settings(window);
+        window.SettingsNav.SelectedItem = window.MySoundCategory;
+        await TestDialog.Idle();
+        await Open<SoundDnaWindow>(window, () => TestDialog.Invoke(window.CalibrateButton), async dialog =>
+        {
+            async Task Pass(double seconds)
+            {
+                _now += TimeSpan.FromSeconds(seconds);
+                dialog.Player!.Tick();
+                await TestDialog.Idle();
+            }
+            Assert.Equal("Your song: Paper Lanterns", dialog.SongTitle.Text);
+            if (sample) dialog.UseSample.IsChecked = true;
+            await Click(dialog.StartButton);
+            Assert.Equal([!sample], _opened);
+            Assert.False(_listening); // The same four seconds aren't the song.
+            while (dialog.Comparing is null)
+            {
+                var a = (Written, Loudness: Loudness());
+                Assert.Contains("My Sound", a.Written);
+                await Pass(2.3);
+                await Click(dialog.Sides.SideB);
+                Assert.NotEqual(a.Written, Written);
+                Assert.Equal(a.Loudness, Loudness(), 0.16);
+                await Pass(2.3);
+                await Click(dialog.Sides.BetterA);
+            }
+            var after = Loudness();
+            await Click(dialog.ResultSides.SideA);
+            Assert.Equal(after, Loudness(), 0.16);
+            await Click(dialog.SaveButton);
+        });
+        Assert.True(state.ProfileEnabled);
+        Assert.True(_listening);
+        Assert.DoesNotContain("My Sound", Written);
+    });
 }

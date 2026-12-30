@@ -116,12 +116,13 @@ something than most, and the preset adds more of it, the app offers to take part
 
 `ComparisonPlayer` plays the two sides of a comparison. It has no screen and doesn't know what is compared: it gets a function
 that plays A or B, and says which one plays, how far it got and whether the user may answer. `ComparisonView` draws it.
-`BlindTestWindow` and Sound Assistant use both. My Sound and the preset editor still have their own code.
+`BlindTestWindow`, Sound Assistant and [My Sound](personalization.md) use both. The preset editor still has its own code.
 
 - **The same four seconds.** Each side starts them again. In a song, `SongPassage` asks the player to jump back, through the Windows
   media session, so nothing is recorded. On one PC with Spotify, seven jumps landed within 10 ms and were heard 0.2 s after the
-  order. If a player can't jump, the music goes on and the window doesn't say "Same sample". With nothing playing, the
-  headphone test uses My Sound's four seconds (`SamplePassage`), with Equalizer APO applying both sides.
+  order. If a player can't jump, the music goes on and the window doesn't say "Same sample". `SamplePassage` is
+  the app's own four seconds, with Equalizer APO applying both sides: for My Sound if the user chooses it, and for the
+  headphone test with nothing playing.
 - **Changing sides.** By itself every four seconds, or by hand. A song that starts during a test isn't repeated until the user
   presses A or B.
 - **A change while it plays,** like another intensity, goes on from the same moment. Both sides must be heard again to answer.
@@ -134,7 +135,8 @@ that plays A or B, and says which one plays, how far it got and whether the user
 
 ### Quick comparison
 
-`QuickCompare` is for a change the user is about to use, in Sound Assistant's suggestions and in its answers about a song.
+`QuickCompare` is for a change the user is about to use, in Sound Assistant's suggestions, in its answers
+about a song and in the result of My Sound, where the sounds are called Original and My Sound.
 
 - **With the names in view** there's no vote. Using it is the decision. It starts by itself with After if music plays.
   In silence, a suggestion waits until the user presses a side, and then plays My Sound's four seconds.

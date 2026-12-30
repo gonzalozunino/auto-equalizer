@@ -165,14 +165,14 @@ public class VoiceModeControllerTests(WpfThread wpf)
         controller.RunCalibration(session =>
         {
             session.OutputChanged += () => closed = true;
-            Assert.True(session.Audition(DefaultPresets.For(Genre.Metal)));
+            Assert.True(session.Audition(DefaultPresets.For(Genre.Metal), DefaultPresets.For(Genre.Flat)));
             controller.UpdateCallContext(TeamsCall, TimeSpan.Zero);
             controller.UpdateCallContext(TeamsCall, TimeSpan.FromSeconds(4));
             Assert.True(closed);
-            Assert.False(session.Audition(DefaultPresets.For(Genre.Pop)));
+            Assert.False(session.Audition(DefaultPresets.For(Genre.Pop), DefaultPresets.For(Genre.Flat)));
             Assert.Contains("Preset: Call bypass.", ReadPresetFile(folder));
             controller.OverrideCall();
-            Assert.False(session.Audition(DefaultPresets.For(Genre.Pop)));
+            Assert.False(session.Audition(DefaultPresets.For(Genre.Pop), DefaultPresets.For(Genre.Flat)));
         });
         Assert.True(controller.CanCalibrate);
         Assert.Contains("Preset: Rock.", ReadPresetFile(folder));
