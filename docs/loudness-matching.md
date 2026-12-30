@@ -1,0 +1,68 @@
+# Loudness matching
+
+Louder tends to sound better, so the two sides of a comparison must be equally loud. `PlayMatched` estimates how loud each one is
+in the music that plays and turns the louder one down. It never raises a side, so none goes over the pre-amp that leaves room
+for its biggest boost.
+
+## Where the estimate comes from
+
+| What is known | Estimate |
+|---|---|
+| Nothing: **Listen to your music** is off | Typical music, `EqPreset.LoudnessChange` |
+| The passage: it was heard just before the comparison | Its ten bands, `SongListener.Recent` |
+| Later rounds, which repeat the seconds that follow | Halfway between that passage and the whole song |
+| The song but not the passage | The whole song |
+| The app's own sample | The sample, measured once |
+
+For measured music, `MeasuredMusic` adds up the energy along the curve that Equalizer APO draws, with the weights of
+ITU-R BS.1770 and any parametric filter on top. Between two bands the spectrum is taken to fall as typical music does.
+
+The passage costs nothing extra. The listener already measures the song, and it now also keeps the ten band levels of the last
+four seconds, as numbers. It doesn't listen during the comparison, and it uses no microphone, recording or network.
+
+## Before and after
+
+Simulation, not real playback and not a listening test. 89 whole songs with free licenses (FMA) were read by the app's own code
+up to a random moment, where a comparison opens. Each side's curve was then applied to the next four seconds that would repeat,
+and measured as BS.1770 says. The table has what is left over between both sides, in LU: the median, what 90% of the songs stay
+under, and how many stay within 0.5 LU.
+
+First round, with the passage that was just heard:
+
+| Comparison | Not listening | Listening, before | Listening, now |
+|---|---|---|---|
+| My Sound, bass ±6 dB | 1.54 / 4.47 / 13% | 1.26 / 3.12 / 17% | 0.16 / 0.51 / 90% |
+| My Sound, presence ±6 dB | 1.39 / 3.46 / 25% | 1.01 / 2.17 / 21% | 0.10 / 0.38 / 97% |
+| My Sound, treble ±6 dB | 0.89 / 1.30 / 21% | 0.28 / 1.54 / 65% | 0.05 / 0.17 / 98% |
+| Rock against Default | 0.53 / 1.62 / 46% | 0.28 / 0.71 / 82% | 0.07 / 0.18 / 99% |
+| 125 Hz, +3 against +8 dB | 0.87 / 1.80 / 36% | 0.27 / 0.83 / 76% | 0.12 / 0.32 / 97% |
+| All | 0.96 / 3.03 / 28% | 0.45 / 1.94 / 52% | 0.09 / 0.34 / 96% |
+
+Later rounds repeat seconds that weren't heard yet:
+
+| All comparisons | Listening, before | Listening, now |
+|---|---|---|
+| Second round | 0.46 / 1.91 / 53% | 0.26 / 1.05 / 71% |
+| Third round | 0.40 / 1.92 / 55% | 0.25 / 1.14 / 70% |
+| Fourth round | 0.46 / 2.05 / 52% | 0.32 / 1.44 / 66% |
+
+These use My Sound's strongest contrast in every round. The real test narrows it to ±1.5 dB, and what is left over with it.
+
+With the app's own sample, the three strongest contrasts went from 1.85, 0.65 and 1.36 LU to 0.06, 0.19 and 0.22.
+
+## What was wrong
+
+- The share of loudness of each band came from one set of songs and the measurement was made against another spectrum, so a
+  measured song started from the wrong place.
+- Each band counted as if its whole octave had its gain, while Equalizer APO draws a slope to the next one.
+- A song isn't the same all along, and four seconds of it can have much more or less bass than the rest.
+
+## What stays as it was
+
+- **Without listening.** Following the curve didn't help here: the bass contrast got worse (1.63 to 2.06 LU in the median) and the
+  total stayed the same. Songs differ too much for one average, so no better constant will fix it. The accurate options
+  are the app's own sample or **Listen to your music**.
+- **The pre-amp of every preset,** outside comparisons.
+- **Measuring the later passages while they play** would bring them close to the first round. It means listening during the
+  comparison and changing the level between two repeats of the same side, so it was left out until the rest is checked on a real
+  computer.

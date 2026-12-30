@@ -54,7 +54,11 @@ internal sealed class SongMonitor : IDisposable
     {
         _listener = listener;
         _report = report;
-        lock (listener) _skip = listener.Seconds == 0 ? SkippedFrames : 0;
+        lock (listener)
+        {
+            _skip = listener.Seconds == 0 ? SkippedFrames : 0;
+            listener.Break(); // It wasn't heard since the last time.
+        }
         _capture = new MusicCapture(player, Hear, failed);
     }
 

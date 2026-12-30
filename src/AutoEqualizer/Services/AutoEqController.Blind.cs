@@ -141,6 +141,62 @@ public sealed partial class AutoEqController
 
     private bool _repeating, _playsSample;
 
+    /// <summary>What was measured of the passage that repeats: the four seconds heard just before. From the next round on, others play.</summary>
+    private sealed class PassageTone(string? source, IReadOnlyList<double> bands)
+    {
+        public string? Source { get; } = source;
+        public IReadOnlyList<double> Bands { get; } = bands;
+        public bool Moved { get; set; }
+    }
+
+    /// <summary>Stays until something else plays, so that both sides of a round are matched with the same measurement.</summary>
+    private PassageTone? _tone;
+    private (IReadOnlyList<double> Bands, long At)? _justHeard;
+
+    /// <summary>Tells when a comparison goes on to a passage that wasn't measured.</summary>
+    private sealed class MeasuredPassage(IPassage passage, PassageTone tone) : IPassage
+    {
+        public TimeSpan Delay => passage.Delay;
+        public bool Failed => passage.Failed;
+        public bool Restart() => passage.Restart();
+        public void Next()
+        {
+            tone.Moved = true;
+            passage.Next();
+        }
+        public void Dispose() => passage.Dispose();
+    }
+
+    /// <summary>
+    /// What is known of the music in a comparison, against typical music. The passage itself if it was heard, and if not,
+    /// halfway between the one before and the whole song, which was closer than either. Null if the app doesn't listen.
+    /// </summary>
+    private IReadOnlyList<double>? ComparedMusic()
+    {
+        if (_playsSample) return SampleReading.Value?.Bands;
+        var song = _state.Ear.Reading?.Bands;
+        if (_tone is not { } tone || tone.Source != _musicSource) return song;
+        return tone.Moved && song is not null ? MeasuredMusic.Between(tone.Bands, song) : tone.Bands;
+    }
+
+    private IReadOnlyList<double>? RecentlyHeard()
+    {
+        if (_ear is null || _song is not { } song) return null;
+        lock (song) return song.Recent(); // It's being fed from another thread.
+    }
+
+    private IPassage? OpenPassage(bool music)
+    {
+        var heard = _justHeard;
+        (_playsSample, _tone, _justHeard) = (!music, null, null);
+        var passage = PassageForTesting is { } open ? open(music)
+            : music ? SongPassage.Of(_media) : _state.Output.EndpointId is { } output ? new SamplePassage(output) : null;
+        // Later on, the last seconds heard aren't the ones that repeat.
+        if (!music || passage is null || heard is not { } last || System.Diagnostics.Stopwatch.GetElapsedTime(last.At).TotalSeconds > 0.5) return passage;
+        _tone = new PassageTone(_musicSource, last.Bands);
+        return new MeasuredPassage(passage, _tone);
+    }
+
     /// <summary>What the app's own sample has, for its loudness.</summary>
     internal static readonly Lazy<SongReading?> SampleReading = new(() =>
     {
@@ -165,28 +221,24 @@ public sealed partial class AutoEqController
     /// <param name="needsMusic">It's about the playing song. Otherwise, with nothing playing, the app plays its own sample.</param>
     /// <param name="sample">The app's own sample even if music plays.</param>
     public ComparisonPlayer Compare(bool needsMusic, bool sample = false) => new(needsMusic && !sample,
-        () => !sample && _state is { HasTrack: true, IsPlaying: true } ? _currentKey : null,
-        music =>
-        {
-            _playsSample = !music;
-            if (PassageForTesting is { } open) return open(music);
-            return music ? SongPassage.Of(_media) : _state.Output.EndpointId is { } output ? new SamplePassage(output) : null;
-        },
+        () => sample ? null : _musicSource,
+        OpenPassage,
         on =>
         {
-            if (!on) _playsSample = false;
+            if (!on) (_playsSample, _tone, _justHeard) = (false, null, null);
             if (_repeating == on) return;
             _repeating = on;
+            if (on && RecentlyHeard() is { } bands) _justHeard = (bands, System.Diagnostics.Stopwatch.GetTimestamp());
             RefreshEar();
         }) { ClockForTesting = ClockForTesting, SampleChosen = sample };
 
     /// <summary>
     /// Plays one side of a comparison as loud as the quieter one. Neither goes over what it plays with outside the comparison.
-    /// If the song was measured, the loudness is this song's and not typical music's.
+    /// If the app listens to the music, the loudness is this music's and not typical music's.
     /// </summary>
     private bool PlayMatched((EqPreset Bands, ParametricEq? Filters, double Preamp) play, (EqPreset Bands, ParametricEq? Filters, double Preamp) other, string name)
     {
-        var song = _playsSample ? SampleReading.Value?.Bands : _state.Ear.Reading?.Bands;
+        var song = ComparedMusic();
         double Loudness((EqPreset Bands, ParametricEq? Filters, double Preamp) side) => side.Bands.LoudnessWith(side.Filters, song) + side.Preamp;
         return _apo.Apply(play.Bands, name, play.Bands.PreampWith(play.Filters) - play.Preamp + Math.Max(0, Loudness(play) - Loudness(other)), play.Filters);
     }

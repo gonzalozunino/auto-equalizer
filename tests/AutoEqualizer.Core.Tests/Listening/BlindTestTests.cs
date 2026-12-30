@@ -193,8 +193,21 @@ public sealed class BlindTestTests : IDisposable
         var filters = new ParametricEq([new PeqFilter(FilterType.Peak, 60, 3, 1)]);
         double[] typical = new double[10], bassy = [15, 15, 0, 0, 0, 0, 0, 0, 0, 0];
         Assert.Equal(preset.LoudnessWith(filters), preset.LoudnessWith(filters, null));
-        Assert.Equal(preset.LoudnessWith(filters), preset.LoudnessWith(filters, typical), 6);
-        Assert.Equal(preset.LoudnessWith(filters), preset.LoudnessWith(filters, [.. typical.Select(_ => 4.0)]), 6); // Only the balance counts.
+        // Without a measurement, each band counts as if its whole octave had its gain.
+        Assert.Equal(preset.LoudnessWith(filters), preset.LoudnessWith(filters, typical), 0.5);
+        Assert.Equal(preset.LoudnessWith(filters, typical), preset.LoudnessWith(filters, [.. typical.Select(_ => 4.0)]), 6); // Only the balance counts.
+        Assert.Equal(3, EqPreset.Create(Genre.Rock, [.. typical.Select(_ => 3.0)]).LoudnessWith(null, bassy), 6);
         Assert.True(preset.LoudnessWith(null, bassy) > preset.LoudnessWith(null) + 2);
+    }
+
+    [Fact]
+    public void Between_two_measurements_each_counts_the_same()
+    {
+        double[] bassy = [15, 15, 0, 0, 0, 0, 0, 0, 0, 0], louder = [.. bassy.Select(b => b + 20)], typical = new double[10];
+        var preset = EqPreset.Create(Genre.Rock, 6, 6, 0, 0, 0, 0, 0, 0, 0, 0);
+        double With(double[] song) => preset.LoudnessWith(null, song);
+        Assert.Equal(With(MeasuredMusic.Between(bassy, typical)), With(MeasuredMusic.Between(typical, louder)), 6);
+        Assert.InRange(With(MeasuredMusic.Between(bassy, typical)), With(typical) + 0.5, With(bassy) - 0.5);
+        Assert.Equal(With(bassy), With(MeasuredMusic.Between(bassy, louder)), 6);
     }
 }

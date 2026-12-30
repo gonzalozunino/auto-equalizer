@@ -39,6 +39,7 @@ public class BlindTestTests(WpfThread wpf)
     private readonly List<bool> _opened = [];
     private bool _listening;
     private Action<SongMonitor.Report>? _hear;
+    private SongListener? _listener;
     private string _folder = "";
     private string TestsFile => Path.Combine(_folder, "blind-tests.json");
 
@@ -54,9 +55,9 @@ public class BlindTestTests(WpfThread wpf)
             {
                 WatchingOutputForTesting = true,
                 IgnoresRealCallsForTesting = true,
-                EarForTesting = (_, _, report, _) =>
+                EarForTesting = (_, listener, report, _) =>
                 {
-                    _hear = report;
+                    (_hear, _listener) = (report, listener);
                     _listening = true;
                     return new Ear(() => _listening = false);
                 },
@@ -460,6 +461,7 @@ public class BlindTestTests(WpfThread wpf)
                 Assert.True(dialog.Sides.Same.IsEnabled);
                 var before = Written;
                 controller.PickGenre(Genre.Electronic); // Both sides have it under them.
+                await Task.Delay(150); // Changes of the preset are taken in a few times a second.
                 await TestDialog.Idle();
                 Assert.NotEqual(before, Written);
                 Assert.False(dialog.Sides.Same.IsEnabled);
@@ -546,6 +548,67 @@ public class BlindTestTests(WpfThread wpf)
         Assert.Equal(0, Filters);
         Assert.DoesNotContain("Blind test", Written);
     }, Jbl);
+
+    /// <summary>The four seconds heard just before are the ones that repeat, so they are measured and not the whole song.</summary>
+    [Fact]
+    public Task Matches_the_loudness_of_the_passage() => Run(async (_, controller, window) =>
+    {
+        await Play(controller, "Paper Lanterns", Bassy);
+        var bright = new float[SongListener.Rate * 2 * 5];
+        for (var i = 0; i < bright.Length; i++)
+            bright[i] = (float)(0.01 * Math.Sin(i / 2 * 2 * Math.PI * 125 / SongListener.Rate) + 0.05 * Math.Sin(i / 2 * 2 * Math.PI * 4000 / SongListener.Rate));
+        _listener!.Push(bright);
+        var passage = _listener.Recent()!;
+        for (var i = 0; i < 40 && !Written.Contains("Preset: Rock"); i++) await Task.Delay(50); // The preset glides in.
+        await Task.Delay(500);
+        var before = Written;
+        double Loudness(IReadOnlyList<double> heard) => EqPreset.Create(Genre.Flat, Regex.Match(Written, "GraphicEQ: (.*)").Groups[1].Value.Split(';')
+            .Select(b => double.Parse(b.Trim().Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture)).ToArray()).LoudnessWith(null, heard) + Preamp;
+        await Settings(window);
+        window.SettingsNav.SelectedItem = window.MySoundCategory;
+        await TestDialog.Idle();
+        await Open<SoundDnaWindow>(window, () => TestDialog.Invoke(window.CalibrateButton), async dialog =>
+        {
+            await Click(dialog.StartButton);
+            foreach (var heard in new[] { passage, MeasuredMusic.Between(passage, Bassy.Bands) }) // The next round has other seconds.
+            {
+                var a = Loudness(heard);
+                _now += TimeSpan.FromSeconds(2.3);
+                dialog.Player!.Tick();
+                await Click(dialog.Sides.SideB);
+                Assert.Equal(a, Loudness(heard), 0.16);
+                _now += TimeSpan.FromSeconds(2.3);
+                dialog.Player.Tick();
+                await Click(dialog.Sides.Same);
+            }
+        });
+        Assert.Equal(before, Written); // Cancelled: exactly what played before.
+        Assert.True(_listening);
+    });
+
+    [Fact]
+    public Task The_source_is_the_song_and_its_player_and_changes_once() => Run(async (state, controller, window) =>
+    {
+        var seen = new List<string>();
+        state.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppState.MusicSource)) seen.Add($"{state.TrackTitle}/{state.Artist}/{state.IsPlaying}/{state.MusicSource is not null}");
+        };
+        void Now(string title, string artist, bool playing, string app = "Spotify", string album = "") =>
+            controller.OnMediaChangedForTesting(new TrackInfo(title, artist, album), playing, app);
+        Now("Intro", "One", true);
+        Now("Intro", "One", true); // The cover arrived.
+        Now("Intro", "Two", true);
+        Now("Intro", "Two", false);
+        Now("Outro", "Two", false);
+        Now("Outro", "Two", true);
+        Now("Outro", "Two", true, album: "Live");
+        Now("Outro", "Two", true, "chrome", "Live");
+        controller.OnMediaChangedForTesting(null, false, "");
+        Assert.Equal(["Intro/One/True/True", "Intro/Two/True/True", "Intro/Two/False/False", "Outro/Two/True/True", "Outro/Two/True/True",
+            "Outro/Two  ·  chrome/True/True", "Nothing playing/Play a song in Spotify/False/False"], seen);
+        await TestDialog.Idle();
+    });
 
     /// <summary>My Sound's calibration on the same engine: the real window, with the loudness of the playing song.</summary>
     [Theory]

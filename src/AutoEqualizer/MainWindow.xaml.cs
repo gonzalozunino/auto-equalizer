@@ -547,11 +547,11 @@ public partial class MainWindow : FluentWindow
             host.Update(_state.GenreName, _state.HasTrack ? _state.TrackTitle : null, _controller.SessionBasis());
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) host.OnMusicChanged();
+            if (args.PropertyName == nameof(AppState.MusicSource)) host.OnMusicChanged();
             if (args.PropertyName == nameof(AppState.Output) ||
                 (args.PropertyName == nameof(AppState.InCall) && _state.InCall)) dialog.Close();
             else if (args.PropertyName is nameof(AppState.Ear) or nameof(AppState.Fit) or nameof(AppState.TrackTitle) or nameof(AppState.HasTrack)
-                     or nameof(AppState.GenreName) or nameof(AppState.IsPlaying)) song.OnChanged();
+                     or nameof(AppState.GenreName) or nameof(AppState.IsPlaying) or nameof(AppState.MusicSource)) song.OnChanged();
         }
         _controller.AssistantOpen = true;
         _state.PropertyChanged += OnOutputChanged;
@@ -1178,7 +1178,7 @@ public partial class MainWindow : FluentWindow
                 { Owner = this };
             void OnMusic(object? source, PropertyChangedEventArgs args)
             {
-                if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) dialog.OnMusicChanged();
+                if (args.PropertyName == nameof(AppState.MusicSource)) dialog.OnMusicChanged();
             }
             session.OutputChanged += dialog.Close;
             _state.PropertyChanged += OnMusic;

@@ -14,12 +14,18 @@ public interface IPassage : IDisposable
 
     /// <summary>Goes on to the next four seconds, for another round.</summary>
     void Next();
+
+    /// <summary>It broke after it started: the player didn't jump, or the sample stopped sounding.</summary>
+    bool Failed => false;
 }
 
 /// <summary>
 /// Plays the two sides of a comparison: the same four seconds on both, one after the other by itself or when the user asks,
 /// and it knows if each one was heard for long enough to answer. It has no screen and doesn't know what is compared. If the
 /// player can't jump back, the music just goes on. For the UI thread.
+///
+/// The passage and what was heard belong to one source: a song in a player, or the app's own sample. As soon as something else
+/// plays, nobody can answer and nothing jumps. If it goes on for a moment, both start over with the new source.
 /// </summary>
 public sealed class ComparisonPlayer : IDisposable
 {
@@ -40,7 +46,9 @@ public sealed class ComparisonPlayer : IDisposable
 
     private Func<bool, bool>? _play;
     private IPassage? _passage;
-    private string? _heardMusic; // What played when the passage was opened.
+    private string? _source; // What the passage and what was heard are about. Null is the app's own sample, or nothing yet.
+    private bool _lost; // Something else plays, but maybe only for a moment.
+    private bool _waits; // The side in Playing was chosen meanwhile, so its passage hasn't started over.
     private bool _opened, _live, _disposed;
     private TimeSpan _since, _delay, _heardA, _heardB;
     private TimeSpan _from; // What was heard of this side before the last change doesn't count.
@@ -53,6 +61,7 @@ public sealed class ComparisonPlayer : IDisposable
     public ComparisonPlayer(bool needsMusic, Func<string?> music, Func<bool, IPassage?> open, Action<bool> active)
     {
         (_needsMusic, _music, _open, _active) = (needsMusic, music, open, active);
+        _source = music();
         _timer.Tick += (_, _) => Tick();
     }
 
@@ -81,14 +90,15 @@ public sealed class ComparisonPlayer : IDisposable
     public bool WillRepeat => !_opened && !_live;
 
     /// <summary>The user can choose that: the player can jump back. With no music there's only the app's sample.</summary>
-    public bool CanChooseSample => _passage is not null && _heardMusic is not null;
+    public bool CanChooseSample => _passage is not null && _source is not null;
 
     /// <summary>How much of the four seconds has played, from 0 to 1.</summary>
     public double Progress => Playing is null ? 0 : Spent / Length;
 
-    public bool CanAnswer => Heard(true) >= Least && Heard(false) >= Least;
+    /// <summary>Both sides were heard enough in what plays now.</summary>
+    public bool CanAnswer => _music() == _source && Heard(true) >= Least && Heard(false) >= Least;
 
-    public TimeSpan Heard(bool a) => (a ? _heardA : _heardB) + (Playing == a ? Spent - _from : TimeSpan.Zero);
+    public TimeSpan Heard(bool a) => (a ? _heardA : _heardB) + (Playing == a && !_lost ? Spent - _from : TimeSpan.Zero);
 
     /// <summary>The user asked for the app's own sample, whatever plays.</summary>
     public bool SampleChosen { get; init; }
@@ -110,6 +120,8 @@ public sealed class ComparisonPlayer : IDisposable
     public void Start(Func<bool, bool> play)
     {
         Silence();
+        _lost = false;
+        if (_music() != _source) Adopt(); // Nothing is playing it, so there's nothing to wait for.
         if (_opened) _passage?.Next();
         _play = play;
         _heardA = _heardB = TimeSpan.Zero;
@@ -137,7 +149,7 @@ public sealed class ComparisonPlayer : IDisposable
         else if (Playing is { } a)
         {
             _from = Spent;
-            if (!_play(a)) (Playing, Failed) = (null, true);
+            if (!_play(a)) (Playing, Failed, _waits) = (null, true, false);
         }
         Changed?.Invoke();
     }
@@ -161,7 +173,7 @@ public sealed class ComparisonPlayer : IDisposable
     public void Stop()
     {
         Silence();
-        _play = null;
+        (_play, _lost, _check) = (null, false, null);
         Close();
         _active(false);
     }
@@ -169,9 +181,30 @@ public sealed class ComparisonPlayer : IDisposable
     /// <summary>Another song plays, or the music stopped or went on.</summary>
     public void MusicChanged()
     {
-        if (_play is null) return;
+        if (_play is null)
+        {
+            if (_music() != _source) Adopt();
+            return;
+        }
+        Watch();
         _check = Now + Settle;
         _timer.Start();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Stops counting as soon as something else plays, and goes on if it was only for a moment.</summary>
+    private void Watch()
+    {
+        var lost = _music() != _source;
+        if (lost == _lost) return;
+        if (lost)
+        {
+            Bank();
+            _check ??= Now + Settle;
+        }
+        else _from = Spent;
+        _lost = lost;
+        if (!lost && _waits && Playing is { } a) Switch(a);
     }
 
     internal void Tick()
@@ -181,6 +214,7 @@ public sealed class ComparisonPlayer : IDisposable
             _timer.Stop();
             return;
         }
+        Watch(); // Also if nobody said that the music changed.
         if (_check is { } at && Now >= at)
         {
             _check = null;
@@ -188,7 +222,8 @@ public sealed class ComparisonPlayer : IDisposable
         }
         if (Playing is { } a)
         {
-            if (Spent >= Length) Switch(Auto ? !a : a);
+            if (!_lost && _passage is { Failed: true }) Broken(a);
+            else if (!_lost && Spent >= Length) Switch(Auto ? !a : a);
             else Changed?.Invoke();
         }
         else if (_check is null) _timer.Stop();
@@ -198,30 +233,78 @@ public sealed class ComparisonPlayer : IDisposable
     private bool CheckMusic()
     {
         var music = _music();
-        if (_needsMusic && music is null != Paused)
+        if (_needsMusic && music is null)
         {
-            Paused = !Paused;
-            if (Paused) Silence();
+            // The same song can go on later from here.
+            if (Paused) return false;
+            Silence();
+            Paused = true;
             Changed?.Invoke();
             return true;
         }
-        if (!_opened || music == _heardMusic) return false;
-        Close();
-        if (music is not null) _openFrom = Now + NewSong;
-        if (Playing is not { } a) return false;
-        Switch(a);
+        var resumed = Paused;
+        Paused = false;
+        if (music != _source)
+        {
+            var playing = Playing;
+            Adopt();
+            if (playing is { } a)
+            {
+                Switch(a);
+                return true;
+            }
+        }
+        else if (!resumed) return false;
+        Changed?.Invoke();
         return true;
+    }
+
+    /// <summary>What plays now is what is compared from here on: nothing that was heard or found before is about it.</summary>
+    private void Adopt()
+    {
+        Close();
+        (Playing, _waits, _lost, _from) = (null, false, false, TimeSpan.Zero);
+        _heardA = _heardB = TimeSpan.Zero;
+        _source = _music();
+        _openFrom = _source is null ? null : Now + NewSong;
+    }
+
+    /// <summary>The passage stopped working while it played.</summary>
+    private void Broken(bool a)
+    {
+        Close(keepLive: true);
+        if (_source is null)
+        {
+            // Nobody knows since when there was nothing to hear.
+            (Playing, _from, Failed) = (null, TimeSpan.Zero, true);
+            if (a) _heardA = TimeSpan.Zero;
+            else _heardB = TimeSpan.Zero;
+        }
+        Changed?.Invoke(); // A song just goes on.
     }
 
     private void Switch(bool a)
     {
         if (_play is null || Paused) return;
+        _waits = false;
+        // Nothing plays a side yet, so what changed can't be a jump, and there's nothing to wait for.
+        if (Playing is null && _music() is var music && music != _source && !(_needsMusic && music is null)) Adopt();
+        Watch();
         Silence();
         _active(true);
+        if (_lost)
+        {
+            // The passage is from what played before. This side starts with whatever plays in a moment.
+            Failed = !_play(a);
+            if (!Failed) (Playing, _waits, _since, _delay) = (a, true, Now, TimeSpan.Zero);
+            _timer.Start();
+            Changed?.Invoke();
+            return;
+        }
         Open();
         Failed = !_play(a);
         if (!Failed && SameSample && !_passage!.Restart()) Close(keepLive: true);
-        if (_opened && _passage is null && _heardMusic is null) Failed = true; // Without music, there's nothing to hear.
+        if (_opened && _passage is null && _source is null) Failed = true; // Without music, there's nothing to hear.
         if (!Failed)
         {
             (Playing, _since, _delay) = (a, Now, SameSample ? _passage!.Delay : TimeSpan.Zero);
@@ -233,9 +316,9 @@ public sealed class ComparisonPlayer : IDisposable
     private void Open()
     {
         if (_opened || (_openFrom is { } from && Now < from)) return;
-        (_opened, _openFrom, _heardMusic) = (true, null, _music());
-        _passage = _open(_heardMusic is not null);
-        if (_heardMusic is null) _live = false;
+        (_opened, _openFrom) = (true, null);
+        _passage = _open(_source is not null);
+        if (_source is null) _live = false;
     }
 
     /// <param name="keepLive">Don't look for another passage until the music changes.</param>
@@ -248,9 +331,17 @@ public sealed class ComparisonPlayer : IDisposable
 
     private void Silence()
     {
+        Bank();
+        (Playing, _from, _waits) = (null, TimeSpan.Zero, false);
+    }
+
+    /// <summary>Keeps what was heard of the side that plays.</summary>
+    private void Bank()
+    {
+        if (_lost) return; // It was kept when it was lost.
         if (Playing == true) _heardA += Spent - _from;
         else if (Playing == false) _heardB += Spent - _from;
-        (Playing, _from) = (null, TimeSpan.Zero);
+        _from = Spent;
     }
 
     public void Dispose()

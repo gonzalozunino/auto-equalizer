@@ -120,7 +120,7 @@ public partial class MainWindow
         if (!_isEditorOpen) return;
         switch (property)
         {
-            case nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying):
+            case nameof(AppState.MusicSource):
                 _draftCompare?.MusicChanged();
                 break;
             // It's about one output, and a call plays without the equalizer.

@@ -570,9 +570,19 @@ public sealed partial class AutoEqController : IDisposable
         ApplyToApo();
     }
 
+    /// <summary>What <see cref="AppState.MusicSource"/> will be once the app has taken in the change.</summary>
+    private string? _musicSource;
+
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
         if (_disposed) return;
+        _musicSource = playing && track is not null ? $"{app}\n{track.Title}\n{track.Artist}\n{track.Album}" : null;
+        TakeIn(track, playing, app);
+        _state.MusicSource = _musicSource;
+    }
+
+    private void TakeIn(TrackInfo? track, bool playing, string app)
+    {
         var prevPlayer = _player;
         if (_player != app) _state.PlayerOnDefaultOutput = false;
         _player = app;

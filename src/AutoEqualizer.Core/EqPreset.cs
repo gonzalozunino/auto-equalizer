@@ -1,3 +1,4 @@
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Parametric;
 
 namespace AutoEqualizer.Core;
@@ -63,17 +64,12 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
         LoudnessChange + (filters is null || filters.Filters.Count == 0 ? 0 : filters.LoudnessEffect(this, LoudnessShare));
 
     /// <summary>
-    /// The same for one song, given how its bands differ from typical music, in dB. Null means that it isn't known.
+    /// The same for one song or a part of it, given how its bands differ from typical music, in dB. Null means that it isn't
+    /// known. It follows the curve that plays from one band to the next, which is only worth it when the content is known:
+    /// docs/loudness-matching.md has the measurements.
     /// </summary>
-    public double LoudnessWith(ParametricEq? filters, IReadOnlyList<double>? song)
-    {
-        if (song is null) return LoudnessWith(filters);
-        var share = LoudnessShare.Select((part, i) => part * Math.Pow(10, song[i] / 10)).ToArray();
-        var all = share.Sum();
-        for (var i = 0; i < share.Length; i++) share[i] /= all;
-        return 10 * Math.Log10(Gains.Select((gain, i) => share[i] * Math.Pow(10, gain / 10)).Sum())
-            + (filters is null || filters.Filters.Count == 0 ? 0 : filters.LoudnessEffect(this, share));
-    }
+    public double LoudnessWith(ParametricEq? filters, IReadOnlyList<double>? song) =>
+        song is null ? LoudnessWith(filters) : MeasuredMusic.LoudnessDb(this, filters, song);
 
     /// <summary>Additional attenuation for fair comparisons. Only the louder side changes.</summary>
     /// <param name="filters">Filters that play on top of both.</param>

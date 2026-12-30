@@ -96,6 +96,8 @@ public class RoundTests(WpfThread wpf)
         await d.Wait(1);
         Assert.Equal("Copper Wire · Hollow Pines · " + Speakers, d.Text("RoundOutput"));
         await d.Hear("B");
+        Assert.False(d.CanVote); // A was heard in another song.
+        await d.Hear("A");
         Assert.True(d.CanVote);
         Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
     }));

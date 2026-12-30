@@ -13,6 +13,8 @@ public sealed class SongListener
     public const double SecondsNeeded = 20;
     /// <summary>After this the result no longer moves, so the rest isn't analyzed.</summary>
     public const double SecondsMax = 600;
+    /// <summary>What a comparison repeats.</summary>
+    public const double SecondsRecent = 4;
     private const double SecondsForContrast = 60;
     private const int Size = 8192, Half = Size / 2, Step = Rate / 10;
     private const double SilenceDb = -80;
@@ -28,8 +30,11 @@ public sealed class SongListener
 
     private readonly Complex[] _buffer = new Complex[Size]; // Left in the real part, right in the imaginary one.
     private readonly Complex[] _work = new Complex[Size];
-    private readonly double[] _power = new double[Half];
+    private readonly double[] _power = new double[Half], _last = new double[Half];
     private readonly KWeighting _left = new(), _right = new();
+    /// <summary>The bands of the last <see cref="SecondsRecent"/>, one row for each transform. Numbers only, like the totals.</summary>
+    private readonly double[][] _recent = [.. Enumerable.Range(0, (int)(SecondsRecent * Rate - Size) / Half + 1).Select(_ => new double[BandEdges.Length])];
+    private int _transforms; // Since the start or the last gap.
     private readonly List<double> _steps = []; // K-weighted energy of each 100 ms.
     private int _filled, _stepFrames;
     private double _stepEnergy, _stepPlain, _peak;
@@ -79,6 +84,20 @@ public sealed class SongListener
         };
     }
 
+    /// <summary>
+    /// The last four seconds against typical music, in dB for each equalizer band, or null if it hasn't heard that much without
+    /// a gap. Only the balance between bands means something: the level depends on the player's volume.
+    /// </summary>
+    public IReadOnlyList<double>? Recent()
+    {
+        if (_transforms < _recent.Length) return null;
+        double[] bands = [.. TypicalBands.Select((t, i) => Db(_recent.Sum(row => row[i])) - Db(t))];
+        return bands.Max() < SilenceDb ? null : bands;
+    }
+
+    /// <summary>What comes next doesn't follow what was heard last. The totals stay.</summary>
+    public void Break() => (_transforms, _filled) = (0, 0);
+
     /// <summary>Integrated loudness in LUFS. It includes the player's own volume.</summary>
     internal double Loudness()
     {
@@ -113,7 +132,9 @@ public sealed class SongListener
         for (var i = 0; i < Size; i++) _work[i] = _buffer[i] * Window[i];
         Fft(_work);
         // With one channel in each part, a bin and its mirror add up to twice the power of both channels.
-        for (var k = 1; k < Half; k++) _power[k] += Power(_work[k]) + Power(_work[Size - k]);
+        for (var k = 1; k < Half; k++) _power[k] += _last[k] = Power(_work[k]) + Power(_work[Size - k]);
+        var recent = _recent[_transforms++ % _recent.Length];
+        for (var i = 0; i < recent.Length; i++) recent[i] = Sum(k => _last[k], BandEdges[i].From, BandEdges[i].To);
         Array.Copy(_buffer, Half, _buffer, 0, Half); // The windows overlap by half.
         _filled = Half;
     }
@@ -140,6 +161,15 @@ public sealed class SongListener
             if (hz <= b.Hz) return a.Db + (b.Db - a.Db) * Math.Log(hz / a.Hz) / Math.Log(b.Hz / a.Hz);
         }
         return points[^1].Db;
+    }
+
+    /// <summary>What the filters of <see cref="KWeighting"/> do at a frequency, in dB.</summary>
+    internal static double KWeightDb(double hz)
+    {
+        var z = Complex.FromPolarCoordinates(1, -2 * Math.PI * hz / Rate);
+        var shelf = (1.53512485958697 - 2.69169618940638 * z + 1.19839281085285 * z * z) / (1 - 1.69065929318241 * z + 0.73248077421585 * z * z);
+        var pass = (1 - 2 * z + z * z) / (1 - 1.99004745483398 * z + 0.99007225036621 * z * z);
+        return Db(Power(shelf * pass));
     }
 
     private static double TypicalPower(int bin) => Math.Pow(10, TypicalDb(bin * (double)Rate / Size) / 10);

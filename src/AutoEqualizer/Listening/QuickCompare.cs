@@ -108,9 +108,8 @@ internal sealed class QuickCompare : IDisposable
 
     public void MusicChanged()
     {
-        if (!_on) return;
-        _player.MusicChanged();
-        _view.Draw();
+        _player.MusicChanged(); // Also between comparisons, so the next one starts with the right song.
+        if (_on) _view.Draw();
     }
 
     private void Silence(bool restore)

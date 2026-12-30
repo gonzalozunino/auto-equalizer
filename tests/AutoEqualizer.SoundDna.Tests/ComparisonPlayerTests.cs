@@ -11,6 +11,7 @@ public class ComparisonPlayerTests(WpfThread wpf)
     {
         public int Restarts, Rounds;
         public bool Works = true, Disposed;
+        public bool Failed { get; set; }
         public TimeSpan Delay => TimeSpan.FromMilliseconds(200);
         public bool Restart()
         {
@@ -376,6 +377,76 @@ public class ComparisonPlayerTests(WpfThread wpf)
         Wait(player, 4.1);
         Assert.Equal(2, _opened.Count);
     });
+
+    [Fact]
+    public Task A_sample_that_stops_sounding_wasnt_heard() => Run(false, player =>
+    {
+        _music = null;
+        player.MusicChanged();
+        Wait(player, 0.8);
+        player.Listen(true);
+        Wait(player, 2.3);
+        player.Listen(false);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer);
+        _opened[^1].Passage.Failed = true;
+        Wait(player, 0.05);
+        Assert.True(player.Failed);
+        Assert.Null(player.Playing);
+        Assert.False(player.CanAnswer);
+        Assert.Equal(TimeSpan.Zero, player.Heard(false));
+    });
+
+    [Fact]
+    public Task A_song_goes_on_live_if_its_player_refuses_the_jump_later() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1.2);
+        _opened[0].Passage.Failed = true;
+        Wait(player, 0.05);
+        Assert.False(player.SameSample);
+        Assert.False(player.Failed);
+        Assert.True(player.Playing);
+        Wait(player, 4);
+        Assert.False(player.Playing);
+        Assert.Single(_opened);
+    });
+
+    [Fact]
+    public async Task A_song_passage_only_asks_for_its_own_song()
+    {
+        var (asked, answer, plays) = (new List<double>(), new TaskCompletionSource<bool>(), true);
+        SongPassage Open() => new(position =>
+        {
+            if (!plays) return null;
+            asked.Add(position.TotalSeconds);
+            return answer.Task;
+        }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(200));
+        using var passage = Open();
+        Assert.True(passage.Restart());
+        Assert.True(passage.Restart());
+        passage.Next();
+        Assert.True(passage.Restart());
+        Assert.Equal([56, 56, 60], asked);
+        plays = false; // The player already has another song, though the rest of the app doesn't know yet.
+        Assert.False(passage.Restart());
+        Assert.Equal(3, asked.Count);
+
+        plays = true;
+        var old = Open();
+        Assert.True(old.Restart());
+        old.Dispose();
+        Assert.False(old.Restart());
+        Assert.Equal(4, asked.Count);
+        var next = Open();
+        var late = answer;
+        answer = new();
+        Assert.True(next.Restart());
+        late.SetResult(false); // The old one was refused, long after it stopped mattering.
+        await Task.Yield();
+        Assert.True(next.Restart());
+        Assert.False(next.Failed);
+    }
 
     [Fact]
     public void Measures_its_own_sample() => Assert.Equal(10, AutoEqController.SampleReading.Value!.Bands.Count);
