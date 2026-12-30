@@ -12,6 +12,7 @@ using AutoEqualizer;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
 using Wpf.Ui.Appearance;
@@ -87,6 +88,7 @@ static class Program
             var assistant = new AssistantWindow(new AssistantHost
             {
                 Preset = state.GenreName, Track = state.TrackTitle, Basis = [.. state.Gains],
+                Player = needsMusic => new ComparisonPlayer(needsMusic, () => state.TrackTitle, _ => new Passage(), _ => { }),
                 Compare = (_, _) => true, EndCompare = () => { }, SetListening = _ => { },
                 Song = new SongHost
                 {
@@ -246,6 +248,14 @@ static class Program
 
     private static Button EditButton(Window window, string preset) =>
         Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == $"Edit {preset}");
+
+    private sealed class Passage : IPassage
+    {
+        public TimeSpan Delay => TimeSpan.Zero;
+        public bool Restart() => true;
+        public void Next() { }
+        public void Dispose() { }
+    }
 
     private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 

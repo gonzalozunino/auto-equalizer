@@ -4,10 +4,13 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using AutoEqualizer.Controls;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Listening;
 using Button = System.Windows.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
 using TextBox = System.Windows.Controls.TextBox;
+using ControlAppearance = Wpf.Ui.Controls.ControlAppearance;
 
 namespace AutoEqualizer.SoundDna.Tests;
 
@@ -15,6 +18,14 @@ namespace AutoEqualizer.SoundDna.Tests;
 public class AssistantTests(WpfThread wpf)
 {
     private static readonly double[] Rock = [3, 4, 3, 1, -1, 0, 2, 3, 3, 2];
+
+    private sealed class Passage : IPassage
+    {
+        public TimeSpan Delay => TimeSpan.Zero;
+        public bool Restart() => true;
+        public void Next() { }
+        public void Dispose() { }
+    }
 
     /// <summary>A microphone and a model that do what the test says.</summary>
     private sealed class FakeVoice : VoiceInput
@@ -63,6 +74,31 @@ public class AssistantTests(WpfThread wpf)
         public List<string> Calls => calls;
         public bool Listening;
         public bool? Closed;
+        public string? Music = "Paper Lanterns";
+        public TimeSpan Now;
+        public ComparisonView Sides => Window.Sides;
+
+        /// <summary>Time goes by for the comparison.</summary>
+        public async Task Wait(double seconds)
+        {
+            Now += TimeSpan.FromSeconds(seconds);
+            Window.Comparing!.Player.Tick();
+            await TestDialog.Idle();
+        }
+
+        public async Task Press(Button button)
+        {
+            Assert.True(button is { IsVisible: true, IsEnabled: true }, button.Name);
+            TestDialog.Invoke(button);
+            await TestDialog.Idle();
+        }
+
+        public async Task Suggest(string words)
+        {
+            Find<TextBox>("Request").Text = words;
+            await Click("SendButton");
+            await Until(() => Shows("Found"), "the suggestion");
+        }
 
         public T Find<T>(string name) where T : FrameworkElement => Assert.IsAssignableFrom<T>(Window.FindName(name));
         public bool Shows(string name) => Find<FrameworkElement>(name).IsVisible;
@@ -79,7 +115,7 @@ public class AssistantTests(WpfThread wpf)
         public Task Until(Func<bool> condition, string what) => TestDialog.Until(condition, what);
     }
 
-    private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true) => wpf.Run(async () =>
+    private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true, string? music = "Paper Lanterns") => wpf.Run(async () =>
     {
         Stage stage = null!;
         var voice = new FakeVoice();
@@ -90,11 +126,12 @@ public class AssistantTests(WpfThread wpf)
             Track = "Paper Lanterns",
             Basis = Rock,
             Session = session,
+            Player = needsMusic => new ComparisonPlayer(needsMusic, () => stage.Music, _ => new Passage(), _ => { }) { ClockForTesting = () => stage.Now },
             Compare = (_, after) => { calls.Add(after ? "after" : "before"); return audible; },
             EndCompare = () => calls.Add("end"),
             SetListening = on => { if (stage.Listening != on) calls.Add(on ? "down" : "up"); stage.Listening = on; },
         }, voice);
-        stage = new Stage(voice, calls) { Window = window };
+        stage = new Stage(voice, calls) { Window = window, Music = music };
         Task? running = null;
         window.Loaded += (_, _) => running ??= Drive();
         stage.Closed = window.ShowDialog();
@@ -137,8 +174,8 @@ public class AssistantTests(WpfThread wpf)
             Assert.Equal("Softer vocals  ·  Softer highs", s.Said("Summary"));
             Assert.Equal(["after"], s.Calls);
             Assert.Equal([3, 4, 3, 1, -1.5, -1, 0.5, 1.5, 1, 0], s.Find<EqVisualizer>("Curve").OutputGains!);
-            await s.Click("Before");
-            Assert.Equal("Hearing Rock without the session", s.Said("Notice"));
+            await s.Press(s.Sides.SideA);
+            Assert.Equal("before", s.Calls[^1]);
             s.Find<Slider>("Strength").Value = 50;
             await s.Click("UseButton");
             (result, preset) = (s.Window.Result, s.Window.AsPreset);
@@ -147,6 +184,124 @@ public class AssistantTests(WpfThread wpf)
         Assert.Equal(0.5, result?.Intensity);
         Assert.False(preset);
     }
+
+    [Fact]
+    public Task Before_and_after_take_turns_by_themselves() => Show(async s =>
+    {
+        await s.Suggest("More bass");
+        Assert.Equal(("Before", "After"), (s.Sides.NameA.Text, s.Sides.NameB.Text));
+        Assert.Equal(("Listen", "Playing"), (s.Sides.WordA.Text, s.Sides.WordB.Text)); // The change first.
+        Assert.False(s.Sides.Votes.IsVisible); // Nothing is hidden, so there's nothing to vote.
+        Assert.False(s.Sides.Tip.IsVisible);
+        Assert.False(s.Sides.BlindToggle.IsChecked);
+        await s.Wait(3);
+        Assert.Equal("0:03 / 0:04", s.Sides.Time.Text);
+        await s.Wait(1);
+        Assert.Equal(("Playing", "Listen again"), (s.Sides.WordA.Text, s.Sides.WordB.Text));
+        Assert.Equal(["after", "before"], s.Calls);
+        await s.Press(s.Sides.SideB);
+        Assert.False(s.Sides.AutoToggle.IsChecked);
+        await s.Wait(4);
+        Assert.Equal("Playing", s.Sides.WordB.Text);
+
+        var played = s.Calls.Count;
+        s.Find<Slider>("Strength").Value = 60; // The same side goes on, now less strong.
+        await s.Until(() => s.Calls.Count > played, "the new intensity");
+        Assert.Equal("after", s.Calls[^1]);
+        Assert.Equal(ControlAppearance.Primary, s.Window.UseButton.Appearance);
+    });
+
+    [Theory]
+    [InlineData(BlindAnswer.Change, "You picked the new sound.")]
+    [InlineData(BlindAnswer.Original, "You picked the sound you had. Lower the intensity, or leave it as it was.")]
+    [InlineData(BlindAnswer.CantTell, "You couldn’t tell them apart. Either one is fine for you.")]
+    public Task Blind_mode_hides_the_names_until_one_vote(BlindAnswer answer, string says) => Show(async s =>
+    {
+        await s.Suggest("More bass");
+        s.Window.Comparing!.ChangeIsAForTesting = () => true;
+        s.Sides.BlindToggle.IsChecked = true;
+        await TestDialog.Idle();
+        Assert.Equal(("A", "B"), (s.Sides.NameA.Text, s.Sides.NameB.Text));
+        Assert.Equal("Playing", s.Sides.WordA.Text);
+        Assert.False(s.Sides.Same.IsEnabled);
+        Assert.StartsWith("Listen to each one", s.Sides.Tip.Text);
+        Assert.Equal(ControlAppearance.Secondary, s.Window.UseButton.Appearance);
+        await s.Wait(4);
+        await s.Wait(2);
+        Assert.StartsWith("One answer is enough", s.Sides.Tip.Text);
+
+        await s.Press(answer switch { BlindAnswer.Change => s.Sides.BetterA, BlindAnswer.Original => s.Sides.BetterB, _ => s.Sides.Same });
+        Assert.Equal(("A · After", "B · Before"), (s.Sides.NameA.Text, s.Sides.NameB.Text));
+        Assert.Equal(says, s.Sides.ResultText.Text);
+        Assert.Equal("Listen again", s.Sides.WordA.Text);
+        Assert.False(s.Sides.Votes.IsVisible);
+        Assert.Equal("end", s.Calls[^1]); // What was playing before is back.
+        Assert.Equal(answer == BlindAnswer.Change ? ControlAppearance.Primary : ControlAppearance.Secondary, s.Window.UseButton.Appearance);
+        await s.Press(s.Sides.SideB);
+        Assert.Equal("before", s.Calls[^1]);
+        Assert.True(s.Sides.Result.IsVisible);
+
+        s.Window.Comparing.ChangeIsAForTesting = () => false;
+        s.Find<Slider>("Strength").Value = 50; // Another sound, so new letters.
+        await s.Until(() => s.Sides.Votes.IsVisible, "another round");
+        Assert.Equal("A", s.Sides.NameA.Text);
+        Assert.Equal("before", s.Calls[^1]);
+        Assert.False(s.Sides.Result.IsVisible);
+        s.Sides.BlindToggle.IsChecked = false;
+        await TestDialog.Idle();
+        Assert.Equal("Before", s.Sides.NameA.Text);
+        Assert.Equal(ControlAppearance.Primary, s.Window.UseButton.Appearance);
+    });
+
+    [Fact]
+    public Task Changing_the_intensity_asks_to_listen_again() => Show(async s =>
+    {
+        await s.Suggest("More bass");
+        s.Sides.BlindToggle.IsChecked = true;
+        await TestDialog.Idle();
+        await s.Wait(4);
+        await s.Wait(2);
+        Assert.True(s.Sides.Same.IsEnabled);
+        s.Find<Slider>("Strength").Value = 50;
+        await s.Until(() => !s.Sides.Same.IsEnabled, "the answers to wait");
+        Assert.Equal("0:02 / 0:04", s.Sides.Time.Text); // Without starting over.
+    });
+
+    [Fact]
+    public Task Nothing_plays_by_itself_in_silence() => Show(async s =>
+    {
+        await s.Suggest("Late at night");
+        Assert.Empty(s.Calls);
+        Assert.Equal("Listen", s.Sides.WordB.Text);
+        Assert.StartsWith("No music is playing.", s.Sides.Tip.Text);
+        await s.Press(s.Sides.SideB);
+        Assert.Equal(["after"], s.Calls);
+        Assert.Equal("Playing", s.Sides.WordB.Text);
+        Assert.False(s.Sides.Tip.IsVisible);
+    }, music: null);
+
+    [Fact]
+    public Task The_microphone_stops_the_comparison() => Show(async s =>
+    {
+        await s.Suggest("More bass");
+        await s.Click("MicButton");
+        await s.Until(() => s.Voice.IsOpen, "the microphone");
+        Assert.Equal(["after", "end", "down"], s.Calls);
+        Assert.False(s.Sides.IsEnabled);
+        TestDialog.Send(s.Window, Key.Escape, Keyboard.PreviewKeyDownEvent);
+        await s.Until(() => s.Sides.IsEnabled, "the comparison");
+        Assert.Equal("Listen", s.Sides.WordB.Text); // It waits for the user.
+        await s.Press(s.Sides.SideB);
+        Assert.Equal("after", s.Calls[^1]);
+    });
+
+    [Fact]
+    public Task An_output_that_cant_play_says_so() => Show(async s =>
+    {
+        await s.Suggest("More bass");
+        Assert.StartsWith("Couldn’t play it.", s.Sides.Tip.Text);
+        Assert.Equal("Listen", s.Sides.WordB.Text);
+    }, audible: false);
 
     [Fact]
     public Task The_border_draws_itself_while_the_box_can_be_used() => Show(async s =>

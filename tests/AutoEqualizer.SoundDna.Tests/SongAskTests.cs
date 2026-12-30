@@ -32,6 +32,7 @@ public class SongAskTests(WpfThread wpf)
     private static readonly SongReading Usual = Heavy with { Zones = [0, 1, 0, 0, 0, 0] };
 
     private readonly List<Ear> _ears = [];
+    private TimeSpan _now;
     private string _folder = "";
 
     private Task Run(Func<AppState, AutoEqController, MainWindow, Task> steps) => wpf.Run(async () =>
@@ -61,6 +62,7 @@ public class SongAskTests(WpfThread wpf)
         {
             WatchingOutputForTesting = true,
             IgnoresRealCallsForTesting = true,
+            ClockForTesting = () => _now, // The sides change when the test says.
             EarForTesting = (_, _, report, _) =>
             {
                 _ears.Add(new Ear(report));
@@ -158,16 +160,16 @@ public class SongAskTests(WpfThread wpf)
             Assert.Equal("The song is heavy on bass, and the preset adds more", a.Headline.Text);
             Assert.Contains("Its bass is 3 dB above the usual range for rock, strongest near 90 Hz.", Lines(a.Reasons));
             Assert.Equal("Paper Lanterns, Rock", a.Context.Text);
-            Assert.Equal("Same loudness", a.SongNotice.Text);
+            Assert.Equal(("Before", "Playing"), (a.SongSides.NameA.Text, a.SongSides.WordB.Text));
             Assert.Contains("Filter: ON PK Fc 90.0 Hz Gain -3.2 dB Q 1.40", Written);
             Assert.True(Preamp <= volume);
             var after = Preamp;
-            await Click(a.SongBefore);
+            await Click(a.SongSides.SideA);
             Assert.DoesNotContain("Filter:", Written);
             Assert.True(Preamp < after); // Before has more bass, so it's the one that goes down.
 
             a.SongStrength.Value = 50;
-            await Click(a.SongAfter);
+            await Click(a.SongSides.SideB);
             Assert.Contains("Gain -1.6 dB Q 1.40", Written);
             a.SongStrength.Value = 100;
 
@@ -186,6 +188,8 @@ public class SongAskTests(WpfThread wpf)
             Assert.Equal(2, Regex.Count(copied!, "Filter: ON PK"));
 
             await Click(a.KeepButton);
+            Assert.Equal("Listen", a.SongSides.WordB.Text); // It was decided: the song goes on, with the change.
+            Assert.Contains("Gain -3.2 dB", Written);
             Assert.Equal("Undo", a.KeepButton.Content);
             Assert.Equal("In use. It will start this way next time you play Paper Lanterns.", a.KeepText.Text);
         });
@@ -216,6 +220,33 @@ public class SongAskTests(WpfThread wpf)
             Assert.Equal("Less boom", later.Fix?.Label);
         }
         Assert.Equal(plain, Written); // An app that isn't running leaves the plain preset.
+    });
+
+    [Fact]
+    public Task A_paused_song_goes_on_where_the_comparison_was() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(controller);
+        await Hear(61, Heavy);
+        await Assistant(window, async a =>
+        {
+            await Click(a.BoomyButton);
+            Assert.Equal("Playing", a.SongSides.WordB.Text);
+            await Music(false);
+            Assert.StartsWith("The music is paused.", a.SongSides.Tip.Text);
+            Assert.False(a.SongSides.SideA.IsEnabled);
+            await Music(true);
+            Assert.Equal("Playing", a.SongSides.WordB.Text);
+            Assert.True(a.SongSides.AutoToggle.IsChecked);
+
+            async Task Music(bool plays)
+            {
+                controller.OnMediaChangedForTesting(new TrackInfo("Paper Lanterns", "The Night Trams", ""), plays, "Spotify");
+                _now += TimeSpan.FromSeconds(1);
+                a.Comparing!.Player.Tick();
+                await TestDialog.Idle();
+            }
+        });
     });
 
     [Fact]
@@ -311,7 +342,7 @@ public class SongAskTests(WpfThread wpf)
             await Say(a, "more treble");
             await TestDialog.Until(() => a.Found.IsVisible, "the suggestion");
             Assert.Equal(keep, Written.Contains("Filter:"));
-            await Click(a.Before);
+            await Click(a.Sides.SideA);
             Assert.Equal(keep, Written.Contains("Filter:"));
         });
     });
@@ -339,7 +370,7 @@ public class SongAskTests(WpfThread wpf)
             Assert.Null(state.Fix);
             Assert.DoesNotContain("Filter:", Written);
             Assert.True(a.Found.IsVisible); // The suggestion is still there, now over the new preset.
-            await Click(a.Before);
+            await Click(a.Sides.SideA);
             Assert.Contains(FormattableString.Invariant($"31 {DefaultPresets.For(next).Gains[0]:0.0}; 62 {DefaultPresets.For(next).Gains[1]:0.0};"), Written);
             Assert.Equal($"Another song, {next}", a.Context.Text);
         });
@@ -413,7 +444,7 @@ public class SongAskTests(WpfThread wpf)
             await Say(a, "Why does this sound harsh?");
             Assert.StartsWith("The song is strong in the upper mids", a.Headline.Text);
             Assert.Equal(4, Regex.Count(Written, "Filter:"));
-            await Click(a.SongBefore);
+            await Click(a.SongSides.SideA);
             Assert.Equal(2, Regex.Count(Written, "Filter:")); // The other change was already there.
             await Click(a.KeepButton);
         });
@@ -603,7 +634,7 @@ public class SongAskTests(WpfThread wpf)
         {
             await Say(a, "more treble");
             await TestDialog.Until(() => a.Found.IsVisible, "the suggestion");
-            await Click(a.Before);
+            await Click(a.Sides.SideA);
             Assert.Contains("Filter:", Written);
             Assert.Equal(volume, Preamp, 1);
         });
