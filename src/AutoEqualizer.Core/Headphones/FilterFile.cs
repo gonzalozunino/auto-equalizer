@@ -19,7 +19,8 @@ public static partial class FilterFile
         if (text.Length > MaxLength) return ([], NoFilters);
         var filters = new List<PeqFilter>();
         var lines = text.ReplaceLineEndings("\n").Split('\n');
-        var comma = DecimalComma().IsMatch(text);
+        // Only the filters that play tell how the file writes its numbers.
+        var comma = lines.Any(line => ActiveFilter(line) is { } filter && DecimalComma().IsMatch(filter));
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].Trim();
@@ -27,16 +28,22 @@ public static partial class FilterFile
                 return ([], "This file has a graphic equalizer. Export it as parametric filters and try again.");
             if (Elsewhere().IsMatch(line))
                 return ([], $"Line {i + 1} needs more than filters: “{Short(line)}”. Remove it and try again.");
-            var match = Line().Match(line);
-            if (!match.Success) continue; // The pre-amp, comments and what other programs write at the top.
-            var rest = match.Groups["rest"].Value.Trim();
-            if (match.Groups["on"].Value.Equals("OFF", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("None", StringComparison.OrdinalIgnoreCase) || rest.Length == 0) continue;
-            if (ReadFilter(rest, comma) is not { } filter)
+            if (ActiveFilter(line) is not { } active) continue; // The pre-amp, comments and what other programs write at the top.
+            if (ReadFilter(active, comma) is not { } filter)
                 return ([], $"Line {i + 1} has a filter the app can’t play: “{Short(line)}”.");
             filters.Add(filter);
             if (filters.Count > HeadphoneCorrection.MaxFilters) return ([], $"This file has more than {HeadphoneCorrection.MaxFilters} filters.");
         }
         return filters.Count > 0 ? (filters, null) : ([], NoFilters);
+    }
+
+    /// <summary>What a line says after "Filter 1: ON", without a comment at its end. Null if it isn't a filter or it's off.</summary>
+    private static string? ActiveFilter(string line)
+    {
+        var match = Line().Match(line.Trim());
+        if (!match.Success || match.Groups["on"].Value.Equals("OFF", StringComparison.OrdinalIgnoreCase)) return null;
+        var filter = match.Groups["rest"].Value.Split('#')[0].Trim();
+        return filter.Length == 0 || filter.StartsWith("None", StringComparison.OrdinalIgnoreCase) ? null : filter;
     }
 
     private const string NoFilters = "No filters found in this file. It needs lines like “Filter 1: ON PK Fc 105 Hz Gain 3.0 dB Q 0.70”.";

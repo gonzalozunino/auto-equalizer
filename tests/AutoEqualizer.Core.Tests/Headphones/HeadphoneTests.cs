@@ -281,4 +281,17 @@ public class HeadphoneTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    [Theory]
+    [InlineData("# Example Q 0,71\n", "")]
+    [InlineData("Filter 2: OFF PK Fc 50 Hz Gain 1,5 dB Q 0,71\n", "")]
+    [InlineData("Preamp: -6,1 dB\nNotes: Gain 1,5\n", "")]
+    [InlineData("", " # was Q 0,71")]
+    [InlineData("", "\nFilter 2: ON None Q 0,71")]
+    public void OnlyFiltersThatPlayTellHowNumbersAreWritten(string before, string after)
+    {
+        var (filters, error) = FilterFile.Read($"{before}Filter 1: ON PK Fc 10,000 Hz Gain -2.5 dB Q 1.414{after}");
+        Assert.Null(error);
+        Assert.Equal(10000, Assert.Single(filters).Fc);
+    }
 }
