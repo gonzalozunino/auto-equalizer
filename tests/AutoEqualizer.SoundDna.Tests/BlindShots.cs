@@ -110,9 +110,9 @@ public class BlindShots(WpfThread wpf)
                 await Task.Delay(2500); Shot(d, "11-headphones-test");
                 for (var i = 0; i < 6; i++)
                 {
-                    TestDialog.Invoke(d.SideA); skip += TimeSpan.FromSeconds(2.1); await Task.Delay(120);
+                    TestDialog.Invoke(d.SideA); await Task.Delay(60); skip += TimeSpan.FromSeconds(2.1); await Task.Delay(120);
                     var a = File.ReadAllText(Path.Combine(folder, ApoConfig.PresetFileName)).Contains("Filter:");
-                    TestDialog.Invoke(d.SideB); skip += TimeSpan.FromSeconds(2.1); await Task.Delay(120);
+                    TestDialog.Invoke(d.SideB); await Task.Delay(60); skip += TimeSpan.FromSeconds(2.1); await Task.Delay(120);
                     TestDialog.Invoke(a ? d.BetterA : d.BetterB); await Task.Delay(200);
                 }
                 Shot(d, "12-headphones-result");
