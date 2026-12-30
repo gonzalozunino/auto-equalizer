@@ -67,6 +67,8 @@ public class HeadphoneShots(WpfThread wpf)
             TestDialog.Invoke(d.ImportButton); await Task.Delay(300);
             Shot(d, "5-file");
         });
+        controller.SetHeadphones(new HeadphoneSetting(HeadphoneCatalog.Default.Match("JBL TUNE520BT")!.Correction()));
+        controller.OnMediaChangedForTesting(new TrackInfo("Paper Lanterns", "The Night Trams", ""), true, "Spotify"); await Task.Delay(300);
         TestDialog.Invoke(window.CoverButton); await Task.Delay(1500);
         Shot(window, "6-why");
         window.ShowSettings(false);

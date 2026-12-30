@@ -85,7 +85,7 @@
                                 <ui:Button x:Name="CalibrateButton" DockPanel.Dock="Right" Content="Calibrate" Margin="14,0,0,0" Click="OnCalibrate" AutomationProperties.Name="Calibrate My Sound again" />
                                 <StackPanel>
                                     <TextBlock Text="My Sound is off for now" FontSize="14" FontWeight="SemiBold" />
-                                    <TextBlock Text="You calibrated it for another sound of these headphones. Calibrate again so nothing is corrected twice." FontSize="13.5"
+                                    <TextBlock Text="You calibrated it without this correction. Calibrate again so nothing is corrected twice." FontSize="13.5"
                                                Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,2,0,0" />
                                 </StackPanel>
                             </DockPanel>
