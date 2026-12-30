@@ -50,6 +50,43 @@ These use My Sound's strongest contrast in every round. The real test narrows it
 
 With the app's own sample, the three strongest contrasts went from 1.85, 0.65 and 1.36 LU to 0.06, 0.19 and 0.22.
 
+## On a real computer: not confirmed
+
+An independent check with Spotify on the Realtek speakers of one laptop recorded the output and measured both sides
+(EBU R128). First rounds of My Sound:
+
+| Song | Contrast | Left over, in LU | With the estimate for typical music |
+|---|---|---|---|
+| 1 | Bass | 1.2 | 2.0 |
+| 2 | Bass | 1.3 | 0.1 |
+| 3 | Bass | 1.6 | 1.0 |
+| 4, twice | Bass | 1.2 and 1.6 | 1.2 and 0.8, the other way |
+| 5 | Presence | 0.7 | 0.5 |
+
+The last column is worked out from the pre-amps in the log, not measured. So the simulation doesn't hold on that output, and
+these few rounds don't show that measuring the song helps there.
+
+- **The passage or the song was used.** In a first round, the estimate for typical music always gives the same two pre-amps, -7.8
+  and -3.6 dB for bass. The log has others for each song.
+- **It misses in one direction.** The side with more bass was quieter than estimated in every bass round, and so was the one with
+  more treble in both treble rounds (1.1). The one with more presence was louder. A wrong passage would miss both ways.
+- **Something plays after the equalizer.** The app's own sample, which is known exactly, came out about 4.4 dB louder than its
+  pre-amp and curve allow. A laptop's own speaker tuning would do that, and one that raises the mids would also explain the
+  direction and the size of the misses. That is the likely cause, not a proven one: a compressor could do part of it.
+
+`PlayMatched` can't know about it: it only sees the music and its own curve.
+
+### The log
+
+`dotnet publish src/AutoEqualizer -p:ComparisonLog=true ...` makes a build that writes `comparison-log.jsonl` beside the
+program. It needs a 48 kHz stereo output. No other build has this code. It keeps numbers only: no audio and no song names.
+
+- `play`, when a side starts: which estimate was used (`passage`, `passage+song`, `song`, `typical` or `sample`), its bands and how
+  old they are, where the passage starts, where the player says it is, the gains, the pre-amp, the cut and the estimated loudness of both sides.
+- `heard`, when it ends: the bands and loudness of the same seconds before the equalizer and at the output.
+  `bandsBefore` against `bandsUsed` tells whether the right seconds were measured. `added` is what the output did in each band on top of
+  the equalizer: zeros mean nothing. If it changes with the level or between sides, it isn't a fixed curve.
+
 ## What was wrong
 
 - The share of loudness of each band came from one set of songs and the measurement was made against another spectrum, so a

@@ -24,7 +24,8 @@ public class ComparisonPlayerTests(WpfThread wpf)
 
     private TimeSpan _now;
     private string? _music = "one";
-    private bool _active, _canPlay = true;
+    private bool _active, _elsewhere, _canPlay = true;
+    private int _left;
     private readonly List<bool> _played = [];
     private readonly List<(bool Music, Passage Passage)> _opened = [];
 
@@ -35,7 +36,7 @@ public class ComparisonPlayerTests(WpfThread wpf)
             if (!canJump) return null;
             _opened.Add((music, new Passage()));
             return _opened[^1].Passage;
-        }, on => _active = on) { ClockForTesting = () => _now };
+        }, on => _active = on) { ClockForTesting = () => _now, Elsewhere = () => _elsewhere, Left = () => _left++ };
         player.Start(Play);
         steps(player);
         return Task.CompletedTask;
@@ -173,14 +174,13 @@ public class ComparisonPlayerTests(WpfThread wpf)
         Wait(player, 0.8);
         Assert.True(player.Paused);
         Assert.Null(player.Playing);
-        player.Listen(true);
+        player.Listen(false);
         Assert.Null(player.Playing);
         _music = "one";
         player.MusicChanged();
         Wait(player, 0.8);
         Assert.False(player.Paused);
-        player.Listen(true);
-        Assert.True(player.Playing);
+        Assert.False(player.Playing); // The one chosen meanwhile.
     });
 
     [Fact]
@@ -276,11 +276,12 @@ public class ComparisonPlayerTests(WpfThread wpf)
         Wait(player, 0.8);
         Assert.False(player.Paused);
         Assert.True(old.Disposed);
+        Assert.True(player.Playing);
+        Assert.Equal(TimeSpan.Zero, player.Heard(true)); // That was the other song.
         Wait(player, 2.2);
         player.Listen(false);
         Assert.Equal(1, old.Restarts);
         Assert.Equal(2, _opened.Count);
-        Assert.Equal(TimeSpan.Zero, player.Heard(true)); // That was the other song.
     });
 
     [Fact]
@@ -343,11 +344,142 @@ public class ComparisonPlayerTests(WpfThread wpf)
         Wait(player, 30);
         Music(player, "one");
         Wait(player, 0.8);
-        player.Listen(false);
+        Assert.True(player.Playing); // By itself, from the start of the passage.
+        Assert.Equal(2, _opened[0].Passage.Restarts);
+        Wait(player, 4.2);
+        Assert.False(player.Playing); // It goes on changing sides.
         Wait(player, 2.3);
         Assert.True(player.CanAnswer);
         Assert.False(Assert.Single(_opened).Passage.Disposed);
-        Assert.Equal(2, _opened[0].Passage.Restarts);
+        Assert.Equal(3, _opened[0].Passage.Restarts);
+    });
+
+    [Fact]
+    public Task After_a_pause_it_stays_on_the_side_the_user_chose() => Run(true, player =>
+    {
+        player.Listen(true);
+        player.Listen(false);
+        Wait(player, 1);
+        Music(player, null);
+        Wait(player, 0.8);
+        Music(player, "one");
+        Wait(player, 0.8);
+        Assert.False(player.Auto);
+        Assert.False(player.Playing);
+        Wait(player, 4.2);
+        Assert.False(player.Playing);
+    });
+
+    [Fact]
+    public Task Another_song_after_a_pause_plays_by_itself_without_the_old_votes() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 4.2);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer);
+        Music(player, null);
+        Wait(player, 0.8);
+        Music(player, "two");
+        Wait(player, 0.8);
+        Assert.False(player.Playing);
+        Assert.True(player.Auto);
+        Assert.False(player.CanAnswer);
+        Assert.True(_opened.Single().Passage.Disposed);
+        for (var i = 0; i < 3; i++) Wait(player, 4.2);
+        Assert.Equal(2, _opened.Count);
+        Assert.True(player.CanAnswer);
+    });
+
+    [Fact]
+    public Task Nothing_starts_after_a_pause_if_nothing_played_before() => Run(true, player =>
+    {
+        Music(player, null);
+        Wait(player, 0.8);
+        Music(player, "one");
+        Wait(player, 0.8);
+        Assert.Null(player.Playing);
+        Assert.Empty(_played);
+    });
+
+    // ---------- Spotify Connect: it plays on another device, and Windows says it plays here ----------
+
+    private void Elsewhere(ComparisonPlayer player, bool away)
+    {
+        (_elsewhere, _music) = (away, away ? null : "one");
+        player.MusicChanged();
+    }
+
+    [Fact]
+    public Task Music_that_moves_to_another_device_ends_what_was_heard() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 4.2);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer);
+        Elsewhere(player, true);
+        Assert.False(player.CanAnswer); // At once.
+        Wait(player, 0.8);
+        Assert.True(player.Paused);
+        Assert.True(player.IsElsewhere);
+        Assert.Equal((false, 1), (_active, _left)); // The usual sound is back.
+        Assert.True(_opened.Single().Passage.Disposed);
+        var restarts = _opened[0].Passage.Restarts;
+        for (var i = 0; i < 5; i++) Wait(player, 4.2);
+        Assert.Equal(restarts, _opened[0].Passage.Restarts);
+        Assert.Equal((2, 1), (_played.Count, _left));
+
+        Elsewhere(player, false); // The same title and artist.
+        Wait(player, 0.8);
+        Assert.False(player.Playing); // By itself.
+        Assert.True(_active);
+        Assert.Equal((TimeSpan.Zero, TimeSpan.Zero), (player.Heard(true), player.Heard(false)));
+        Assert.False(player.CanAnswer);
+        for (var i = 0; i < 3; i++) Wait(player, 4.2);
+        Assert.Equal(2, _opened.Count); // Its position is asked for again.
+        Assert.True(player.CanAnswer);
+    });
+
+    [Fact]
+    public Task A_pause_that_ends_on_another_device_ends_what_was_heard_too() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 2.4);
+        Music(player, null);
+        Wait(player, 0.8);
+        Assert.Equal(0, _left);
+        Assert.True(player.Heard(true) > TimeSpan.Zero);
+        Elsewhere(player, true);
+        Wait(player, 0.8);
+        Assert.Equal(1, _left);
+        Assert.Equal(TimeSpan.Zero, player.Heard(true));
+    });
+
+    [Fact]
+    public Task A_stream_that_stops_for_an_instant_isnt_another_device() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1.2);
+        Elsewhere(player, true);
+        Wait(player, 0.5);
+        Elsewhere(player, false);
+        Wait(player, 0.8);
+        Assert.False(player.Paused);
+        Assert.Equal(0, _left);
+        Assert.Equal(1.8, player.Heard(true).TotalSeconds, 1);
+        Assert.False(Assert.Single(_opened).Passage.Disposed);
+    });
+
+    [Fact]
+    public Task A_comparison_that_has_a_sample_goes_on_with_it() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1.2);
+        Elsewhere(player, true);
+        Wait(player, 0.8);
+        Assert.False(_opened[^1].Music);
+        Assert.True(player.Playing);
+        Assert.False(player.Paused);
+        Assert.Equal(0, _left);
     });
 
     [Fact]

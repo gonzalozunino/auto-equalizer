@@ -47,8 +47,8 @@ internal sealed class TestDialog
             (profile, intensity, after) => Record(new Preview(profile, intensity, after, _clock.Elapsed), OnCompare),
             (profile, intensity) => Record(new Save(profile, intensity), OnSave),
             sample => new ComparisonPlayer(!sample, () => sample ? null : Song?.Title, _ => new Passage(), on => Active = on)
-                { ClockForTesting = () => _time, SampleChosen = sample },
-            () => Song);
+                { ClockForTesting = () => _time, SampleChosen = sample, Elsewhere = () => !sample && Elsewhere },
+            () => Song) { Elsewhere = () => Elsewhere };
         Window.Closed += (_, _) => _callsWhenClosed = Calls.Count;
     }
 
@@ -65,6 +65,9 @@ internal sealed class TestDialog
 
     /// <summary>What plays. After changing it, call the window's OnMusicChanged.</summary>
     public (string Title, string Artist)? Song { get; set; } = ("Low Tide", "Marlow Kane");
+
+    /// <summary>The music plays on another device. Then there's no <see cref="Song"/>.</summary>
+    public bool Elsewhere { get; set; }
 
     /// <summary>A comparison is playing.</summary>
     public bool Active { get; private set; }

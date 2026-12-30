@@ -17,6 +17,7 @@ public sealed class AppState : INotifyPropertyChanged
     private string _artist = "Play a song in Spotify";
     private bool _isPlaying;
     private string? _musicSource;
+    private bool _musicElsewhere;
     private bool _playerOnDefaultOutput;
     private bool _autoMode = true;
     private string _status = "Ready";
@@ -178,10 +179,16 @@ public sealed class AppState : INotifyPropertyChanged
     public bool IsPlaying { get => _isPlaying; set => Set(ref _isPlaying, value); }
 
     /// <summary>
-    /// The song that sounds and the player it sounds in, or null while nothing does. It changes last, once, when everything
+    /// The song that sounds and the player it sounds in, or null while nothing does here. It changes last, once, when everything
     /// else already says the same. The title alone doesn't tell one song from another.
     /// </summary>
     public string? MusicSource { get => _musicSource; set => Set(ref _musicSource, value); }
+
+    /// <summary>
+    /// A song plays, but not on this output: Spotify can play on another device and still say here that it's playing. Only
+    /// known while something is compared.
+    /// </summary>
+    public bool MusicElsewhere { get => _musicElsewhere; set => Set(ref _musicElsewhere, value); }
 
     /// <summary>When on, the genre follows the playing song. When off, the user's manual pick sticks.</summary>
     public bool AutoMode

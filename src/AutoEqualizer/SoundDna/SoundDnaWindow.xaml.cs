@@ -75,6 +75,9 @@ public partial class SoundDnaWindow
         Loaded += (_, _) => StartButton.Focus();
     }
 
+    /// <summary>A song plays, but on another device.</summary>
+    public Func<bool> Elsewhere { private get; init; } = () => false;
+
     internal ComparisonPlayer? Player => _player;
     internal QuickCompare? Comparing => _quick;
 
@@ -99,7 +102,8 @@ public partial class SoundDnaWindow
     {
         var song = _song();
         SongTitle.Text = song is { } playing ? $"Your song: {playing.Title}" : "Your song";
-        SongText.Text = song is null ? "Nothing is playing. Play a song you know to compare with it."
+        SongText.Text = song is null && Elsewhere() ? "Your music is playing on another device. Play it on this PC to compare with it."
+            : song is null ? "Nothing is playing. Play a song you know to compare with it."
             : "Repeats four seconds of it on both sides, and goes on to the next four in each round.";
         UseSong.IsEnabled = song is not null;
         _syncing = true;

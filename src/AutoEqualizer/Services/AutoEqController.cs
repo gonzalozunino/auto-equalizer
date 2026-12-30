@@ -42,6 +42,7 @@ public sealed partial class AutoEqController : IDisposable
     private readonly LatestJob _callCheck = new();
     private readonly DispatcherTimer _sessionTimer;
     private readonly DispatcherTimer _callTimer;
+    private readonly DispatcherTimer _placeTimer;
     private string _player = "";
     private bool _watchingOutput;
     private bool _disposed;
@@ -83,6 +84,8 @@ public sealed partial class AutoEqController : IDisposable
             (_, _) => RefreshSession(), ui) { IsEnabled = false };
         _callTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background,
             (_, _) => RefreshCallState(), ui) { IsEnabled = WatchesCalls };
+        _placeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Normal,
+            (_, _) => CheckPlace(), ui) { IsEnabled = false };
         _silenceTimer = new DispatcherTimer(TimeSpan.FromSeconds(4), DispatcherPriority.Background,
             (_, _) => ResetAdaptive(), ui) { IsEnabled = false };
         _idleTimer = new DispatcherTimer(SoundSession.IdleLimit, DispatcherPriority.Background,
@@ -576,9 +579,11 @@ public sealed partial class AutoEqController : IDisposable
     private void OnMediaChanged(TrackInfo? track, bool playing, string app)
     {
         if (_disposed) return;
-        _musicSource = playing && track is not null ? $"{app}\n{track.Title}\n{track.Artist}\n{track.Album}" : null;
+        _playing = playing && track is not null ? $"{app}\n{track.Title}\n{track.Artist}\n{track.Album}" : null;
+        if (_playing is null || app != _player) _elsewhere = false; // Nobody knows yet.
+        _musicSource = _elsewhere ? null : _playing;
         TakeIn(track, playing, app);
-        _state.MusicSource = _musicSource;
+        PublishMusic();
     }
 
     private void TakeIn(TrackInfo? track, bool playing, string app)
@@ -1184,11 +1189,12 @@ public sealed partial class AutoEqController : IDisposable
         return true;
     }
 
-    private void ApplyToApo(bool instant = false)
+    /// <param name="over">Also while something is compared.</param>
+    private void ApplyToApo(bool instant = false, bool over = false)
     {
         if (_disposed) return;
         LayersChanged?.Invoke(this, EventArgs.Empty);
-        if (_comparing || _profiles.IsCalibrating || _state.ApoState != ApoState.Ready)
+        if ((!over && (_comparing || _profiles.IsCalibrating)) || _state.ApoState != ApoState.Ready)
         {
             _glideTimer.Stop();
             return;
@@ -1347,6 +1353,7 @@ public sealed partial class AutoEqController : IDisposable
         _callCheck.Cancel();
         _sessionTimer.Stop();
         _callTimer.Stop();
+        _placeTimer.Stop();
         _idleTimer.Stop();
         _volumeTimer.Stop();
         _applyTimer.Stop();

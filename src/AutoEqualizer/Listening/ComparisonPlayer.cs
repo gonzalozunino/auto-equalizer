@@ -17,6 +17,9 @@ public interface IPassage : IDisposable
 
     /// <summary>It broke after it started: the player didn't jump, or the sample stopped sounding.</summary>
     bool Failed => false;
+
+    /// <summary>Where in the song it starts, if it's from one.</summary>
+    TimeSpan? Start => null;
 }
 
 /// <summary>
@@ -50,6 +53,7 @@ public sealed class ComparisonPlayer : IDisposable
     private bool _lost; // Something else plays, but maybe only for a moment.
     private bool _waits; // The side in Playing was chosen meanwhile, so its passage hasn't started over.
     private bool _opened, _live, _disposed;
+    private bool? _resume; // The side that goes on when the music does.
     private TimeSpan _since, _delay, _heardA, _heardB;
     private TimeSpan _from; // What was heard of this side before the last change doesn't count.
     private TimeSpan? _check, _openFrom;
@@ -65,6 +69,15 @@ public sealed class ComparisonPlayer : IDisposable
         _timer.Tick += (_, _) => Tick();
     }
 
+    /// <summary>The music plays, but on another device, so nothing of it is heard here.</summary>
+    public Func<bool> Elsewhere { private get; init; } = () => false;
+
+    /// <summary>The music went to another device. What plays outside the comparison should come back.</summary>
+    public Action? Left { private get; init; }
+
+    /// <summary>Nobody uses it anymore.</summary>
+    public Action? Closed { private get; init; }
+
     internal Func<TimeSpan>? ClockForTesting { get; set; }
     private TimeSpan Now => ClockForTesting?.Invoke() ?? _clock.Elapsed;
 
@@ -79,6 +92,9 @@ public sealed class ComparisonPlayer : IDisposable
 
     /// <summary>It waits for the music to go on.</summary>
     public bool Paused { get; private set; }
+
+    /// <summary>The music plays on another device.</summary>
+    public bool IsElsewhere => Elsewhere();
 
     /// <summary>The last side couldn't be played.</summary>
     public bool Failed { get; private set; }
@@ -125,12 +141,16 @@ public sealed class ComparisonPlayer : IDisposable
         if (_opened) _passage?.Next();
         _play = play;
         _heardA = _heardB = TimeSpan.Zero;
+        _resume = null;
         (Auto, Failed) = (true, false);
         Paused = _needsMusic && _music() is null;
         Changed?.Invoke();
     }
 
-    /// <summary>The user chose a side. Once something plays, that also stops changing sides by itself.</summary>
+    /// <summary>
+    /// The user chose a side. Once something plays, that also stops changing sides by itself. While the music is paused, the
+    /// side starts when it goes on.
+    /// </summary>
     public void Listen(bool a)
     {
         if (Playing is not null) Auto = false;
@@ -173,7 +193,7 @@ public sealed class ComparisonPlayer : IDisposable
     public void Stop()
     {
         Silence();
-        (_play, _lost, _check) = (null, false, null);
+        (_play, _lost, _check, _resume) = (null, false, null, null);
         Close();
         _active(false);
     }
@@ -235,27 +255,29 @@ public sealed class ComparisonPlayer : IDisposable
         var music = _music();
         if (_needsMusic && music is null)
         {
-            // The same song can go on later from here.
-            if (Paused) return false;
-            Silence();
+            var away = IsElsewhere;
+            if (Paused && (!away || _source is null)) return false;
+            _resume = Playing ?? _resume;
+            if (away)
+            {
+                // Nobody knows what was heard and what wasn't, not even if the same song comes back.
+                Adopt();
+                _active(false);
+                Left?.Invoke();
+            }
+            else Silence(); // The same song can go on later from here.
             Paused = true;
             Changed?.Invoke();
             return true;
         }
         var resumed = Paused;
         Paused = false;
-        if (music != _source)
-        {
-            var playing = Playing;
-            Adopt();
-            if (playing is { } a)
-            {
-                Switch(a);
-                return true;
-            }
-        }
+        var side = Playing ?? (resumed ? _resume : null);
+        _resume = null;
+        if (music != _source) Adopt();
         else if (!resumed) return false;
-        Changed?.Invoke();
+        if (side is { } a) Switch(a); // Changing sides by itself stays as it was.
+        else Changed?.Invoke();
         return true;
     }
 
@@ -285,7 +307,12 @@ public sealed class ComparisonPlayer : IDisposable
 
     private void Switch(bool a)
     {
-        if (_play is null || Paused) return;
+        if (_play is null) return;
+        if (Paused)
+        {
+            _resume = a;
+            return;
+        }
         _waits = false;
         // Nothing plays a side yet, so what changed can't be a jump, and there's nothing to wait for.
         if (Playing is null && _music() is var music && music != _source && !(_needsMusic && music is null)) Adopt();
@@ -350,5 +377,6 @@ public sealed class ComparisonPlayer : IDisposable
         Stop();
         _disposed = true;
         _timer.Stop();
+        Closed?.Invoke();
     }
 }

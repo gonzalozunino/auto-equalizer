@@ -7,6 +7,8 @@ using Windows.Media.Devices;
 
 namespace AutoEqualizer.Services;
 
+internal enum PlaybackPlace { Unknown, Here, Elsewhere }
+
 /// <summary>Read-only check of the default playback endpoint, independent of config.txt write access.</summary>
 internal static class OutputProbe
 {
@@ -41,6 +43,52 @@ internal static class OutputProbe
             // Default output disappeared during enumeration.
         }
         return false;
+    }
+
+    /// <summary>
+    /// Tells whether a player that says it's playing sounds on this output. It reads which apps have a stream open, never how
+    /// loud they are: a quiet passage is still playing here. Unknown unless it's sure, such as an app whose sound belongs to a
+    /// process with another name.
+    /// </summary>
+    internal static PlaybackPlace FindPlayback(Guid expected, string player)
+    {
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            using var device = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            if (!device.ID.EndsWith(expected.ToString("B"), StringComparison.OrdinalIgnoreCase)) return PlaybackPlace.Unknown;
+            var name = MusicCapture.ProcessName(player);
+            var processes = System.Diagnostics.Process.GetProcessesByName(name);
+            var ids = processes.Select(p => (uint)p.Id).ToHashSet();
+            foreach (var process in processes) process.Dispose();
+            if (ids.Count == 0) return PlaybackPlace.Unknown;
+            // Spotify's sound always belongs to Spotify. Another app must have shown that the name is right.
+            var known = player == "Spotify";
+            if (Has(device, ids, ref known)) return PlaybackPlace.Here;
+            if (known) return PlaybackPlace.Elsewhere;
+            foreach (var other in devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                using (other)
+                    if (Has(other, ids, ref known)) return PlaybackPlace.Elsewhere;
+            return known ? PlaybackPlace.Elsewhere : PlaybackPlace.Unknown;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+        {
+            return PlaybackPlace.Unknown; // The output or a session went away meanwhile.
+        }
+
+        // True if one of them plays there. They are known if they ever opened a stream there.
+        static bool Has(MMDevice device, HashSet<uint> ids, ref bool known)
+        {
+            var sessions = device.AudioSessionManager.Sessions;
+            for (var i = 0; i < sessions.Count; i++)
+            {
+                using var session = sessions[i];
+                if (!ids.Contains(session.GetProcessID)) continue;
+                known = true;
+                if (session.State == AudioSessionState.AudioSessionStateActive) return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>

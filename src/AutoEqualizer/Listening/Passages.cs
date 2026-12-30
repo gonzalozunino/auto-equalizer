@@ -44,6 +44,7 @@ internal sealed class SongPassage : IPassage
     }
 
     public bool Failed => _refused;
+    public TimeSpan? Start => _start;
 
     public void Next()
     {

@@ -127,7 +127,15 @@ that plays A or B, and says which one plays, how far it got and whether the user
   tells them apart by player, title, artist and album, and changes last, once per change. The moment something else plays,
   answering is off, nothing more counts as heard and the player isn't asked to jump. After 0.7 s both sides start over with
   the new source, which gets its own passage two seconds later, once its position can be trusted. If the same song comes back,
-  after a pause or because the player blinked when it jumped, it goes on where it was.
+  after a pause or because the player blinked when it jumped, it keeps what was heard. After a pause the side that was
+  playing starts by itself, and changing sides by itself stays on or off as it was.
+- **On this output.** With Spotify Connect the music can be on another device while Windows still says that it plays here and
+  can jump. So while something is compared, `OutputProbe.FindPlayback` looks twice a second at which apps have an active audio
+  stream on the output. It never looks at how loud they are: a silence in a song isn't another device. If the player has none,
+  the music counts as gone at once and, after the same 0.7 s, both sides lose what was heard, even if the same song comes back.
+  The usual sound returns and the window says where the music is. A comparison that can use the app's own sample goes on with
+  it. A player whose sound belongs to a process with another name can't be told apart, so it works as before, and in a browser
+  any tab that sounds counts as the music.
 - **Late answers.** A jump is only asked for if the player's last word is that it still has that song. If a refusal comes late,
   it only affects its own passage. A sample that stops sounding doesn't count as heard.
 - **Changing sides.** By itself every four seconds, or by hand. A song that starts during a test isn't repeated until the user

@@ -301,6 +301,100 @@ public class BlindTestTests(WpfThread wpf)
         Assert.False(state.Fit.Auto); // The user picked this one.
     }, before: () => Saved("CC-CCCCC"));
 
+    [Fact]
+    public Task Spotify_on_another_device_stops_the_round_and_brings_the_usual_sound_back() => Run(async (state, controller, window) =>
+    {
+        var (place, asked) = (PlaybackPlace.Here, 0);
+        controller.FindPlaybackForTesting = (_, player) =>
+        {
+            Assert.Equal("Spotify", player);
+            Interlocked.Increment(ref asked);
+            return place;
+        };
+        async Task Move(BlindTestWindow dialog, PlaybackPlace to)
+        {
+            place = to;
+            controller.CheckPlaceNow();
+            await Wait(dialog, 0.8);
+        }
+        await Play(controller, "Paper Lanterns", Bassy);
+        Assert.Equal(0, asked); // Nothing is compared.
+        var usual = Written;
+        await Settings(window);
+        await OpenTest(window, async dialog =>
+        {
+            Assert.True(asked > 0);
+            Assert.NotEqual(usual, Written);
+            await Wait(dialog, 4.2);
+            await Wait(dialog, 2.3);
+            Assert.True(dialog.Sides.Same.IsEnabled);
+
+            await Move(dialog, PlaybackPlace.Elsewhere); // Windows still says that it's playing.
+            Assert.True(state is { IsPlaying: true, MusicSource: null, MusicElsewhere: true });
+            Assert.True(dialog.RoundPanel.IsVisible);
+            Assert.False(dialog.Sides.Same.IsEnabled);
+            Assert.False(dialog.Sides.SideA.IsEnabled);
+            Assert.Contains("another device", dialog.Sides.Tip.Text);
+            Assert.Equal(usual, Written);
+            var opened = _opened.Count;
+            for (var i = 0; i < 4; i++) await Wait(dialog, 4.2);
+            Assert.Equal((opened, usual), (_opened.Count, Written));
+
+            await Move(dialog, PlaybackPlace.Here); // The same song.
+            Assert.NotEqual(usual, Written);
+            Assert.False(dialog.Sides.Same.IsEnabled);
+            for (var i = 0; i < 3; i++) await Wait(dialog, 4.2);
+            Assert.Equal(opened + 1, _opened.Count);
+            Assert.True(dialog.Sides.Same.IsEnabled);
+
+            await Move(dialog, PlaybackPlace.Unknown); // An app that can't be told apart works as always.
+            Assert.True(dialog.Sides.Same.IsEnabled);
+            place = PlaybackPlace.Elsewhere; // Nobody asks for it, and it's found out.
+            await TestDialog.Until(() => state.MusicElsewhere, "the check");
+        });
+        Assert.False(state.MusicElsewhere); // Only while something is compared.
+        Assert.NotNull(state.MusicSource);
+        Assert.Equal(0, state.EasingTest.Done);
+        Assert.Equal(usual, Written);
+    });
+
+    [Fact]
+    public Task My_Sound_gives_the_usual_sound_back_while_the_music_is_elsewhere() => Run(async (state, controller, window) =>
+    {
+        var place = PlaybackPlace.Here;
+        controller.FindPlaybackForTesting = (_, _) => place;
+        await Play(controller, "Paper Lanterns", Bassy);
+        var usual = Written;
+        controller.RunCalibration(session =>
+        {
+            var pair = new Core.Personalization.PreferenceSession(1).NextPair();
+            using var player = controller.Compare(needsMusic: true);
+            void Move(PlaybackPlace to)
+            {
+                place = to;
+                controller.CheckPlaceNow();
+                player.MusicChanged();
+                _now += TimeSpan.FromSeconds(0.8);
+                player.Tick();
+            }
+            player.Start(a => a ? session.Audition(pair.A, pair.B) : session.Audition(pair.B, pair.A));
+            player.Listen(true);
+            Assert.Contains("My Sound", Written);
+            Move(PlaybackPlace.Elsewhere);
+            Assert.True(player.Paused);
+            Assert.Equal(usual, Written);
+            Move(PlaybackPlace.Here);
+            Assert.True(player.Playing);
+            Assert.Contains("My Sound", Written);
+
+            // With the app's own sample it doesn't matter where the music is.
+            using var sample = controller.Compare(needsMusic: true, sample: true);
+            Move(PlaybackPlace.Elsewhere);
+            Assert.False(sample.IsElsewhere);
+        });
+        Assert.Equal(usual, Written);
+    });
+
     private double[] Bands()
     {
         var gains = Regex.Match(Written, @"GraphicEQ: (.*)").Groups[1].Value;

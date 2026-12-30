@@ -75,7 +75,7 @@ public partial class BlindTestWindow
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AppState.MusicSource)) _player.MusicChanged();
+        if (e.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.MusicElsewhere)) _player.MusicChanged();
         if (e.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.Fit)
             or nameof(AppState.Genre) or nameof(AppState.ActiveCustom) or nameof(AppState.AutoMode) or nameof(AppState.ListenToSongs)) Refresh(play: false);
     }
@@ -143,7 +143,7 @@ public partial class BlindTestWindow
     {
         if (_round is null) return;
         var test = Test;
-        Subject.Text = _headphones is { } setting ? $"Correction for {setting.Correction.Name}{(_state is { HasTrack: true, IsPlaying: true } ? $" · {_state.TrackTitle}" : "")}"
+        Subject.Text = _headphones is { } setting ? $"Correction for {setting.Correction.Name}{(_state is { HasTrack: true, IsPlaying: true, MusicElsewhere: false } ? $" · {_state.TrackTitle}" : "")}"
             : $"{_state.TrackTitle} · {_state.Artist}";
         ShowDots(Dots, test.Done + 1);
         SetText(Counter, $"{(TestsHeadphones ? "Round" : "Song")} {test.Done + 1} · We’ll stop when your preference is clear.");

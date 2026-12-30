@@ -22,7 +22,8 @@ sent anywhere.
 
 When a default output needs setup and Windows reports playback, AutoEqualizer compares the player
 name with active audio session process names on that output to decide whether to show a warning.
-This check stays on the PC, records no audio and saves no process names.
+While you compare two sounds, it also checks this way that the music plays on this PC and not on another device.
+These checks stay on the PC, record no audio and save no process names.
 
 ## Sound Assistant and the microphone
 

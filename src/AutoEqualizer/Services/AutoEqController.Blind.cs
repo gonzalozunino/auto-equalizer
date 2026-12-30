@@ -158,6 +158,7 @@ public sealed partial class AutoEqController
     {
         public TimeSpan Delay => passage.Delay;
         public bool Failed => passage.Failed;
+        public TimeSpan? Start => passage.Start;
         public bool Restart() => passage.Restart();
         public void Next()
         {
@@ -191,6 +192,7 @@ public sealed partial class AutoEqController
         (_playsSample, _tone, _justHeard) = (!music, null, null);
         var passage = PassageForTesting is { } open ? open(music)
             : music ? SongPassage.Of(_media) : _state.Output.EndpointId is { } output ? new SamplePassage(output) : null;
+        LogPassage(passage, heard?.At);
         // Later on, the last seconds heard aren't the ones that repeat.
         if (!music || passage is null || heard is not { } last || System.Diagnostics.Stopwatch.GetElapsedTime(last.At).TotalSeconds > 0.5) return passage;
         _tone = new PassageTone(_musicSource, last.Bands);
@@ -220,17 +222,37 @@ public sealed partial class AutoEqController
     /// </summary>
     /// <param name="needsMusic">It's about the playing song. Otherwise, with nothing playing, the app plays its own sample.</param>
     /// <param name="sample">The app's own sample even if music plays.</param>
-    public ComparisonPlayer Compare(bool needsMusic, bool sample = false) => new(needsMusic && !sample,
+    public ComparisonPlayer Compare(bool needsMusic, bool sample = false)
+    {
+        var watching = WatchPlayback(); // Before the player asks what plays.
+        return new(needsMusic && !sample,
         () => sample ? null : _musicSource,
         OpenPassage,
         on =>
         {
-            if (!on) (_playsSample, _tone, _justHeard) = (false, null, null);
+            if (!on)
+            {
+                LogEnd();
+                (_playsSample, _tone, _justHeard) = (false, null, null);
+            }
             if (_repeating == on) return;
             _repeating = on;
             if (on && RecentlyHeard() is { } bands) _justHeard = (bands, System.Diagnostics.Stopwatch.GetTimestamp());
             RefreshEar();
-        }) { ClockForTesting = ClockForTesting, SampleChosen = sample };
+        })
+        {
+            ClockForTesting = ClockForTesting,
+            SampleChosen = sample,
+            Elsewhere = () => !sample && _elsewhere,
+            Left = () =>
+            {
+                _comparing = false;
+                UpdateMonitor();
+                ApplyToApo(instant: true, over: true); // My Sound's test is still open.
+            },
+            Closed = watching.Dispose,
+        };
+    }
 
     /// <summary>
     /// Plays one side of a comparison as loud as the quieter one. Neither goes over what it plays with outside the comparison.
@@ -240,7 +262,9 @@ public sealed partial class AutoEqController
     {
         var song = ComparedMusic();
         double Loudness((EqPreset Bands, ParametricEq? Filters, double Preamp) side) => side.Bands.LoudnessWith(side.Filters, song) + side.Preamp;
-        return _apo.Apply(play.Bands, name, play.Bands.PreampWith(play.Filters) - play.Preamp + Math.Max(0, Loudness(play) - Loudness(other)), play.Filters);
+        var cut = Math.Max(0, Loudness(play) - Loudness(other));
+        LogSide(play, other, song, cut);
+        return _apo.Apply(play.Bands, name, play.Bands.PreampWith(play.Filters) - play.Preamp + cut, play.Filters);
     }
 
     private static bool SaveBlind(Action change)

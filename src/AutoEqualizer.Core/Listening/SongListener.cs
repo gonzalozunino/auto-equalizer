@@ -99,7 +99,7 @@ public sealed class SongListener
     public void Break() => (_transforms, _filled) = (0, 0);
 
     /// <summary>Integrated loudness in LUFS. It includes the player's own volume.</summary>
-    internal double Loudness()
+    public double Loudness()
     {
         var blocks = Blocks(4, 1).Where(e => Lufs(e) > -70).ToArray();
         if (blocks.Length == 0) return -70;

@@ -95,10 +95,38 @@ public class RoundTests(WpfThread wpf)
         d.Window.OnMusicChanged();
         await d.Wait(1);
         Assert.Equal("Copper Wire · Hollow Pines · " + Speakers, d.Text("RoundOutput"));
+        Assert.True(d.Playing); // Without pressing anything.
         await d.Hear("B");
         Assert.False(d.CanVote); // A was heard in another song.
         await d.Hear("A");
         Assert.True(d.CanVote);
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
+    }));
+
+    [Fact]
+    public Task Tells_that_the_music_plays_on_another_device() => wpf.Run(() => Show(async d =>
+    {
+        async Task Away(bool away)
+        {
+            (d.Elsewhere, d.Song) = (away, away ? null : ("Low Tide", "Marlow Kane"));
+            d.Window.OnMusicChanged();
+            await d.Wait(1);
+        }
+        await Away(true);
+        Assert.Contains("another device", d.Text("SongText"));
+        Assert.True(d.Window.UseSample.IsChecked);
+        await Away(false);
+        await d.Click("StartButton");
+        await d.Hear("A");
+        await d.Hear("B");
+        Assert.True(d.CanVote);
+        await Away(true);
+        Assert.False(d.CanVote);
+        Assert.Contains("another device", d.Tip);
+        Assert.False(d.CanPress("ListenA"));
+        await Away(false);
+        Assert.NotNull(d.Playing);
+        Assert.False(d.CanVote);
         Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
     }));
 

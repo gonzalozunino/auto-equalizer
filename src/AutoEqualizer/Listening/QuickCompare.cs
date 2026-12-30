@@ -22,8 +22,7 @@ internal sealed class QuickCompare : IDisposable
     private readonly QuickWords _words;
     private BlindRound? _round; // Null while the names are in view.
     private BlindAnswer? _picked;
-    private bool _blind, _on, _sounds, _paused;
-    private bool? _side; // What plays, or what will once the music goes on.
+    private bool _blind, _on, _sounds;
 
     /// <param name="play">Plays the change (true) or what was there. False if it couldn't.</param>
     /// <param name="end">Goes back to what plays outside the comparison.</param>
@@ -34,7 +33,6 @@ internal sealed class QuickCompare : IDisposable
         view.Voted += OnVoted;
         view.BlindChanged += SetBlind;
         view.Again += () => Begin();
-        player.Changed += OnChanged;
         view.Use(player);
         Show();
     }
@@ -61,10 +59,8 @@ internal sealed class QuickCompare : IDisposable
             Rest();
             return;
         }
-        _side = _blind;
-        _paused = false;
         _player.Start(Play);
-        _player.Listen(_side.Value);
+        _player.Listen(_blind);
         Show();
     }
 
@@ -114,8 +110,6 @@ internal sealed class QuickCompare : IDisposable
 
     private void Silence(bool restore)
     {
-        _side = null;
-        _paused = false;
         _player.Stop();
         if (_sounds && restore) _end();
         _sounds = false;
@@ -129,19 +123,6 @@ internal sealed class QuickCompare : IDisposable
 
     /// <summary>With the names in view, the change is on the right.</summary>
     private bool HasChange(bool a) => _round?.HasChange(a) ?? !a;
-
-    private void OnChanged()
-    {
-        if (_player.Playing is { } playing) _side = playing;
-        if (_player.Paused)
-        {
-            _paused = true;
-            return;
-        }
-        if (!_paused) return;
-        _paused = false;
-        if (_side is { } side) _player.Listen(side); // It goes on with the music.
-    }
 
     private void SetBlind(bool on)
     {
@@ -178,7 +159,8 @@ internal sealed class QuickCompare : IDisposable
     }
 
     private string Hint() =>
-        _player.UsesSample && _player.Playing is null ? "No music is playing. Press one to hear it on a short sample."
+        _player.UsesSample && _player.IsElsewhere ? "The music is playing on another device. Here you hear a short sample."
+        : _player.UsesSample && _player.Playing is null ? "No music is playing. Press one to hear it on a short sample."
         : !_view.Voting ? ""
         : _player.CanAnswer ? "One answer is enough. Then you’ll see which one is which."
         : "Listen to each one for at least two seconds to answer.";
