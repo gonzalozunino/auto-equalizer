@@ -35,9 +35,12 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
                 SoundLayerKind.LowVolume => ("Fuller sound at low volume", $"Windows volume is at {Percent(volume)}", "With fuller sound"),
                 SoundLayerKind.Song when state.EasingIsPrevious => ("Last song", "Its change stays until this song's genre is found", "Eased for the last song"),
                 SoundLayerKind.Song => ("This song", state.Easing?.Reason ?? "", "Eased for this song"),
+                SoundLayerKind.SongFix when state.FixIsPrevious => ("Last song", "Its change stays until this song's genre is found", "Changed for the last song"),
+                SoundLayerKind.SongFix => ("Your change", "You asked Sound Assistant, only for this song", "Changed for this song"),
                 _ => ("Your session", state.Session?.Phrase ?? "", "With your session"),
             };
             if (layer.Kind == SoundLayerKind.Song) effect = state.Easing?.Changes(" · ") ?? "";
+            if (layer.Kind == SoundLayerKind.SongFix) effect = state.Fix?.Label ?? "";
             if (layer.Kind == SoundLayerKind.Session && state.Session is { } session)
             {
                 effect = session.Suggestion.Description.Replace("  ", " "); // What the assistant said it would do.

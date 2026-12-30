@@ -209,7 +209,7 @@ public class AssistantTests(WpfThread wpf)
         await s.Until(() => s.Shows("Message"), "the question");
         Assert.Contains("Which is closest?", s.Said("Message"));
         Assert.False(s.Shows("MicSettings"));
-        var pill = TestDialog.Descendants(s.Find<StackPanel>("Start")).OfType<Button>().First();
+        var pill = TestDialog.Descendants(s.Find<StackPanel>("Moments")).OfType<Button>().First();
         TestDialog.Invoke(pill);
         await s.Until(() => s.Shows("Found"), "the suggestion");
         Assert.Equal("Dinner with friends", s.Words);
@@ -276,7 +276,7 @@ public class AssistantTests(WpfThread wpf)
         s.Voice.Ready.Reset();
         s.Voice.Say("House party", pause: false);
         await Task.Delay(150);
-        TestDialog.Invoke(TestDialog.Descendants(s.Find<StackPanel>("Start")).OfType<Button>().ElementAt(1));
+        TestDialog.Invoke(TestDialog.Descendants(s.Find<StackPanel>("Moments")).OfType<Button>().ElementAt(1));
         await s.Until(() => s.Shows("Found"), "the suggestion");
         s.Voice.Ready.Set();
         await TestDialog.Settle();

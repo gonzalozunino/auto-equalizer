@@ -13,6 +13,7 @@ using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Services;
+using AutoEqualizer.SoundDna;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Markup;
 
@@ -73,14 +74,36 @@ static class Program
             return Task.CompletedTask;
         }, "2-genre", window => ((Popup)window.FindName("GenreMenu")).IsOpen);
 
-        state = Playing("Iron Orchard", "Hollow Cranes", Genre.Metal, Color.FromRgb(0x8E, 0x9A, 0xAF), Color.FromRgb(0x1E, 0x1B, 0x2E));
+        state = Playing("Iron Orchard", "Hollow Cranes", Genre.Rock, Color.FromRgb(0x8E, 0x9A, 0xAF), Color.FromRgb(0x1E, 0x1B, 0x2E));
         await WithMainWindow(state, async window =>
         {
-            Click(EditButton(window, "Metal"));
+            // The store takes ten screenshots at most. Sample measurements: nothing is played or captured here.
+            var sound = new EqPreset(state.Genre, state.Gains);
+            var reading = new SongReading(new double[10], [0, 5, 1.5, 0, 0, 0], 10, null, 90)
+            {
+                Detail = [.. SongReading.DetailHz.Select(hz => 6 - 3 * Math.Abs(Math.Log2(hz / 90)))],
+            };
+            var layer = new SoundLayer(SoundLayerKind.Preset, DefaultPresets.For(Genre.Flat).Gains, state.Gains);
+            var assistant = new AssistantWindow(new AssistantHost
+            {
+                Preset = state.GenreName, Track = state.TrackTitle, Basis = [.. state.Gains],
+                Compare = (_, _) => true, EndCompare = () => { }, SetListening = _ => { },
+                Song = new SongHost
+                {
+                    Track = () => state.TrackTitle,
+                    Ask = topic => new SongAnswer(SongAnswerKind.Ready, topic)
+                    {
+                        Track = state.TrackTitle, Preset = state.GenreName, Songs = state.Genre.InSentence(), Sound = sound, Ceiling = sound.Preamp,
+                        Report = SongReport.Of(topic, reading, state.Genre, state.GenreName, [layer]),
+                    },
+                    IsCurrent = _ => true, Compare = (_, _, _) => true, Keep = (_, _) => KeepResult.Remembered,
+                    TurnOn = () => { }, Retry = () => { }, CanTune = true,
+                },
+            }) { Owner = window };
+            assistant.Show();
             await Settle();
-            foreach (var slider in Descendants<Slider>(window).Take(2)) slider.Value += 2; // Changed, so it can be reset.
-            state.Status = "Editing the Metal preset";
-        }, "3-genre-preset");
+            Click((ButtonBase)assistant.FindName("BoomyButton"));
+        }, "3-ask", window => ((FrameworkElement)window.OwnedWindows.OfType<AssistantWindow>().Single().FindName("FixPanel")).IsVisible);
 
         state = Playing("Slow Harbor", "Mina Oakes", Genre.Acoustic, Color.FromRgb(0x2F, 0x8F, 0x83), Color.FromRgb(0x1B, 0x3A, 0x5C));
         state.Customs.Add(new CustomPreset("Late night", [4, 3, 2, 0, -1, -1, 0, 1, 2, 2]));

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Services;
 
@@ -208,6 +209,12 @@ internal sealed class QuickVoiceController : IDisposable
         if (problem is not null)
         {
             ShowToast(QuickToastKind.Warning, problem, null, TimeSpan.FromSeconds(2.8));
+            return;
+        }
+
+        if (SongQuestion.Parse(text) is not null)
+        {
+            ShowToast(QuickToastKind.Warning, "Ask that in Sound Assistant", "Open AutoEqualizer to see why the song sounds that way", TimeSpan.FromSeconds(3.2));
             return;
         }
 

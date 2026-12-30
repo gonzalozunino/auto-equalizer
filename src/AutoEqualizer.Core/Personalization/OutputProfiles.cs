@@ -1,3 +1,4 @@
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization.Learning;
 using System.Text.Json;
 
@@ -130,8 +131,9 @@ public sealed class OutputProfiles
     /// aren't in use are left out. The last one's <see cref="SoundLayer.After"/> is what plays.
     /// </summary>
     /// <param name="songChange">What changes in each band for the playing song, or null.</param>
+    /// <param name="fix">What Sound Assistant changes in the playing song, or null.</param>
     public IReadOnlyList<SoundLayer> Stack(EqPreset preset, double boost, bool learned, SoundSession? session,
-        IReadOnlyList<double>? songChange = null)
+        IReadOnlyList<double>? songChange = null, SongFix? fix = null)
     {
         var layers = new List<SoundLayer> { new(SoundLayerKind.Preset, DefaultPresets.For(Genre.Flat).Gains, preset.Gains) };
         void Add(SoundLayerKind kind, IReadOnlyList<double> after) => layers.Add(new(kind, layers[^1].After, after));
@@ -141,6 +143,8 @@ public sealed class OutputProfiles
         if (songChange != null) Add(SoundLayerKind.Song, layers[^1].After.Select((g, i) => Math.Max(g + songChange[i], EqPreset.MinGain)).ToArray());
         // After the changes learned here, which only fit the bands that a preset leaves alone.
         if (session != null) Add(SoundLayerKind.Session, session.Apply(layers[^1].After));
+        // Filters between the bands, so here they are only what they do at each band.
+        if (fix != null) Add(SoundLayerKind.SongFix, fix.AtBands(layers[^1].After));
         return layers;
     }
 

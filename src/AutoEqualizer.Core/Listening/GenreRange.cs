@@ -34,7 +34,7 @@ public static class GenreRange
     };
 
     // The bands of each zone. 500 Hz and 2 kHz are on the edge of two.
-    private static readonly int[][] Bands = [[0], [1, 2], [3, 4], [4, 5, 6], [6, 7], [8, 9]];
+    internal static readonly int[][] Bands = [[0], [1, 2], [3, 4], [4, 5, 6], [6, 7], [8, 9]];
 
     /// <summary>The usual range of each zone, or null if the genre has none.</summary>
     public static IReadOnlyList<(double Low, double High)>? For(Genre genre) => Ranges.GetValueOrDefault(genre);

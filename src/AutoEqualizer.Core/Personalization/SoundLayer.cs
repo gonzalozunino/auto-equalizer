@@ -1,6 +1,6 @@
 namespace AutoEqualizer.Core.Personalization;
 
-public enum SoundLayerKind { Preset, MySound, LowVolume, Song, Session }
+public enum SoundLayerKind { Preset, MySound, LowVolume, Song, Session, SongFix }
 
 /// <summary>One of the things that shape the sound, with the gains before and after it. See <see cref="OutputProfiles.Stack"/>.</summary>
 public sealed record SoundLayer(SoundLayerKind Kind, IReadOnlyList<double> Before, IReadOnlyList<double> After);

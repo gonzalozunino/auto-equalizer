@@ -16,12 +16,15 @@ public enum FitKind
     Eased,
     /// <summary>The user preferred the preset as it is.</summary>
     Kept,
+    /// <summary>Sound Assistant changed something for this song, so there's nothing to offer on top.</summary>
+    Changed,
 }
 
 /// <summary>How the playing song compares with others of its genre, and what that means for the preset.</summary>
 /// <param name="Ease">What the preset gives back. Only with an offer or an answer to it.</param>
+/// <param name="Fix">What Sound Assistant changed, in a few words.</param>
 /// <param name="Unusual">Some part of the song is outside its genre's range, even if there's nothing to ease.</param>
-public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase? Ease = null, bool Unusual = false)
+public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase? Ease = null, bool Unusual = false, string Fix = "")
 {
     public static SongFit None { get; } = new(FitKind.None);
 
@@ -42,9 +45,9 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
 
     /// <summary>The usual range of each zone, when the song is compared with it.</summary>
     public IReadOnlyList<(double Low, double High)>? Ranges =>
-        Kind is FitKind.Fits or FitKind.Offer or FitKind.Eased or FitKind.Kept ? GenreRange.For(Genre) : null;
+        Kind is FitKind.Fits or FitKind.Offer or FitKind.Eased or FitKind.Kept or FitKind.Changed ? GenreRange.For(Genre) : null;
 
-    public bool SameAs(SongFit other) => Kind == other.Kind && Genre == other.Genre && Unusual == other.Unusual &&
+    public bool SameAs(SongFit other) => Kind == other.Kind && Genre == other.Genre && Unusual == other.Unusual && Fix == other.Fix &&
         (Ease is null ? other.Ease is null : other.Ease is not null && Ease.Cuts.SequenceEqual(other.Ease.Cuts) &&
             Ease.Added.SequenceEqual(other.Ease.Added) && Ease.Change.SequenceEqual(other.Ease.Change));
 
@@ -53,6 +56,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     {
         FitKind.Offer => $"{SongZone.All[Biggest].More} · Ease it?",
         FitKind.Eased => $"{SongZone.All[Biggest].More} · Eased",
+        FitKind.Changed => $"{Fix}, for this song",
         _ => null,
     };
 
@@ -64,6 +68,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
         FitKind.Fits => $"In the usual range for {Songs}",
         FitKind.Offer => $"More {Parts} than most {Songs} songs",
         FitKind.Eased => $"Eased for this song: {Changes(", ")}",
+        FitKind.Changed => $"Changed for this song: {Fix.Replace(" · ", ", ").ToLowerInvariant()}",
         FitKind.Kept => $"Keeping the {Preset} preset for this song",
         _ => "",
     };
@@ -77,6 +82,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
         FitKind.Offer => $"The {Preset} preset adds {Span(Eased.Select(i => Ease!.Added[i]))} dB on top. Easing it takes {Span(Eased.Select(i => Ease!.Cuts[i]))} dB back.",
         FitKind.Eased when remembers => $"Next time it starts this way. The {Preset} preset stays the same for other songs.",
         FitKind.Eased => $"Only while it plays. The {Preset} preset stays the same for other songs.",
+        FitKind.Changed => "Ask Sound Assistant the same question to adjust it or undo it.",
         FitKind.Kept when remembers => "It won't ask again for this song.",
         _ => "",
     };
@@ -108,12 +114,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     private string Preset => Genre.DisplayName();
 
     /// <summary>The genre in the middle of a sentence.</summary>
-    public string Songs => Genre switch
-    {
-        Genre.RnB => "R&B",
-        Genre.Latin => "Latin",
-        _ => Genre.DisplayName().ToLowerInvariant(),
-    };
+    public string Songs => Genre.InSentence();
 
     private static string Number(double db) => db.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 

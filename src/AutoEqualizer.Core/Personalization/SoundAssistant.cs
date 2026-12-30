@@ -231,7 +231,7 @@ public static class SoundAssistant
         return Build((ids, asked.BassLevel), moment.Name);
     }
 
-    private const string NoMatch = "I couldn't match that to a sound. Which is closest?";
+    public const string NoMatch = "I couldn't match that to a sound. Which is closest?";
 
     private static SoundSuggestion? Build((IReadOnlySet<int> Ids, int BassLevel)? request, string? moment = null)
     {

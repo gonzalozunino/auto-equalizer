@@ -32,6 +32,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - **See what's in each song.** Optional: AutoEqualizer listens to your music app, on your PC only, and shows how much bass,
   mids and treble the song has next to typical music, before the equalizer. If a song already has much more deep bass than
   others of its genre, it offers to ease the preset for that song. The audio is never recorded or sent.
+- **Ask why a song sounds that way.** “Why does this sound boomy?” tells you what comes from the song and what from the preset, and
+  offers a precise fix for that song only. See **Sound Assistant** below.
 - **A/B comparison.** One button switches between your EQ and the original sound at a similar volume.
 - **Calls and podcasts.** Optional: pause the EQ during calls, and make speech clearer in podcasts and audiobooks.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
@@ -101,6 +103,9 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   say it, in English: a moment (“dinner with friends”, “working”, “late at night”, “house party”), up to three
   changes (“more bassy cleaner vocals”) or both (“late at night, clearer vocals”). Compare Before and After and
   adjust intensity.
+- **Ask about the song**: “why does this sound boomy?” or “why does this sound harsh?”. It compares the song with others of its genre, once
+  you let the app listen to your music, and proposes a change. Compare it, say “a bit less bass” to adjust it, and press
+  **Use for this song**. It comes back the next time that song plays, and other songs stay as they are. **Copy for Equalizer APO** gives you the exact filters.
 - **Use for this session** keeps that change on top of every preset while Auto goes on changing the genre. It shows
   under the song and in the overlay. Click it to adjust it, or **×** to end it. It also ends when you close the app
   or after 30 minutes without music. Nothing is saved.

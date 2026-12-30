@@ -46,6 +46,11 @@ The [local classifier](../tools/ListenerTraining/README.md) supplements the exam
 Its training set, evaluation prompts, first results and later replays are kept separately.
 The shipped app includes only the trained projection and the existing encoder.
 
+## Questions about the song
+
+“Why does this sound boomy?” isn't a request for a change, so it's recognized before the examples.
+[Playback](playback.md#asking-about-a-song) explains the answer. `SongQuestionTests` has the wordings checked, including those that must be refused.
+
 ## Moments
 
 People also describe what they are doing instead of the sound. [Playback](playback.md#sound-assistant) lists the four

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Parametric;
 using Microsoft.Win32;
 
 namespace AutoEqualizer.Services;
@@ -104,7 +105,7 @@ public sealed class ApoService
     /// Writes the preset. APO picks the change up within a moment, no restart needed. False means the file
     /// couldn't be replaced right now (APO had it open): the previous preset stays intact, so just try again.
     /// </summary>
-    public bool Apply(EqPreset preset, string? name = null, double extraCutDb = 0)
+    public bool Apply(EqPreset preset, string? name = null, double extraCutDb = 0, ParametricEq? filters = null)
     {
         if (State != ApoState.Ready || ConfigDir is null) return false;
         if (WriteFilter is { } filter && !filter())
@@ -113,7 +114,7 @@ public sealed class ApoService
             return false;
         }
         var path = Path.Combine(ConfigDir, ApoConfig.PresetFileName);
-        var error = ApoConfig.WritePreset(path, preset, name, extraCutDb);
+        var error = ApoConfig.WritePreset(path, preset, name, extraCutDb, filters);
         LastError = error?.Message;
         return error is null;
     }
