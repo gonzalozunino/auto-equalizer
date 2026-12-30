@@ -120,6 +120,7 @@ public partial class SoundDnaWindow
         Sides.Use(_player);
         IntroStep.Visibility = StartButton.Visibility = Visibility.Collapsed;
         RoundStep.Visibility = Visibility.Visible;
+        UpdateLayout(); // Until then the comparison can't take the focus.
         ShowSubject();
         StartRound(_session);
     }
