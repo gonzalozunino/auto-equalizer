@@ -194,7 +194,7 @@ public partial class WhyPanel : UserControl
     {
         Note.Visibility = _rows.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
         Note.Text = _rows.Count > 0 && _rows[0].After.All(db => db == 0)
-            ? "This preset adds nothing, so the song keeps its original tone. Sessions and My Sound show up here when you use them."
+            ? $"This preset adds nothing{(_headphones.Length > 0 ? "" : ", so the song keeps its original tone")}. Sessions and My Sound show up here when you use them."
             : "Nothing else is changing the sound right now. Sessions and My Sound show up here when you use them.";
     }
 
