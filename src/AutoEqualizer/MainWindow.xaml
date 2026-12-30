@@ -498,6 +498,21 @@
                 </Grid>
             </Border>
 
+            <!-- These headphones were recognized -->
+            <Border x:Name="HeadphoneBanner" Grid.Row="1" Margin="0,12,0,0" Padding="16,13" CornerRadius="10" Background="#2B2A3D" Visibility="Collapsed">
+                <DockPanel>
+                    <Path Data="M5,20 V16 A11,11 0 0 1 27,16 V20 M6,18 H7 A2.5,2.5 0 0 1 9.5,20.5 V25.5 A2.5,2.5 0 0 1 7,28 H6 A2.5,2.5 0 0 1 3.5,25.5 V20.5 A2.5,2.5 0 0 1 6,18 Z M25,18 H26 A2.5,2.5 0 0 1 28.5,20.5 V25.5 A2.5,2.5 0 0 1 26,28 H25 A2.5,2.5 0 0 1 22.5,25.5 V20.5 A2.5,2.5 0 0 1 25,18 Z" Stroke="#B9B9FF" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" DockPanel.Dock="Left" Width="24" Height="22.5" Margin="0,0,15,0" VerticalAlignment="Center" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <ui:Button x:Name="HeadphonesLater" Content="Not now" Click="OnHeadphonesLater" />
+                        <ui:Button x:Name="HeadphonesHear" Content="Hear it" Appearance="Primary" Margin="8,0,0,0" Click="OnHeadphones" />
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="HeadphoneBannerTitle" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="There’s a correction measured for this model." FontSize="14" Foreground="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
             <!-- Equalizer -->
             <Border Grid.Row="2" Margin="0,12,0,0" Background="{StaticResource CardBg}" CornerRadius="10" Padding="14,12,14,8">
                 <DockPanel>
@@ -863,6 +878,20 @@
                                         <StackPanel>
                                             <TextBlock Text="{Binding Output.Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Output.Details}" Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="equalizer autoeq opra oratory harman import filters squig rew">
+                                    <DockPanel x:Name="HeadphoneRow">
+                                        <Path Data="M5,20 V16 A11,11 0 0 1 27,16 V20 M6,18 H7 A2.5,2.5 0 0 1 9.5,20.5 V25.5 A2.5,2.5 0 0 1 7,28 H6 A2.5,2.5 0 0 1 3.5,25.5 V20.5 A2.5,2.5 0 0 1 6,18 Z M25,18 H26 A2.5,2.5 0 0 1 28.5,20.5 V25.5 A2.5,2.5 0 0 1 26,28 H25 A2.5,2.5 0 0 1 22.5,25.5 V20.5 A2.5,2.5 0 0 1 25,18 Z" Stroke="#B9B9FF" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" DockPanel.Dock="Left" Width="26" Height="24" Margin="0,0,16,0" VerticalAlignment="Center" />
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <ui:Button x:Name="HeadphonesButton" Click="OnHeadphones" VerticalAlignment="Center" />
+                                            <ui:ToggleSwitch x:Name="HeadphonesToggle" Margin="12,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Headphone correction"
+                                                             Checked="OnHeadphonesToggle" Unchecked="OnHeadphonesToggle" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="Headphone correction" FontSize="15.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="HeadphonesInfo" Style="{StaticResource SettingHint}" />
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>

@@ -27,7 +27,7 @@ public sealed partial class AutoEqController
     private void SelectHeadphones(OutputDevice output)
     {
         if (!_headphones.Select(output)) _state.Status = "Couldn't load the correction for these headphones. Choose them again in Settings.";
-        SyncHeadphones();
+        _profiles.SetHeadphones(IdOf(_headphones.Current));
     }
 
     /// <summary>My Sound depends on it, and the windows show both.</summary>

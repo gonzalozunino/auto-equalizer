@@ -54,6 +54,7 @@
                 <StackPanel>
                     <why:SongView x:Name="Song" Visibility="Collapsed" />
                     <StackPanel x:Name="Lines" Background="Transparent" MouseLeave="OnLeave" />
+                    <TextBlock x:Name="HeadphonesNote" FontSize="14.5" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="10,8,10,8" Visibility="Collapsed" />
                     <TextBlock x:Name="Note" FontSize="14.5" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="10,8,10,8" Visibility="Collapsed" />
                 </StackPanel>
             </ScrollViewer>

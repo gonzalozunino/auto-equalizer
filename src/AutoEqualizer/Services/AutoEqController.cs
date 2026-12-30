@@ -208,11 +208,12 @@ public sealed partial class AutoEqController : IDisposable
         {
             if (!_profiles.Select(_watchingOutput ? device : OutputDevice.Unknown))
                 _state.Status = "Couldn't load My Sound for this output. Using the base preset.";
+            SelectHeadphones(_watchingOutput ? device : OutputDevice.Unknown);
         }
         finally { _selectingOutput = false; }
         _state.PlayerOnDefaultOutput = false;
         _state.Output = device;
-        SelectHeadphones(_watchingOutput ? device : OutputDevice.Unknown);
+        SyncHeadphones();
         RefreshSession();
         _state.ProfileEnabled = _profiles.Enabled;
         _state.ProfileIntensity = _profiles.Intensity;
