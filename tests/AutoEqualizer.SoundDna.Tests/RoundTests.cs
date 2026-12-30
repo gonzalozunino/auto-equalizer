@@ -110,7 +110,8 @@ public class RoundTests(WpfThread wpf)
         {
             (d.Elsewhere, d.Song) = (away, away ? null : ("Low Tide", "Marlow Kane"));
             d.Window.OnMusicChanged();
-            await d.Wait(1);
+            if (d.Window.Player is null) await Idle();
+            else await d.Wait(1);
         }
         await Away(true);
         Assert.Contains("another device", d.Text("SongText"));

@@ -301,6 +301,17 @@ public class BlindTestTests(WpfThread wpf)
         Assert.False(state.Fit.Auto); // The user picked this one.
     }, before: () => Saved("CC-CCCCC"));
 
+    /// <summary>Plays a song and returns what is written for it once nothing moves.</summary>
+    private async Task<string> Usual(AppState state, AutoEqController controller)
+    {
+        state.SmoothTransitions = false;
+        await Play(controller, "Paper Lanterns", Bassy);
+        await TestDialog.Until(() => Written.Contains("Preset: Rock"), "the preset");
+        await Task.Delay(300);
+        await TestDialog.Idle();
+        return Written;
+    }
+
     [Fact]
     public Task Spotify_on_another_device_stops_the_round_and_brings_the_usual_sound_back() => Run(async (state, controller, window) =>
     {
@@ -317,9 +328,8 @@ public class BlindTestTests(WpfThread wpf)
             controller.CheckPlaceNow();
             await Wait(dialog, 0.8);
         }
-        await Play(controller, "Paper Lanterns", Bassy);
+        var usual = await Usual(state, controller);
         Assert.Equal(0, asked); // Nothing is compared.
-        var usual = Written;
         await Settings(window);
         await OpenTest(window, async dialog =>
         {
@@ -363,8 +373,7 @@ public class BlindTestTests(WpfThread wpf)
     {
         var place = PlaybackPlace.Here;
         controller.FindPlaybackForTesting = (_, _) => place;
-        await Play(controller, "Paper Lanterns", Bassy);
-        var usual = Written;
+        var usual = await Usual(state, controller);
         controller.RunCalibration(session =>
         {
             var pair = new Core.Personalization.PreferenceSession(1).NextPair();
