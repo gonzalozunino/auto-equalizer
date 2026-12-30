@@ -193,7 +193,7 @@ public class ParametricEqTests
     {
         var quiet = EqPreset.Create(Genre.Flat, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         Assert.True(Flat.MatchCut(quiet) > 0);
-        Assert.Equal(Flat.PreampWith(Example) - Flat.MatchCut(quiet), Flat.MatchTo(quiet).PreampWith(Example), 9);
+        Assert.Equal(Flat.PreampWith(Example) - Flat.MatchCut(quiet, Example), Flat.MatchTo(quiet).PreampWith(Example), 9);
     }
 
     [Fact]

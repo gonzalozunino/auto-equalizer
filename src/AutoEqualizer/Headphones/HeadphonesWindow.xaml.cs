@@ -85,6 +85,7 @@ public partial class HeadphonesWindow
         Facts.Children.Clear();
         if (!correction.IsOwnFile)
             foreach (var (part, text) in correction.Describe()) Facts.Children.Add(Fact(part, text));
+        if (correction.HasPasses) Facts.Children.Add(Fact("Amount", "Low-pass and high-pass filters always play whole. The amount changes the others."));
         CurveTitle.Text = correction.IsOwnFile ? "What your filters change" : "What the correction changes";
         CreditText.Text = (correction.IsOwnFile ? "" : $"{correction.Credit}. Data from OPRA (CC BY-SA 4.0). ")
             + "Turn off any equalizer in the headphones’ own app, or both will add up.";
@@ -127,7 +128,10 @@ public partial class HeadphonesWindow
             : "Only on this output, under your presets."
                 + (loss >= 1 ? $" It plays about {loss:0} dB quieter, so you may need more volume." : "")
                 + (_state.ProfileEnabled ? " My Sound waits until you calibrate it again." : "");
-        Retune.Visibility = used && _state.ProfileWaits ? Visibility.Visible : Visibility.Collapsed;
+        Retune.Visibility = used && (_state.ProfileWaits || _state.ProfileCalibratedAt is not null) ? Visibility.Visible : Visibility.Collapsed;
+        RetuneTitle.Text = _state.ProfileWaits ? "My Sound is off for now" : "Calibrate My Sound again?";
+        RetuneText.Text = _state.ProfileWaits ? "You calibrated it without this correction. Calibrate again so nothing is corrected twice."
+            : $"You calibrated it with this correction at {_state.ProfileCalibratedAt * 100:0}%. This amount sounds quite different.";
         CalibrateButton.IsEnabled = _controller.CanCalibrate;
     }
 
@@ -149,6 +153,7 @@ public partial class HeadphonesWindow
         _save.Stop();
         if (_state.Output.EndpointId != _output) return; // It was for the previous one.
         if (ShowsOneInUse && InUse!.Amount != _candidate.Amount) _controller.SetHeadphones(_candidate);
+        if (!_closed) ShowUse();
     }
 
     private void OnBefore(object sender, RoutedEventArgs e) { _after = false; _preview.RunNow(); }

@@ -61,6 +61,7 @@ public sealed class AppState : INotifyPropertyChanged
     private HeadphoneSetting? _headphones;
     private HeadphoneModel? _headphoneOffer;
     private bool _profileWaits;
+    private double? _profileCalibratedAt;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -249,6 +250,12 @@ public sealed class AppState : INotifyPropertyChanged
     public bool ProfileEnabled { get => _profileEnabled; set => Set(ref _profileEnabled, value); }
     /// <summary>My Sound is on, but it was calibrated with another headphone correction than the one in use, or with none.</summary>
     public bool ProfileWaits { get => _profileWaits; set => Set(ref _profileWaits, value); }
+
+    /// <summary>
+    /// The amount of the headphone correction, from 0 to 1, that My Sound was calibrated with, when the one in use sounds clearly
+    /// different. Null when there's nothing to recommend.
+    /// </summary>
+    public double? ProfileCalibratedAt { get => _profileCalibratedAt; set => Set(ref _profileCalibratedAt, value); }
 
     /// <summary>The headphone correction chosen for this output, on or off, or null.</summary>
     public HeadphoneSetting? Headphones { get => _headphones; set => Set(ref _headphones, value); }

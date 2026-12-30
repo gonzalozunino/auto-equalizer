@@ -5,6 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Headphones;
+using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Core.Parametric;
 using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Headphones;
 using AutoEqualizer.Services;
@@ -19,6 +21,9 @@ public class HeadphonesTests(WpfThread wpf)
     private static readonly OutputDevice Jbl = new(Guid.NewGuid(), "Headphones (JBL TUNE520BT)", OutputStatus.Registered);
     private static readonly OutputDevice Speakers = new(Guid.NewGuid(), "Speakers (Realtek(R) Audio)", OutputStatus.Registered);
 
+    private sealed class Ear : IDisposable { public void Dispose() { } }
+
+    private Action<SongMonitor.Report>? _hear;
     private string _folder = "";
 
     private Task Run(Func<AppState, AutoEqController, MainWindow, Task> steps, OutputDevice? output = null) => wpf.Run(async () =>
@@ -32,6 +37,11 @@ public class HeadphonesTests(WpfThread wpf)
             {
                 WatchingOutputForTesting = true,
                 IgnoresRealCallsForTesting = true,
+                EarForTesting = (_, _, report, _) =>
+                {
+                    _hear = report;
+                    return new Ear();
+                },
             };
             controller.Apo.UseConfigDirForTesting(_folder);
             controller.SelectOutputForTesting(output ?? Jbl);
@@ -271,4 +281,68 @@ public class HeadphonesTests(WpfThread wpf)
         await Task.Delay(300);
         Assert.True(Filters > 0);
     });
+
+    [Fact]
+    public Task Neither_side_plays_louder_than_the_song_did() => Run(async (state, controller, window) =>
+    {
+        state.GenrePresets.Set(Genre.Rock, [12, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        state.AutoMode = state.ListenToSongs = true;
+        var track = new TrackInfo("Paper Lanterns", "The Night Trams", "");
+        controller.OnMediaChangedForTesting(track, true, "Spotify");
+        controller.CompleteGenreLookup(track, new GenreResult(Genre.Rock, [new GenreTag("Rock")]));
+        _hear!(new SongMonitor.Report(61, new SongReading([5.5, 5, 3, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [6, 0, 0, 0, 0, 0], 8.4, null, 61), 0));
+        await TestDialog.Idle();
+        controller.AnswerOffer(EaseChoice.Ease);
+        await Task.Delay(400);
+        var playing = Preamp;
+        Assert.Equal(-13, playing);
+
+        var candidate = new HeadphoneSetting(new HeadphoneCorrection("Mild", "", [new PeqFilter(FilterType.Peak, 16000, -1, 1)]));
+        foreach (var after in new[] { false, true })
+        {
+            Assert.True(controller.CompareHeadphones(candidate, after));
+            Assert.InRange(Preamp, playing - 0.2, playing);
+        }
+        Assert.True(controller.SetHeadphones(candidate));
+        controller.EndSuggestion();
+        Assert.Equal(playing, Preamp);
+    }, Speakers);
+
+    [Fact]
+    public Task Suggests_calibrating_again_after_a_big_change_of_amount() => Run(async (state, controller, window) =>
+    {
+        var whole = new HeadphoneSetting(HeadphoneCatalog.Default.Match(Jbl.Name)!.Correction());
+        Assert.True(controller.SetHeadphones(whole));
+        controller.RunCalibration(session => Assert.True(session.Save(new SoundProfile(1, [2, 2, 0, 0, 0, 0, 0, 0, 0, 0]), 1)));
+        Assert.True(controller.SetHeadphones(whole with { Amount = 0.9 }));
+        Assert.Null(state.ProfileCalibratedAt);
+
+        await Settings(window);
+        await Open(window, window.HeadphonesButton, async dialog =>
+        {
+            Assert.False(dialog.Retune.IsVisible);
+            dialog.Amount.Value = 10;
+            await Task.Delay(500);
+            await TestDialog.Settle();
+            Assert.True(dialog.Retune.IsVisible);
+            Assert.Equal("Calibrate My Sound again?", dialog.RetuneTitle.Text);
+            Assert.Contains("at 100%", dialog.RetuneText.Text);
+        });
+        Assert.True(state.ProfileEnabled); // It still plays.
+        Assert.StartsWith("On, but calibrated with the headphone correction at 100%", window.CalibrationInfo.Text);
+        controller.SetHeadphones(whole);
+        Assert.Null(state.ProfileCalibratedAt);
+    });
+
+    [Fact]
+    public Task Says_that_passes_ignore_the_amount() => Run(async (state, controller, window) =>
+    {
+        controller.SetHeadphones(new HeadphoneSetting(new HeadphoneCorrection("mine.txt", "", [new PeqFilter(FilterType.HighPass, 30, 0, 0.71), new PeqFilter(FilterType.Peak, 100, 3, 1)])));
+        await Settings(window);
+        await Open(window, window.HeadphonesButton, dialog =>
+        {
+            Assert.Contains(TestDialog.Descendants(dialog.Facts).OfType<System.Windows.Controls.TextBlock>(), t => t.Text.Contains("always play whole"));
+            return Task.CompletedTask;
+        });
+    }, Speakers);
 }

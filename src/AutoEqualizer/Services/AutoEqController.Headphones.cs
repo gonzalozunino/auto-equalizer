@@ -27,19 +27,28 @@ public sealed partial class AutoEqController
     private void SelectHeadphones(OutputDevice output)
     {
         if (!_headphones.Select(output)) _state.Status = "Couldn't load the correction for these headphones. Choose them again in Settings.";
-        _profiles.SetHeadphones(IdOf(_headphones.Current));
+        _profiles.SetHeadphones(IdOf(_headphones.Current), _headphones.Current?.Amount ?? 1);
     }
 
     /// <summary>My Sound depends on it, and the windows show both.</summary>
     private void SyncHeadphones()
     {
-        _profiles.SetHeadphones(IdOf(_headphones.Current));
+        _profiles.SetHeadphones(IdOf(_headphones.Current), _headphones.Current?.Amount ?? 1);
         _state.Headphones = _headphones.Current;
         _state.HeadphoneOffer = _headphones is { HasOutput: true, Current: null, Declined: false }
             ? HeadphoneCatalog.Default.Match(_state.Output.Name) : null;
         _state.ProfileEnabled = _profiles.Enabled;
         _state.ProfileWaits = _profiles.WaitsForCalibration;
+        _state.ProfileCalibratedAt = OutdatedAmount;
     }
+
+    /// <summary>
+    /// The amount My Sound was calibrated with, if the one in use sounds clearly different: 2 dB or more somewhere. My Sound
+    /// still plays, because it was made for these headphones, but calibrating again would suit it better.
+    /// </summary>
+    private double? OutdatedAmount =>
+        _profiles is { Enabled: true, CalibratedAmount: { } then } && _headphones.Current is { Filters: not null } now &&
+        Math.Abs(then - now.Amount) * now.Correction.LargestDb >= 2 ? then : null;
 
     private static string? IdOf(HeadphoneSetting? setting) => setting?.Filters is null ? null : setting.Correction.Id;
 
@@ -81,8 +90,10 @@ public sealed partial class AutoEqController
         if (!CanCorrectHeadphones) return false;
         BeginComparing();
         var (play, other) = (Side(after ? candidate : null), Side(after ? null : candidate));
-        double Loudness((EqPreset Bands, ParametricEq? Filters) side) => side.Bands.LoudnessWith(side.Filters) + side.Bands.PreampWith(side.Filters);
-        return _apo.Apply(play.Bands, "Headphone correction", Math.Max(0, Loudness(play) - Loudness(other)), play.Filters);
+        // Neither side goes over what it plays with outside this window.
+        double Loudness((EqPreset Bands, ParametricEq? Filters, double Preamp) side) => side.Bands.LoudnessWith(side.Filters) + side.Preamp;
+        var cut = play.Bands.PreampWith(play.Filters) - play.Preamp + Math.Max(0, Loudness(play) - Loudness(other));
+        return _apo.Apply(play.Bands, "Headphone correction", cut, play.Filters);
     }
 
     /// <summary>How many dB quieter the music plays with the correction, because its boosts need room.</summary>
@@ -92,14 +103,16 @@ public sealed partial class AutoEqController
         return flat.Preamp + flat.LoudnessChange - flat.PreampWith(candidate.Filters) - flat.LoudnessWith(candidate.Filters);
     }
 
-    private (EqPreset Bands, ParametricEq? Filters) Side(HeadphoneSetting? headphones)
+    private (EqPreset Bands, ParametricEq? Filters, double Preamp) Side(HeadphoneSetting? headphones)
     {
-        var inUse = _profiles.Headphones;
+        var (inUse, amount) = (_profiles.Headphones, _profiles.HeadphonesAmount);
         _profiles.SetHeadphones(IdOf(headphones));
         try
         {
-            return (EqPreset.Create(_state.Genre, [.. ActiveLayers()[^1].After]), WithHeadphones(headphones?.Filters, FixInUse));
+            var bands = EqPreset.Create(_state.Genre, [.. ActiveLayers()[^1].After]);
+            var filters = WithHeadphones(headphones?.Filters, FixInUse);
+            return (bands, filters, Math.Min(bands.PreampWith(filters), PreampCeiling(bands, headphones?.Filters, _state.SessionInUse)));
         }
-        finally { _profiles.SetHeadphones(inUse); }
+        finally { _profiles.SetHeadphones(inUse, amount); }
     }
 }

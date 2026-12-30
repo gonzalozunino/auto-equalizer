@@ -19,6 +19,7 @@ public static partial class FilterFile
         if (text.Length > MaxLength) return ([], NoFilters);
         var filters = new List<PeqFilter>();
         var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var comma = DecimalComma().IsMatch(text);
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].Trim();
@@ -30,7 +31,7 @@ public static partial class FilterFile
             if (!match.Success) continue; // The pre-amp, comments and what other programs write at the top.
             var rest = match.Groups["rest"].Value.Trim();
             if (match.Groups["on"].Value.Equals("OFF", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("None", StringComparison.OrdinalIgnoreCase) || rest.Length == 0) continue;
-            if (ReadFilter(rest) is not { } filter)
+            if (ReadFilter(rest, comma) is not { } filter)
                 return ([], $"Line {i + 1} has a filter the app can’t play: “{Short(line)}”.");
             filters.Add(filter);
             if (filters.Count > HeadphoneCorrection.MaxFilters) return ([], $"This file has more than {HeadphoneCorrection.MaxFilters} filters.");
@@ -40,7 +41,7 @@ public static partial class FilterFile
 
     private const string NoFilters = "No filters found in this file. It needs lines like “Filter 1: ON PK Fc 105 Hz Gain 3.0 dB Q 0.70”.";
 
-    private static PeqFilter? ReadFilter(string text)
+    private static PeqFilter? ReadFilter(string text, bool comma)
     {
         FilterType? type = text.Split([' ', '\t'], 2)[0].ToUpperInvariant() switch
         {
@@ -51,24 +52,29 @@ public static partial class FilterFile
             "HP" or "HPQ" => FilterType.HighPass,
             _ => null,
         };
-        if (type is null || Slope().IsMatch(text) || Number(Fc(), text) is not { } fc) return null;
+        if (type is null || Slope().IsMatch(text) || Number(Fc(), text, comma, frequency: true) is not { } fc) return null;
         var pass = type is FilterType.LowPass or FilterType.HighPass;
-        var gain = Number(Gain(), text);
+        var gain = Number(Gain(), text, comma);
         if (gain is null && !pass) return null;
-        var q = Number(Q(), text);
-        if (q is null && Number(Octaves(), text) is { } octaves) q = Math.Sqrt(Math.Pow(2, octaves)) / (Math.Pow(2, octaves) - 1);
+        var q = Number(Q(), text, comma);
+        if (q is null && Number(Octaves(), text, comma) is { } octaves) q = Math.Sqrt(Math.Pow(2, octaves)) / (Math.Pow(2, octaves) - 1);
         // Without one, a shelf or a pass has the usual slope. A peak can be any width.
         if (q is null && type == FilterType.Peak) return null;
         try { return new PeqFilter(type.Value, fc, pass ? 0 : gain!.Value, q ?? 0.71); }
         catch (ArgumentException) { return null; }
     }
 
-    private static double? Number(Regex pattern, string text)
+    /// <param name="comma">The file writes 0,71 for 0.71.</param>
+    /// <param name="frequency">Only a frequency is ever a thousand or more. In a gain or a Q, a lone comma is always the decimal one.</param>
+    private static double? Number(Regex pattern, string text, bool comma, bool frequency = false)
     {
         if (pattern.Match(text) is not { Success: true } match) return null;
         var number = match.Groups[1].Value;
-        // "1,234.5" and "1,234 Hz" are thousands, and "105,5" is how some countries write 105.5.
-        number = number.Contains('.') || Thousands().IsMatch(number) ? number.Replace(",", "") : number.Replace(',', '.');
+        var (point, last) = (number.LastIndexOf('.'), number.LastIndexOf(','));
+        if (point >= 0 && last >= 0) comma = last > point; // "1,234.5" or "1.234,5": the last one is the decimal.
+        else if (last >= 0) comma = comma || !frequency || !Thousands().IsMatch(number); // "1,234 Hz", unless the file writes "Q 0,71".
+        else comma = comma && frequency && Thousands().IsMatch(number); // "1.234 Hz" in a file that writes "Q 0,71".
+        number = comma ? number.Replace(".", "").Replace(',', '.') : number.Replace(",", "");
         return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 
@@ -96,6 +102,9 @@ public static partial class FilterFile
     [GeneratedRegex(@"^\w+\s+[\d.]+\s*dB", RegexOptions.IgnoreCase)]
     private static partial Regex Slope();
 
-    [GeneratedRegex(@"^\d{1,3}(,\d{3})+$")]
+    [GeneratedRegex(@"^\d{1,3}([.,]\d{3})+$")]
     private static partial Regex Thousands();
+
+    [GeneratedRegex(@"\b(Gain|Q|Oct)\s+[-+]?\d*,\d+(?![\d.,])", RegexOptions.IgnoreCase)]
+    private static partial Regex DecimalComma();
 }

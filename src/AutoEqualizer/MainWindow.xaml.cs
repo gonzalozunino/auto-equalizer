@@ -712,6 +712,7 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.ProfileEnabled):
             case nameof(AppState.ProfileIntensity):
             case nameof(AppState.ProfileWaits):
+            case nameof(AppState.ProfileCalibratedAt):
                 RefreshCalibration();
                 RefreshDnaControls();
                 break;
@@ -1056,6 +1057,8 @@ public partial class MainWindow : FluentWindow
                     : "Restart AutoEqualizer to reconnect to Windows audio notifications."
             : _state.ProfileWaits
                 ? "Off for now. You calibrated it without this headphone correction, or with another one. Recalibrate so nothing is corrected twice."
+            : _state.ProfileCalibratedAt is double amount
+                ? $"On, but calibrated with the headphone correction at {amount * 100:0}%. Recalibrate to suit it to the amount you use now."
             : _state.ProfileIntensity is double intensity
                 ? $"{(_state.ProfileEnabled ? "On" : "Off")} · {intensity:P0} intensity. Recalibrating keeps learned preferences."
                 : "Compare up to 12 pairs to personalize the sound of this output.";

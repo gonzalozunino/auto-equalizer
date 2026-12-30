@@ -19,6 +19,14 @@ public sealed record HeadphoneCorrection(string Name, string Credit, IReadOnlyLi
     /// <param name="amount">From 0 to 1. Low and high passes have no gain to scale, so they stay whole.</param>
     public ParametricEq At(double amount) => new(Filters.Select(f => new PeqFilter(f.Type, f.Fc, f.GainDb * amount, f.Q)));
 
+    /// <summary>Low and high passes, which <see cref="At"/> leaves whole.</summary>
+    public bool HasPasses => Filters.Any(f => f.Type is FilterType.LowPass or FilterType.HighPass);
+
+    /// <summary>The most it raises or lowers anything from 25 Hz to 16 kHz, in dB, without those passes.</summary>
+    public double LargestDb => _largest ??= Enumerable.Range(0, 120).Max(i => Math.Abs(Filters
+        .Where(f => f.Type is not (FilterType.LowPass or FilterType.HighPass)).Sum(f => f.ResponseDb(25 * Math.Pow(16000 / 25.0, i / 119.0), 48000))));
+    private double? _largest;
+
     /// <summary>What the correction does, from low to high, for people who don't read curves. Up to three lines.</summary>
     public IReadOnlyList<(string Part, string Text)> Describe()
     {
