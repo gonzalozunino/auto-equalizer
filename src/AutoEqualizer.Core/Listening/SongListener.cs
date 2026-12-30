@@ -1,4 +1,5 @@
 using System.Numerics;
+using AutoEqualizer.Core.Parametric;
 
 namespace AutoEqualizer.Core.Listening;
 
@@ -35,6 +36,7 @@ public sealed class SongListener
     /// <summary>The bands of the last <see cref="SecondsRecent"/>, one row for each transform. Numbers only, like the totals.</summary>
     private readonly double[][] _recent = [.. Enumerable.Range(0, (int)(SecondsRecent * Rate - Size) / Half + 1).Select(_ => new double[BandEdges.Length])];
     private int _transforms; // Since the start or the last gap.
+    private int _totalTransforms;
     private readonly List<double> _steps = []; // K-weighted energy of each 100 ms.
     private int _filled, _stepFrames;
     private double _stepEnergy, _stepPlain, _peak;
@@ -95,6 +97,21 @@ public sealed class SongListener
         return bands.Max() < SilenceDb ? null : bands;
     }
 
+    /// <summary>Mean power over this listener's lifetime, relative to typical bands.
+    /// For comparison diagnostics, optionally predict the filtered spectrum before preamp.</summary>
+    public double[]? ComparisonBands(EqPreset? preset = null, ParametricEq? filters = null)
+    {
+        if (_totalTransforms == 0 || Seconds == 0) return null;
+        double PowerAt(int k)
+        {
+            var hz = k * (double)Rate / Size;
+            var db = (preset is null ? 0 : ParametricEq.BandsDb(preset, hz)) + (filters?.ResponseDb(hz) ?? 0);
+            return db == 0 ? _power[k] : _power[k] * Math.Pow(10, db / 10);
+        }
+        return [.. BandEdges.Select((edge, i) =>
+            Db(Sum(PowerAt, edge.From, edge.To) / _totalTransforms) - Db(TypicalBands[i]))];
+    }
+
     /// <summary>What comes next doesn't follow what was heard last. The totals stay.</summary>
     public void Break() => (_transforms, _filled) = (0, 0);
 
@@ -134,6 +151,7 @@ public sealed class SongListener
         // With one channel in each part, a bin and its mirror add up to twice the power of both channels.
         for (var k = 1; k < Half; k++) _power[k] += _last[k] = Power(_work[k]) + Power(_work[Size - k]);
         var recent = _recent[_transforms++ % _recent.Length];
+        _totalTransforms++;
         for (var i = 0; i < recent.Length; i++) recent[i] = Sum(k => _last[k], BandEdges[i].From, BandEdges[i].To);
         Array.Copy(_buffer, Half, _buffer, 0, Half); // The windows overlap by half.
         _filled = Half;

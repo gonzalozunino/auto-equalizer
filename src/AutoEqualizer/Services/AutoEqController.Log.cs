@@ -88,15 +88,14 @@ public sealed partial class AutoEqController
         private sealed class Meter
         {
             private readonly object _gate = new();
-            private SongListener _running = new(), _side = new();
+            private SongListener? _side;
             private int _skip;
 
             public void Push(ReadOnlySpan<float> stereo)
             {
                 lock (_gate)
                 {
-                    if (_running.IsDone) _running = new SongListener();
-                    _running.Push(stereo);
+                    if (_side is null) return;
                     var skipped = Math.Min(_skip, stereo.Length / 2);
                     _skip -= skipped;
                     _side.Push(stereo[(skipped * 2)..]);
@@ -108,9 +107,14 @@ public sealed partial class AutoEqController
                 lock (_gate) (_side, _skip) = (new SongListener(), SongListener.Rate * 45 / 100); // Equalizer APO reloads and the player jumps.
             }
 
-            public (IReadOnlyList<double>? Bands, double Lufs, double Seconds) Read()
+            public SongListener Take()
             {
-                lock (_gate) return (_running.Recent(), _side.Loudness(), _side.Seconds);
+                lock (_gate)
+                {
+                    var side = _side!;
+                    _side = null;
+                    return side;
+                }
             }
         }
 
@@ -137,21 +141,25 @@ public sealed partial class AutoEqController
         }
 
         /// <summary>
-        /// What the side that just played had. "added" is what the output did on top of the equalizer in each band: all zeros if
-        /// nothing else changes the sound.
+        /// Compare the output with the input filtered at each FFT bin. The two captures are not sample-synchronized.
         /// </summary>
         public object? Finish()
         {
             if (_playing is not { } side) return null;
             _playing = null;
-            var (before, after) = (_before.Read(), _after.Read());
-            double Curve(int band) => side.Preamp + side.Bands.Gains[band] + (side.Filters?.ResponseDb(EqBands.Frequencies[band]) ?? 0);
+            var (input, output) = (_before.Take(), _after.Take());
+            var before = input.ComparisonBands();
+            var after = output.ComparisonBands();
+            var usable = input.Seconds >= 3 && output.Seconds >= 3;
+            var predicted = usable ? input.ComparisonBands(side.Bands, side.Filters) : null;
+            var lufsBefore = input.Loudness();
+            var lufsAfter = output.Loudness();
             return new
             {
-                row = "heard", seconds = after.Seconds, lufsBefore = before.Lufs, lufsAfter = after.Lufs,
-                estimatedFromWhatPlayed = before.Bands is null ? (double?)null : side.Bands.LoudnessWith(side.Filters, before.Bands) + side.Preamp,
-                measuredChange = after.Lufs - before.Lufs, bandsBefore = before.Bands, bandsAfter = after.Bands,
-                added = before.Bands is null || after.Bands is null ? null : after.Bands.Select((db, i) => db - before.Bands[i] - Curve(i)).ToArray(),
+                row = "heard", seconds = output.Seconds, inputSeconds = input.Seconds, usable, lufsBefore, lufsAfter,
+                estimatedFromWhatPlayed = before is null ? (double?)null : side.Bands.LoudnessWith(side.Filters, before) + side.Preamp,
+                measuredChange = lufsAfter - lufsBefore, bandsBefore = before, bandsAfter = after,
+                added = predicted is null || after is null ? null : after.Select((db, i) => db - predicted[i] - side.Preamp).ToArray(),
             };
         }
 

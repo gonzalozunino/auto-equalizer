@@ -83,9 +83,27 @@ program. It needs a 48 kHz stereo output. No other build has this code. It keeps
 
 - `play`, when a side starts: which estimate was used (`passage`, `passage+song`, `song`, `typical` or `sample`), its bands and how
   old they are, where the passage starts, where the player says it is, the gains, the pre-amp, the cut and the estimated loudness of both sides.
-- `heard`, when it ends: the bands and loudness of the same seconds before the equalizer and at the output.
-  `bandsBefore` against `bandsUsed` tells whether the right seconds were measured. `added` is what the output did in each band on top of
-  the equalizer: zeros mean nothing. If it changes with the level or between sides, it isn't a fixed curve.
+- `heard`, when it ends: each capture discards its first 450 ms after the switch. Bands and loudness now
+  come from that side alone. `inputSeconds` and `seconds` count non-silent time in the player and output.
+  `usable` requires at least three seconds on each. Shorter sides have no `added` estimate.
+- Compare the **shape** of `bandsBefore` with `bandsUsed` after removing a common offset. The former averages
+  FFT power per window, while the latter may sum windows. Older logs used rolling four-second bands that
+  could include the previous side.
+- `added` is the output minus the predicted spectrum including preamp. Weight the input power at each FFT
+  frequency by the graphic and parametric curves before summing each octave. For example, on a 0 to +6 dB
+  slope from 1 to 2 kHz, a 1350 Hz tone gains about 2.6 dB. Subtracting the center gain would misattribute
+  that entire change to the output.
+
+The captures have independent clocks. Output includes other apps. Ignore bands with little input energy.
+Even usable rows cannot establish that a driver, compressor or speaker caused a residual. Repeat the same
+passage with other apps silent and compare multiple levels before inferring a fixed correction.
+
+### Initial check of pre-change logs
+
+Three Spotify runs had 5, 14 and 2 repeated observations respectively. The absolute differences between
+sides were 0.60, 0.35 and 0.50 LU despite a predicted tie. These were repeated passages, not independent songs.
+Using the second run's residual to predict the first increased its input-adjusted error from 0.58 to 0.64 LU.
+There is no consistent basis here for a global gain adjustment. Repeat with the new diagnostic before tuning playback.
 
 ## What was wrong
 
