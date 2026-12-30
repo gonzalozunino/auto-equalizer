@@ -110,7 +110,25 @@ something than most, and the preset adds more of it, the app offers to take part
   got an offer that the whole song didn't justify: 10 of 78, against 3 at 60.
 - **The answer** is for that song and genre, and `SongMemory` keeps it on the PC. The preset itself doesn't change.
   An unknown genre, a preset of your own, Flat and spoken content are never compared.
-- **Not proven by ear.** The rule was checked against measurements, not with blind listening.
+- **Not proven by ear.** The rule was checked against measurements, not with blind listening. That's why it asks first, and
+  why each user can check it with the blind test below.
+
+### Blind test
+
+`BlindTest` checks whether the user prefers a change without knowing which sound has it.
+
+- **A round.** Each round draws which letter has the change. Both must be heard before answering. "Can't tell" counts as not
+  preferring the change. The score, and which sound stayed on for a song, are hidden until round 20.
+- **Easing.** One round per song, on the songs that would get an offer. What the user picks stays for that song. If the song
+  changes before the answer, the round is dropped.
+- **Loudness.** Both sides play as loud as the quieter one, estimated from the bands measured in that song, so extra bass counts
+  for more in a song with a lot of bass. Without a measurement it uses typical music. The match is calculated, not measured at the ear.
+- **Result.** 15 of 20 passes. Guessing gets there about 1 time in 48 (binomial, p = 0.5). It tells what one person prefers
+  on what they listened with, not which sound is better for everyone. Taking the test many times makes a lucky pass more likely.
+- **Easing by itself.** Passing unlocks "Ease presets automatically", which stays off until the user turns it on. It uses the
+  same rule and limits, says so in the song's view and can be undone for each song. An answer the user gave always wins. Failing a later
+  test turns it off again.
+- **Headphones.** The same 20 rounds with any song, for one model and amount. It unlocks nothing.
 
 ### Asking about a song
 

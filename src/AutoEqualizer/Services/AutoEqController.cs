@@ -106,6 +106,8 @@ public sealed partial class AutoEqController : IDisposable
 
         _memory = new SongMemory(Path.Combine(folder, "song-memory.json"));
         _state.RememberedSongs = _memory.Count;
+        _blind = new BlindTests(Path.Combine(folder, "blind-tests.json"));
+        SyncEasingTest();
         _presetStore = new CustomPresetStore(Path.Combine(folder, "presets.json"));
         foreach (var p in _presetStore.Load()) _state.Customs.Add(p);
         if (!_state.AutoMode) RestoreManualPick();
@@ -974,6 +976,7 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.GenrePresets):
             case nameof(AppState.SpokenMode):
             case nameof(AppState.SuggestEasing):
+            case nameof(AppState.EaseAutomatically):
                 RefreshFit();
                 break;
             case nameof(AppState.RememberSongs):
@@ -1090,7 +1093,7 @@ public sealed partial class AutoEqController : IDisposable
             var flat = DefaultPresets.For(Genre.Flat).Gains;
             return [new SoundLayer(SoundLayerKind.Preset, flat, flat)];
         }
-        return _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse, FixInUse);
+        return _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, HidesEase ? null : EaseInUse, FixInUse);
     }
 
     /// <summary><see cref="Layers"/> or <see cref="Volume"/> may be different now.</summary>
@@ -1139,8 +1142,15 @@ public sealed partial class AutoEqController : IDisposable
     }
 
     /// <summary>The gains to show as what plays, or null if the preset says it all.</summary>
-    private IReadOnlyList<double>? Shown(EqPreset preset) => FixInUse is { } fix ? fix.AtBands(preset.Gains)
-        : _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || EaseInUse != null ? preset.Gains : null;
+    private IReadOnlyList<double>? Shown(EqPreset preset)
+    {
+        var gains = HidesEase && EaseInUse is { } ease ? preset.Gains.Zip(ease, (gain, change) => gain - change).ToArray() : preset.Gains;
+        return FixInUse is { } fix ? fix.AtBands(gains)
+            : _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || (EaseInUse != null && !HidesEase) ? gains : null;
+    }
+
+    /// <summary>What was eased is a pick of a blind test that isn't over, so nothing on screen may show it.</summary>
+    private bool HidesEase => _state.Easing?.Blind == true;
 
     private bool TrySwitchPlayback(bool bypass)
     {

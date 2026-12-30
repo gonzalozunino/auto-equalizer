@@ -29,6 +29,14 @@
                     </StackPanel>
                 </DockPanel>
             </Border>
+            <TextBlock x:Name="BlindLine" FontSize="14" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="12,7,12,3">
+                Not sure? <Hyperlink x:Name="BlindLink" Click="OnBlind" Foreground="#C9C9FF">Compare them blind</Hyperlink><Run x:Name="BlindDone" />
+            </TextBlock>
+            <DockPanel x:Name="Automatic" Margin="12,7,12,3">
+                <ui:ToggleSwitch x:Name="AutomaticToggle" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                 AutomationProperties.Name="Ease presets automatically" Click="OnAutomatic" />
+                <TextBlock Text="Ease presets automatically" FontSize="14" VerticalAlignment="Center" />
+            </DockPanel>
             <DockPanel x:Name="Interrupted" Margin="10,4,10,6">
                 <ui:Button x:Name="RetryButton" DockPanel.Dock="Right" Content="Try again" Padding="14,5" Margin="12,0,0,0" Click="OnRetry" />
                 <TextBlock Text="Lost the sound of this song. This is what was heard until then." FontSize="14.5" Foreground="#FFDF9E"

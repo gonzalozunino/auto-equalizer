@@ -7,7 +7,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AutoEqualizer.Blind;
 using AutoEqualizer.Core.Headphones;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
 using Wpf.Ui.Controls;
@@ -114,6 +116,7 @@ public partial class HeadphonesWindow
     {
         Percent.Text = $"{Amount.Value:0}%";
         _candidate = new HeadphoneSetting(_correction!, Amount.Value / 100);
+        ShowBlind();
         var filters = _candidate.Filters!;
         Curve.Show(null, hz => filters.ResponseDb(hz), null);
     }
@@ -154,6 +157,22 @@ public partial class HeadphonesWindow
         if (_state.Output.EndpointId != _output) return; // It was for the previous one.
         if (ShowsOneInUse && InUse!.Amount != _candidate.Amount) _controller.SetHeadphones(_candidate);
         if (!_closed) ShowUse();
+    }
+
+    private void ShowBlind()
+    {
+        var test = _controller.HeadphoneTest(_candidate);
+        BlindDone.Text = test.IsOver ? $", won {test.Won} of {BlindTest.Rounds}" : test.Done > 0 ? $", {test.Done} of {BlindTest.Rounds} rounds done" : "";
+    }
+
+    private void OnBlind(object sender, RoutedEventArgs e)
+    {
+        SaveAmount();
+        _preview.Cancel();
+        new BlindTestWindow(_state, _controller, _candidate) { Owner = this }.ShowDialog();
+        if (_closed) return; // The output changed or a call started.
+        ShowBlind();
+        _preview.RunNow();
     }
 
     private void OnBefore(object sender, RoutedEventArgs e) { _after = false; _preview.RunNow(); }

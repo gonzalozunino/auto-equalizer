@@ -801,6 +801,17 @@
                                         </StackPanel>
                                     </DockPanel>
                                 </Border>
+                                <Border Style="{StaticResource SettingsRow}" Tag="ease easing auto blind test compare" IsEnabled="{Binding ListenToSongs}">
+                                    <DockPanel>
+                                        <ui:ToggleSwitch x:Name="EaseAutomaticallyToggle" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="Ease presets automatically" IsChecked="{Binding EaseAutomatically, Mode=TwoWay}" />
+                                        <ui:Button x:Name="EasingTestButton" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Click="OnEasingTest" />
+                                        <StackPanel>
+                                            <TextBlock Text="Ease presets automatically" TextWrapping="Wrap" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="EasingTestInfo" Style="{StaticResource SettingHint}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
                                 <Border Style="{StaticResource SettingsRow}" Tag="memory song history privacy" IsEnabled="{Binding ListenToSongs}">
                                     <DockPanel>
                                         <ui:ToggleSwitch DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"

@@ -44,6 +44,9 @@ public sealed class Settings
     /// <summary>While listening, offer to ease the preset when a song already has a lot of what it adds.</summary>
     public bool SuggestEasing { get; set; } = true;
 
+    /// <summary>Ease it without asking. The app only does it if the eased sound won the user's blind test.</summary>
+    public bool EaseAutomatically { get; set; }
+
     /// <summary>
     /// While listening, keep what was measured in each song on this PC. <see cref="Load()"/> fills it in: on, except for
     /// those who turned listening on before the app told them about this.

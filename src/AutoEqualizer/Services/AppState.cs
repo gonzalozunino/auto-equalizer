@@ -53,6 +53,8 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _listenToSongs;
     private SongEar _ear = new(EarStatus.Off);
     private bool _suggestEasing = true;
+    private BlindTest _easingTest = BlindTest.Empty;
+    private bool _canEaseAutomatically, _easeAutomatically;
     private bool _rememberSongs = true;
     private int _rememberedSongs;
     private SongFit _fit = SongFit.None;
@@ -134,7 +136,7 @@ public sealed class AppState : INotifyPropertyChanged
     {
         get
         {
-            var gains = _previewGains is null && _easing?.Ease is { } ease ? Gains.Zip(ease.Change, (gain, change) => gain + change).ToArray() : Gains;
+            var gains = _previewGains is null && _easing is { Blind: false, Ease: { } ease } ? Gains.Zip(ease.Change, (gain, change) => gain + change).ToArray() : Gains;
             gains = SessionInUse?.Apply(gains) ?? gains;
             return _previewGains is null && _songFix is { } fix ? fix.AtBands(gains) : gains;
         }
@@ -369,6 +371,15 @@ public sealed class AppState : INotifyPropertyChanged
 
     /// <summary>Keep what was measured in each song, and the user's answers, on this PC.</summary>
     public bool RememberSongs { get => _rememberSongs; set => Set(ref _rememberSongs, value); }
+
+    /// <summary>The blind test of easing the preset, as far as it got.</summary>
+    public BlindTest EasingTest { get => _easingTest; set => Set(ref _easingTest, value); }
+
+    /// <summary>The eased sound won this user's last blind test, so the app may do it without asking.</summary>
+    public bool CanEaseAutomatically { get => _canEaseAutomatically; set => Set(ref _canEaseAutomatically, value); }
+
+    /// <summary>The user turned that on. It counts only with <see cref="CanEaseAutomatically"/>.</summary>
+    public bool EaseAutomatically { get => _easeAutomatically; set => Set(ref _easeAutomatically, value); }
 
     public int RememberedSongs
     {

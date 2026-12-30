@@ -49,9 +49,21 @@ public partial class SongView : UserControl
     /// <summary>The zone the user is looking at, or -1.</summary>
     public int Zone => _hovered >= 0 ? _hovered : _focused;
 
+    /// <summary>The user wants to compare without knowing which sound is which.</summary>
+    public event EventHandler? BlindRequested;
+
+    /// <summary>The user turned easing by itself on or off.</summary>
+    public event Action<bool>? AutomaticChanged;
+
     /// <param name="remembers">The answers are kept for the next time the song plays.</param>
-    public void Show(SongEar ear, bool hasTrack, SongFit fit, bool remembers)
+    /// <param name="test">The blind test of easing.</param>
+    /// <param name="automatic">Easing by itself is on, or null if that isn't possible yet.</param>
+    public void Show(SongEar ear, bool hasTrack, SongFit fit, bool remembers, BlindTest test, bool? automatic)
     {
+        BlindLine.Visibility = Visible(automatic is null && fit.Kind == FitKind.Offer);
+        BlindDone.Text = test is { Done: > 0, IsOver: false } ? $", {test.Done} of {BlindTest.Rounds} songs done" : "";
+        Automatic.Visibility = Visible(automatic is not null && !fit.Blind && fit.Kind is FitKind.Offer or FitKind.Eased or FitKind.Kept);
+        AutomaticToggle.IsChecked = automatic == true;
         var ready = ear.Reading is not null;
         Interrupted.Visibility = Visible(ear.Status == EarStatus.Interrupted);
         Result.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
@@ -172,6 +184,8 @@ public partial class SongView : UserControl
         if (keyboard && next.IsVisible) next.Focus();
     }
 
+    private void OnBlind(object sender, RoutedEventArgs e) => BlindRequested?.Invoke(this, EventArgs.Empty);
+    private void OnAutomatic(object sender, RoutedEventArgs e) => AutomaticChanged?.Invoke(AutomaticToggle.IsChecked == true);
     private void OnRetry(object sender, RoutedEventArgs e) => Retried?.Invoke(this, EventArgs.Empty);
 
     private static Brush Frozen(Color color)

@@ -80,6 +80,9 @@
                             <TextBlock x:Name="Notice" Text="Same loudness" FontSize="13" VerticalAlignment="Center" Foreground="#B4B4C0" TextWrapping="Wrap"
                                        AutomationProperties.LiveSetting="Polite" />
                         </DockPanel>
+                        <TextBlock FontSize="13.5" Foreground="#C8C8D2" Margin="0,11,0,0">
+                            Not sure? <Hyperlink x:Name="BlindLink" Click="OnBlind" Foreground="#C9C9FF">Compare them blind</Hyperlink><Run x:Name="BlindDone" />
+                        </TextBlock>
                         <Border x:Name="Retune" Background="#2B2A3D" Padding="14,12" CornerRadius="10" Margin="0,14,0,0" Visibility="Collapsed">
                             <DockPanel>
                                 <ui:Button x:Name="CalibrateButton" DockPanel.Dock="Right" Content="Calibrate" Margin="14,0,0,0" Click="OnCalibrate" AutomationProperties.Name="Calibrate My Sound again" />

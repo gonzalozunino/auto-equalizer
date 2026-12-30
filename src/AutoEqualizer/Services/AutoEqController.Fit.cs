@@ -22,6 +22,9 @@ public sealed partial class AutoEqController
     /// <summary>The user already answered for the preset in use.</summary>
     private bool Answered => _choice is { } choice && (!_genreKnown || choice.Genre == _state.Genre);
 
+    /// <summary>The user let the app ease the preset by itself, and the eased sound won their blind test.</summary>
+    private bool EasesByItself => _state is { EaseAutomatically: true, CanEaseAutomatically: true };
+
     private void ForgetPlayback()
     {
         (_judged, _choice, _live) = (null, null, null);
@@ -72,7 +75,8 @@ public sealed partial class AutoEqController
     /// </summary>
     private void Judge(SongReading reading)
     {
-        if (reading.Seconds < GenreRange.SecondsNeeded || (_judged is not null && (Answered || reading.Seconds < 2 * _judged.Seconds))) return;
+        if (_comparing) return; // What is being compared must stay the same.
+        if (reading.Seconds < GenreRange.SecondsNeeded || (_judged is not null && (Answered || _state.Fit.Auto || reading.Seconds < 2 * _judged.Seconds))) return;
         (_judged, _judgedBefore) = (reading, false);
         Remember();
         RefreshFit();
@@ -86,6 +90,8 @@ public sealed partial class AutoEqController
             _memory.Set(track, new RememberedSong(_judged, _choice?.Choice, _choice?.Genre)
             {
                 Fixes = [.. _fixes.Values.Select(f => f.Fix).OfType<SongFix>()],
+                // Only the genre that was found: the preset in use may be another one.
+                Name = _genreKnown && _state.DetectedGenre is { } genre ? new SongName(track.Title, track.Artist, genre) : _memory.For(track)?.Name,
             });
             _state.RememberedSongs = _memory.Count;
             return true;
@@ -100,6 +106,9 @@ public sealed partial class AutoEqController
     private void SetGenreKnown(bool known)
     {
         _genreKnown = known;
+        // Its genre came after the song was measured.
+        if (known && _state.RememberSongs && _state.DetectedGenre is { } genre && _currentTrack is { } track &&
+            _memory.For(track) is { } song && song.Name?.Genre != genre) Remember();
         RefreshFit();
         GenreChecked?.Invoke();
     }
@@ -131,34 +140,44 @@ public sealed partial class AutoEqController
         var fit = ComparedFit();
         if (CurrentFix is not { } fix) return fit;
         // On top of a change that the user asked for, easing would take the same thing back twice. If it was there first, it stays.
-        return fit.Kind == FitKind.Eased ? fit with { Fix = fix.Label } : fit with { Kind = FitKind.Changed, Ease = null, Fix = fix.Label };
+        return fit is { Kind: FitKind.Eased, Auto: false } ? fit with { Fix = fix.Label }
+            : fit with { Kind = FitKind.Changed, Ease = null, Fix = fix.Label, Auto = false, Blind = false };
     }
 
     private SongFit ComparedFit()
     {
         if (!_state.ListenToSongs || _currentKey is null || !_genreKnown || _state.SpokenMode || _state.Ear.Reading is null) return SongFit.None;
-        if (_state is { GenreNotFound: true, AutoMode: true }) return _state.SuggestEasing ? new SongFit(FitKind.NoGenre) : SongFit.None;
+        if (_state is { GenreNotFound: true, AutoMode: true }) return Suggests ? new SongFit(FitKind.NoGenre) : SongFit.None;
         var genre = _state.Genre;
         if (_state.ActiveCustom is not null || _state.DetectedGenre != genre || GenreRange.For(genre) is null) return SongFit.None;
-        if (_judged is null) return _state.SuggestEasing ? new SongFit(FitKind.Early, genre) : SongFit.None;
-        var fit = SongFit.Of(genre, _state.GenrePresets.GainsFor(genre), _judged, _choice is { } c && c.Genre == genre ? c.Choice : null);
+        if (_judged is null) return Suggests ? new SongFit(FitKind.Early, genre) : SongFit.None;
+        EaseChoice? answer = _choice is { } c && c.Genre == genre ? c.Choice : null;
+        var fit = SongFit.Of(genre, _state.GenrePresets.GainsFor(genre), _judged, answer ?? (EasesByItself ? EaseChoice.Ease : null));
+        fit = fit with
+        {
+            Auto = answer is null && fit.Kind == FitKind.Eased,
+            Blind = answer is not null && fit.Kind is FitKind.Eased or FitKind.Kept && HidesPick,
+        };
         // Without suggestions, what was accepted before stays.
-        return _state.SuggestEasing || fit.Kind == FitKind.Eased ? fit : SongFit.None;
+        return Suggests || fit.Kind == FitKind.Eased ? fit : SongFit.None;
     }
 
     /// <summary>The user's answer to the offer, or null to take it back.</summary>
     public void AnswerOffer(EaseChoice? choice)
     {
         if (_state.Fit is not { Ease: not null, Genre: var genre }) return;
+        // Taking back what the app did by itself keeps the preset. Otherwise it would do it again.
+        if (choice is null && _state.Fit.Auto) choice = EaseChoice.Keep;
+        ShowPick();
         (_choice, _choiceBefore) = (choice is { } c ? (c, genre) : null, false);
         var saved = Remember();
         RefreshFit();
         // To hear it. If it can't be written now, A/B stays on and the status says why.
         if (choice == EaseChoice.Ease && _state.Bypassed && !SetBypass(false)) return;
         if (!saved) SetStatusUnlessInCall("Couldn't save this for next time. It works for now.");
-        else SetStatusUnlessInCall(choice switch
+        else SetStatusUnlessInCall(_state.Fit.Kind switch
         {
-            EaseChoice.Ease => $"{genre.DisplayName()} preset, eased for this song.",
+            FitKind.Eased => $"{genre.DisplayName()} preset, eased for this song.",
             _ => $"{genre.DisplayName()} preset, as it is.",
         });
     }
@@ -168,6 +187,7 @@ public sealed partial class AutoEqController
     {
         try
         {
+            _blind.ForgetSongs();
             _memory.Clear();
         }
         catch (Exception ex)

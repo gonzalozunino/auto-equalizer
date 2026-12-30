@@ -68,12 +68,16 @@ those totals, the genre, whether you eased the preset and what you changed for t
 plays, it starts from there. **Forget all** in the same place deletes them, with the changes you accepted. If you turned on
 listening before this option existed, it starts off. With the option off, nothing new is saved and what was saved isn't used.
 
+The blind test keeps your answers and, only while **Remember songs on this PC** is on, the title and artist of the songs you
+compared, so that a song doesn't count twice. **Forget all** removes those names and leaves the answers.
+
 Turn any of this off in **Settings → Playback → Song listening**.
 
 ## What is kept on your computer
 
 Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC and is never uploaded:
 
+- `blind-tests.json`: your answers in the blind tests, with the songs' names only if you remember songs.
 - `genre-cache.json`: songs already looked up and the genre found, so the same song isn't asked twice.
 - `genre-choices.json`: the genres you set by hand for a song or an artist. Those songs aren't looked up online.
 - `genre-presets.json`: your changes to the sound of a genre.

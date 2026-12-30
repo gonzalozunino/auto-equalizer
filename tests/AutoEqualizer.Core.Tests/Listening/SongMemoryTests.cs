@@ -55,6 +55,17 @@ public sealed class SongMemoryTests : IDisposable
         Assert.Null(song.Choice);
     }
 
+    [Fact]
+    public void Lists_the_latest_songs_with_their_names()
+    {
+        var memory = new SongMemory(File);
+        memory.Set(Song("First"), new RememberedSong(Reading) { Name = new SongName("First", "The Night Trams", Genre.Rock) });
+        memory.Set(Song("Second"), new RememberedSong(Reading));
+        memory = new SongMemory(File);
+        Assert.Equal([SongMemory.Key(Song("Second")), SongMemory.Key(Song("First"))], memory.Latest.Select(s => s.Key));
+        Assert.Equal([null, new SongName("First", "The Night Trams", Genre.Rock)], memory.Latest.Select(s => s.Song.Name));
+    }
+
     [Theory]
     [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[[90,3,1.4]]}}""")] // Raises.
     [InlineData("""{"Preset":"Rock","Low":{"Topic":"Boomy","Filters":[[90,-20,1.4]]}}""")]

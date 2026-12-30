@@ -103,9 +103,12 @@ public partial class MainWindow : FluentWindow
         WhyPanel.Song.TurnedOn += (_, _) => _state.ListenToSongs = true;
         WhyPanel.Song.Retried += (_, _) => _controller.ListenAgain();
         WhyPanel.Song.Answered += choice => _controller.AnswerOffer(choice);
+        WhyPanel.Song.BlindRequested += (_, _) => OpenEasingTest();
+        WhyPanel.Song.AutomaticChanged += on => _state.EaseAutomatically = on;
         WhyPanel.Song.ZoneChanged += (_, _) => ShowSongInGraph();
         controller.LayersChanged += (_, _) => RefreshWhy();
         RefreshSongButton();
+        RefreshEasingTest();
         state.PropertyChanged += OnStateChanged;
         state.Customs.CollectionChanged += (_, _) => RebuildCustomTiles();
         RebuildCustomTiles();
@@ -680,6 +683,13 @@ public partial class MainWindow : FluentWindow
                 RefreshWhy();
                 UpdateComparison();
                 break;
+            case nameof(AppState.EasingTest):
+            case nameof(AppState.CanEaseAutomatically):
+            case nameof(AppState.EaseAutomatically):
+            case nameof(AppState.ListenToSongs):
+                RefreshSong();
+                RefreshEasingTest();
+                break;
             case nameof(AppState.Easing):
             case nameof(AppState.Fix):
             case nameof(AppState.PreviewGains):
@@ -692,6 +702,7 @@ public partial class MainWindow : FluentWindow
                 RefreshSongButton();
                 break;
             case nameof(AppState.AudioContext):
+                RefreshEasingTest();
                 AssistantButton.IsEnabled = !_state.InCall && !_isEditorOpen;
                 RefreshSongButton();
                 RefreshCalibration();
@@ -699,6 +710,7 @@ public partial class MainWindow : FluentWindow
                 break;
             case nameof(AppState.ApoState):
             case nameof(AppState.Output):
+                RefreshEasingTest();
                 _dnaChanges.Cancel();
                 RefreshApoBanner();
                 RefreshCalibration();
@@ -931,7 +943,8 @@ public partial class MainWindow : FluentWindow
     private void RefreshSong()
     {
         if (WhyPanel is not { IsOpen: true, ShowsSong: true }) return;
-        WhyPanel.Song.Show(_state.Ear, _state.HasTrack, _state.Fit, _state.RememberSongs);
+        WhyPanel.Song.Show(_state.Ear, _state.HasTrack, _state.Fit, _state.RememberSongs, _state.EasingTest,
+            _state.CanEaseAutomatically ? _state.EaseAutomatically : null);
         ShowSongInGraph();
     }
 
@@ -984,12 +997,13 @@ public partial class MainWindow : FluentWindow
         DnaToolbar.Visibility = show && !why ? Visibility.Visible : Visibility.Collapsed;
         var session = _state.SessionInUse != null;
         SessionLegend.Visibility = session && !show && !why ? Visibility.Visible : Visibility.Collapsed;
-        var changed = (_state.Easing ?? (object?)_state.Fix) != null && !session && !show && _state.PreviewGains is null;
+        var easing = _state.Easing is { Blind: false } shown ? shown : null; // A blind pick isn't told until the test ends.
+        var changed = (easing ?? (object?)_state.Fix) != null && !session && !show && _state.PreviewGains is null;
         EaseLegend.Visibility = changed && !why ? Visibility.Visible : Visibility.Collapsed;
         if (changed)
         {
-            EaseChanges.Text = string.Join(" · ", new[] { _state.Easing?.Changes(" · "), _state.Fix?.Label }.Where(t => t is not null));
-            var song = _state.EasingIsPrevious || _state.FixIsPrevious ? "the last song" : "this song";
+            EaseChanges.Text = string.Join(" · ", new[] { easing?.Changes(" · "), _state.Fix?.Label }.Where(t => t is not null));
+            var song = (easing is not null && _state.EasingIsPrevious) || _state.FixIsPrevious ? "the last song" : "this song";
             EaseName.Text = _state.Fix is null ? $"Eased for {song}" : $"Changed for {song}";
         }
         // Without the comparison, only the session: the changes for this output would need explaining.

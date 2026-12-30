@@ -14,7 +14,13 @@ public sealed record RememberedSong(SongReading Reading, EaseChoice? Choice = nu
 {
     /// <summary>What the user asked Sound Assistant to change in it, at most once for each preset.</summary>
     public IReadOnlyList<SongFix> Fixes { get; init; } = [];
+
+    /// <summary>The song as the player shows it, and the genre it was compared with. Null if that isn't known.</summary>
+    public SongName? Name { get; init; }
 }
+
+/// <summary>What it takes to show a remembered song and compare it again while another one plays.</summary>
+public sealed record SongName(string Title, string Artist, Genre Genre);
 
 /// <summary>
 /// Remembers what the app measured in each song, so next time it knows it from the start. It holds names and totals, never
@@ -39,6 +45,9 @@ public sealed class SongMemory
     }
 
     public int Count => _songs.Count;
+
+    /// <summary>The songs, those that were measured or answered last first.</summary>
+    public IEnumerable<(string Key, RememberedSong Song)> Latest => Enumerable.Reverse(_songs).Select(s => (s.Key, s.Value));
 
     public RememberedSong? For(TrackInfo track)
     {
@@ -70,7 +79,7 @@ public sealed class SongMemory
     }
 
     /// <summary>Another album is another recording.</summary>
-    private static string Key(TrackInfo track) => $"{track.CacheKey}|{track.Album.Trim().ToLowerInvariant()}";
+    public static string Key(TrackInfo track) => $"{track.CacheKey}|{track.Album.Trim().ToLowerInvariant()}";
 
     private void Save(List<KeyValuePair<string, RememberedSong>> songs)
     {
@@ -79,12 +88,13 @@ public sealed class SongMemory
     }
 
     private sealed record Data(string? Song, double[]? Bands, double[]? Zones, double Peaks, double? Contrast, double Seconds, string? Choice, string? Genre,
-        double[]? Detail = null, FixData?[]? Fixes = null)
+        double[]? Detail = null, FixData?[]? Fixes = null, string? Title = null, string? Artist = null, string? Heard = null)
     {
         public static Data From(string key, RememberedSong song) => new(key, Round(song.Reading.Bands), Round(song.Reading.Zones),
             Math.Round(song.Reading.PeakOverLoudness, 1), song.Reading.Contrast is { } c ? Math.Round(c, 1) : null,
             Math.Round(song.Reading.Seconds), song.Choice?.ToString(), song.Genre?.ToString(),
-            song.Reading.Detail is { } detail ? Round(detail) : null, song.Fixes.Count > 0 ? [.. song.Fixes.Select(FixData.From)] : null);
+            song.Reading.Detail is { } detail ? Round(detail) : null, song.Fixes.Count > 0 ? [.. song.Fixes.Select(FixData.From)] : null,
+            song.Name?.Title, song.Name?.Artist, song.Name?.Genre.ToString());
 
         /// <summary>Null if the file was damaged or edited into something that can't be used.</summary>
         public RememberedSong? Read()
@@ -97,6 +107,8 @@ public sealed class SongMemory
             return new RememberedSong(new SongReading(Bands, Zones, Peaks, Contrast, Seconds) { Detail = detail }, choice, genre)
             {
                 Fixes = [.. (Fixes ?? []).Select(f => f?.Read()).OfType<SongFix>().DistinctBy(f => f.Preset)],
+                Name = !string.IsNullOrEmpty(Title) && Enum.TryParse<Genre>(Heard, out var heard) && Enum.IsDefined(heard)
+                    ? new SongName(Title, Artist ?? "", heard) : null,
             };
         }
 

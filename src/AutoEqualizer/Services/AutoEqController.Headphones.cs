@@ -89,11 +89,7 @@ public sealed partial class AutoEqController
     {
         if (!CanCorrectHeadphones) return false;
         BeginComparing();
-        var (play, other) = (Side(after ? candidate : null), Side(after ? null : candidate));
-        // Neither side goes over what it plays with outside this window.
-        double Loudness((EqPreset Bands, ParametricEq? Filters, double Preamp) side) => side.Bands.LoudnessWith(side.Filters) + side.Preamp;
-        var cut = play.Bands.PreampWith(play.Filters) - play.Preamp + Math.Max(0, Loudness(play) - Loudness(other));
-        return _apo.Apply(play.Bands, "Headphone correction", cut, play.Filters);
+        return PlayMatched(Side(after ? candidate : null), Side(after ? null : candidate), "Headphone correction");
     }
 
     /// <summary>How many dB quieter the music plays with the correction, because its boosts need room.</summary>
