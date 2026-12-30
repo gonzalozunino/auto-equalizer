@@ -12,13 +12,15 @@ public partial class MainWindow
     {
         var (test, can) = (_state.EasingTest, _state.CanEaseAutomatically);
         EaseAutomaticallyToggle.Visibility = can ? Visibility.Visible : Visibility.Collapsed;
-        EasingTestInfo.Text = (can, test) switch
+        var done = $"{test.Done} {(test.Done == 1 ? "song" : "songs")} done.";
+        EasingTestInfo.Text = test.Verdict switch
         {
-            (true, { IsOver: true }) => $"The eased sound won {test.Won} of {BlindTest.Rounds} in your blind test.",
-            (true, { Done: 0 }) => "The eased sound won your last blind test.",
-            (true, _) => $"The eased sound won your last blind test. New one: {test.Done} of {BlindTest.Rounds} songs done.",
-            (_, { IsOver: true }) => $"The eased sound won {test.Won} of {BlindTest.Rounds} in your blind test. It needs {BlindTest.Needed}, so it keeps asking.",
-            _ => $"Unlocks when the eased sound wins {BlindTest.Needed} of {BlindTest.Rounds} songs in your blind test.{(test.Done > 0 ? $" {test.Done} done." : "")}",
+            Verdict.Change => "You preferred the eased sound in your blind test.",
+            Verdict.Original => "You preferred the presets as they are in your blind test, so it keeps asking.",
+            Verdict.NoDifference => "You heard no clear difference in your blind test, so it keeps asking.",
+            Verdict.NoPreference => "You had no clear preference in your blind test, so it keeps asking.",
+            _ when can => $"You preferred the eased sound in your last blind test.{(test.Done > 0 ? $" New one: {done}" : "")}",
+            _ => $"Unlocks if you prefer the eased sound in a blind test, one round per song.{(test.Done > 0 ? $" {done}" : "")}",
         };
         EasingTestButton.Content = test.IsOver ? "See result" : test.Done > 0 ? "Continue test" : can ? "Test again" : "Start test";
         EasingTestButton.IsEnabled = _state.ListenToSongs && _controller.CanCalibrate;

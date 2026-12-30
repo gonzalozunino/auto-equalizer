@@ -162,7 +162,14 @@ public partial class HeadphonesWindow
     private void ShowBlind()
     {
         var test = _controller.HeadphoneTest(_candidate);
-        BlindDone.Text = test.IsOver ? $", won {test.Won} of {BlindTest.Rounds}" : test.Done > 0 ? $", {test.Done} of {BlindTest.Rounds} rounds done" : "";
+        BlindDone.Text = test.Verdict switch
+        {
+            Verdict.Change => ", you prefer the correction",
+            Verdict.Original => ", you prefer the original",
+            Verdict.NoDifference => ", no clear difference",
+            Verdict.NoPreference => ", no clear preference",
+            _ => test.Done > 0 ? $", {test.Done} {(test.Done == 1 ? "round" : "rounds")} done" : "",
+        };
     }
 
     private void OnBlind(object sender, RoutedEventArgs e)
@@ -171,6 +178,7 @@ public partial class HeadphonesWindow
         _preview.Cancel();
         new BlindTestWindow(_state, _controller, _candidate) { Owner = this }.ShowDialog();
         if (_closed) return; // The output changed or a call started.
+        ShowUse(); // Its result can turn the correction on or off.
         ShowBlind();
         _preview.RunNow();
     }

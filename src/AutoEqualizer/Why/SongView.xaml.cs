@@ -61,7 +61,7 @@ public partial class SongView : UserControl
     public void Show(SongEar ear, bool hasTrack, SongFit fit, bool remembers, BlindTest test, bool? automatic)
     {
         BlindLine.Visibility = Visible(automatic is null && fit.Kind == FitKind.Offer);
-        BlindDone.Text = test is { Done: > 0, IsOver: false } ? $", {test.Done} of {BlindTest.Rounds} songs done" : "";
+        BlindDone.Text = test is { Done: > 0, IsOver: false } ? $", {test.Done} {(test.Done == 1 ? "song" : "songs")} done" : "";
         Automatic.Visibility = Visible(automatic is not null && !fit.Blind && fit.Kind is FitKind.Offer or FitKind.Eased or FitKind.Kept);
         _syncing = true;
         AutomaticToggle.IsChecked = automatic == true;

@@ -12,41 +12,88 @@ public sealed class BlindTestTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    private static void Finish(BlindTests tests, int won, BlindAnswer rest = BlindAnswer.CantTell)
+    /// <summary>C is the change, O the original and - "Can't tell".</summary>
+    private static BlindAnswer[] Votes(string votes) =>
+        [.. votes.Select(v => v switch { 'C' => BlindAnswer.Change, 'O' => BlindAnswer.Original, _ => BlindAnswer.CantTell })];
+
+    private static void Add(BlindTests tests, string votes, string of = Of)
     {
-        for (var i = tests.For(Of).Done; i < BlindTest.Rounds; i++) tests.Add(Of, i < won ? BlindAnswer.Change : rest, $"song {i}", write: true);
+        foreach (var vote in Votes(votes)) tests.Add(of, vote, $"song {tests.For(of).Done}", write: true);
     }
 
     [Theory]
-    [InlineData(14, 17)]
-    [InlineData(15, 48)]
-    [InlineData(16, 170)]
-    [InlineData(17, 780)]
-    [InlineData(18, 5000)]
-    [InlineData(20, 1000000)]
-    public void Tells_how_often_guessing_does_it(int wins, int oneIn) => Assert.Equal(oneIn, BlindTest.OneIn(wins));
+    [InlineData("", Verdict.Open)]
+    [InlineData("CCCCC", Verdict.Open)]
+    [InlineData("CCCCCC", Verdict.Change)]
+    [InlineData("OOOOOO", Verdict.Original)]
+    [InlineData("---", Verdict.NoDifference)]
+    [InlineData("CC---", Verdict.NoDifference)]
+    [InlineData("CO", Verdict.Open)] // At least three rounds.
+    [InlineData("COC", Verdict.NoPreference)]
+    [InlineData("CCCCCO", Verdict.NoPreference)]
+    [InlineData("CCC-", Verdict.Open)] // It may be that they can't hear it.
+    [InlineData("CCC-C", Verdict.NoPreference)]
+    [InlineData("CCCC--", Verdict.NoPreference)] // Six rounds at most.
+    public void Recommends_only_with_six_of_six(string votes, Verdict verdict) => Assert.Equal(verdict, BlindRules.Recommend.Of(Votes(votes)));
 
     [Theory]
-    [InlineData(14, false)]
-    [InlineData(15, true)]
-    public void Needs_fifteen_wins(int won, bool passed)
+    [InlineData("CCCCC", Verdict.Open)]
+    [InlineData("CCCCCC", Verdict.Change)]
+    [InlineData("OOOOOO", Verdict.Original)]
+    [InlineData("CCOCCC", Verdict.Open)]
+    [InlineData("-CCCCCC", Verdict.Open)] // Six in a row later isn't six of six.
+    [InlineData("CCOCCCCCC", Verdict.Open)]
+    [InlineData("CCOCCCCCCC", Verdict.Change)]
+    [InlineData("OO-OOOOOOO", Verdict.Original)]
+    [InlineData("CCOO", Verdict.NoPreference)]
+    [InlineData("CCCCCOO", Verdict.NoPreference)]
+    [InlineData("CO-", Verdict.Open)]
+    [InlineData("CO---", Verdict.NoDifference)]
+    [InlineData("---", Verdict.NoDifference)]
+    public void Automates_with_six_of_six_or_nine_of_ten(string votes, Verdict verdict) => Assert.Equal(verdict, BlindRules.Automate.Of(Votes(votes)));
+
+    [Fact]
+    public void Tells_how_often_guessing_does_it()
     {
-        var tests = new BlindTests(File);
-        Finish(tests, won);
-        Assert.Equal(passed, tests.Passed(Of));
-        Assert.Equal(won, tests.For(Of).Won);
-        Assert.Equal(0, tests.For(Of).Lost); // "Can't tell" is nobody's win.
-        tests.Add(Of, BlindAnswer.Change); // Too late.
-        Assert.Equal(BlindTest.Rounds, tests.For(Of).Done);
+        foreach (var rules in new[] { BlindRules.Recommend, BlindRules.Automate })
+        {
+            double Chance(BlindAnswer[] answers) => rules.Of(answers) switch
+            {
+                Verdict.Change => 1,
+                Verdict.Open => (Chance([.. answers, BlindAnswer.Change]) + Chance([.. answers, BlindAnswer.Original])) / 2,
+                _ => 0,
+            };
+            Assert.Equal(rules.OneIn, 1 / Chance([]), 0.5);
+        }
     }
 
     [Fact]
-    public void Fifteen_early_wins_are_not_enough()
+    public void Always_ends_in_the_rounds_it_promises()
     {
-        var tests = new BlindTests();
-        for (var i = 0; i < 19; i++) tests.Add(Of, BlindAnswer.Change);
-        Assert.False(tests.Passed(Of));
-        Assert.False(tests.For(Of).Passed);
+        foreach (var rules in new[] { BlindRules.Recommend, BlindRules.Automate })
+        {
+            var random = new Random(3);
+            for (var i = 0; i < 5000; i++)
+            {
+                var answers = new List<BlindAnswer>();
+                while (rules.Of(answers) == Verdict.Open) answers.Add((BlindAnswer)random.Next(3));
+                Assert.InRange(answers.Count, 3, rules.Most);
+            }
+        }
+    }
+
+    [Fact]
+    public void Each_test_has_its_rules_and_takes_no_more_answers()
+    {
+        var tests = new BlindTests(File);
+        Add(tests, "CCOCCC");
+        Add(tests, "CCOCCC", "headphones:x:100");
+        Assert.False(tests.For(Of).IsOver);
+        Assert.Equal((5, 1), (tests.For(Of).Won, tests.For(Of).Lost));
+        Assert.Equal(3, tests.For("headphones:x:100").Done);
+        Add(tests, "CCCCCC");
+        Assert.True(tests.Passed(Of));
+        Assert.Equal(10, tests.For(Of).Done);
     }
 
     [Fact]
@@ -61,16 +108,17 @@ public sealed class BlindTestTests : IDisposable
         Assert.True(tests.Has(Of, "a"));
         Assert.False(tests.Has("headphones:x:100", "a"));
 
-        Finish(tests, 19);
+        Add(tests, "CCCCCCCCC");
         Assert.True(tests.Passed(Of));
         tests.Restart(Of);
         tests = new BlindTests(File);
         Assert.Equal(0, tests.For(Of).Done);
         Assert.False(tests.Has(Of, "a"));
         Assert.True(tests.Passed(Of));
-        Finish(tests, 5, BlindAnswer.Original);
+        Add(tests, "CC");
+        Assert.True(tests.Passed(Of)); // Until the new one ends.
+        Add(tests, "OO");
         Assert.False(new BlindTests(File).Passed(Of));
-        Assert.Equal(15, tests.For(Of).Lost);
     }
 
     [Fact]
@@ -103,7 +151,7 @@ public sealed class BlindTestTests : IDisposable
     [Fact]
     public void Claiming_a_pass_that_the_answers_deny_doesnt_work()
     {
-        var answers = string.Join(",", Enumerable.Repeat("\"CantTell\"", 20));
+        var answers = string.Join(",", Enumerable.Repeat("\"CantTell\"", 3));
         System.IO.File.WriteAllText(File, $$"""[{"Of":"easing","Answers":[{{answers}}],"Passed":true}]""");
         Assert.False(new BlindTests(File).Passed(Of));
     }
@@ -121,14 +169,9 @@ public sealed class BlindTestTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_round_needs_both_and_knows_the_letters(bool changeIsA)
+    public void A_round_knows_the_letters(bool changeIsA)
     {
         var round = new BlindRound(changeIsA);
-        round.Listen(true);
-        round.Listen(true);
-        Assert.False(round.CanAnswer);
-        round.Listen(false);
-        Assert.True(round.CanAnswer);
         Assert.Equal(changeIsA, round.HasChange(true));
         Assert.Equal(!changeIsA, round.HasChange(false));
         Assert.Equal(BlindAnswer.Change, round.Answer(changeIsA));

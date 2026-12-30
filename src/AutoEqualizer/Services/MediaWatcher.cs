@@ -62,6 +62,32 @@ public sealed class MediaWatcher : IDisposable
         _ = RefreshAsync();
     }
 
+    /// <summary>Where the song is and how long it lasts, or null if the player doesn't say or can't jump to a point.</summary>
+    public (TimeSpan Position, TimeSpan End)? Position()
+    {
+        try
+        {
+            if (_session is not { } session || session.GetPlaybackInfo() is not { } info || !info.Controls.IsPlaybackPositionEnabled) return null;
+            var line = session.GetTimelineProperties();
+            if (line is null || line.EndTime <= TimeSpan.Zero) return null;
+            // Players say it now and then, not all the time.
+            var since = DateTimeOffset.Now - line.LastUpdatedTime;
+            var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var now = playing && since > TimeSpan.Zero && since < line.EndTime ? line.Position + since : line.Position;
+            return (now < line.EndTime ? now : line.EndTime, line.EndTime);
+        }
+        catch (Exception)
+        {
+            return null; // The player closed.
+        }
+    }
+
+    public async Task<bool> JumpAsync(TimeSpan position)
+    {
+        try { return _session is { } session && await session.TryChangePlaybackPositionAsync(position.Ticks); }
+        catch (Exception) { return false; }
+    }
+
     private static bool IsSpotify(GlobalSystemMediaTransportControlsSession s) =>
         s.SourceAppUserModelId?.Contains("spotify", StringComparison.OrdinalIgnoreCase) == true;
 

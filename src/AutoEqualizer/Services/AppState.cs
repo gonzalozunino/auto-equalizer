@@ -53,7 +53,7 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _listenToSongs;
     private SongEar _ear = new(EarStatus.Off);
     private bool _suggestEasing = true;
-    private BlindTest _easingTest = BlindTest.Empty;
+    private BlindTest _easingTest = new([], BlindRules.Automate);
     private bool _canEaseAutomatically, _easeAutomatically;
     private bool _rememberSongs = true;
     private int _rememberedSongs;

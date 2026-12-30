@@ -12,7 +12,8 @@ internal sealed class ReferencePlayer(Guid endpoint, Action failed) : IDisposabl
     private MMDevice? _device;
     private WasapiOut? _output;
 
-    public bool Play(EqPreset preset, double cut, bool restart)
+    /// <param name="preset">What is applied to the passage itself, or null to leave that to Equalizer APO.</param>
+    public bool Play(EqPreset? preset, double cut, bool restart)
     {
         try
         {
@@ -30,7 +31,8 @@ internal sealed class ReferencePlayer(Guid endpoint, Action failed) : IDisposabl
                 _output.PlaybackStopped += OnStopped;
                 _output.Play();
             }
-            _loop.Apply(preset, cut, restart);
+            if (preset is null) _loop.Restart();
+            else _loop.Apply(preset, cut, restart);
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

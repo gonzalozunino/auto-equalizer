@@ -10,62 +10,114 @@ public enum BlindAnswer
     CantTell,
 }
 
-/// <summary>The answers so far to a blind comparison between a sound with a change and the same sound without it.</summary>
-public sealed record BlindTest(IReadOnlyList<BlindAnswer> Answers)
+public enum Verdict
 {
-    /// <summary>
-    /// Fixed beforehand, with the result shown only at the end: stopping when it looks good would let chance win more often.
-    /// </summary>
-    public const int Rounds = 20;
+    /// <summary>It goes on.</summary>
+    Open,
+    Change,
+    Original,
+    /// <summary>The user couldn't tell them apart several times in a row.</summary>
+    NoDifference,
+    /// <summary>Neither side can win anymore.</summary>
+    NoPreference,
+}
 
-    /// <summary>The rounds that one side has to win. Guessing gets this far about 1 time in 48.</summary>
-    public const int Needed = 15;
+/// <summary>
+/// When a blind comparison has enough to decide. The rules are fixed beforehand and the score is shown only at the end:
+/// stopping when it looks good would let chance win more often.
+/// </summary>
+public abstract class BlindRules
+{
+    /// <summary>To recommend something the user can hear and take back: 6 of 6. From 3 rounds to 6.</summary>
+    public static BlindRules Recommend { get; } = new Unanimous();
 
-    public static BlindTest Empty { get; } = new([]);
+    /// <summary>To let the app decide by itself in other songs: 6 of the first 6, or else 9 of 10. Up to 10 rounds.</summary>
+    public static BlindRules Automate { get; } = new Majority();
 
+    /// <summary>The rounds that decide if every answer goes the same way.</summary>
+    public const int Sure = 6;
+    /// <summary>No comparison is longer than this.</summary>
+    public const int Longest = 10;
+    /// <summary>This many "Can't tell" in a row end it.</summary>
+    public const int Alike = 3;
+
+    /// <summary>The rounds it can take.</summary>
+    public abstract int Most { get; }
+
+    /// <summary>Guessing every round makes a given side win about one time in this many.</summary>
+    public abstract int OneIn { get; }
+
+    /// <summary>The verdict after exactly these answers.</summary>
+    protected abstract Verdict Decide(int change, int original, int done);
+
+    public Verdict Of(IReadOnlyList<BlindAnswer> answers)
+    {
+        int change = 0, original = 0, alike = 0;
+        for (var done = 1; done <= answers.Count; done++)
+        {
+            var answer = answers[done - 1];
+            if (answer == BlindAnswer.Change) change++;
+            else if (answer == BlindAnswer.Original) original++;
+            alike = answer == BlindAnswer.CantTell ? alike + 1 : 0;
+            if (alike == Alike) return Verdict.NoDifference;
+            var verdict = Decide(change, original, done);
+            // After a "Can't tell", the next answers can still show that there's no difference to hear.
+            if (verdict == Verdict.NoPreference && alike > 0 && done < Most) continue;
+            if (verdict != Verdict.Open) return verdict;
+        }
+        return Verdict.Open;
+    }
+
+    private sealed class Unanimous : BlindRules
+    {
+        private const int Fewest = 3;
+
+        public override int Most => Sure;
+        public override int OneIn => 64;
+
+        protected override Verdict Decide(int change, int original, int done) =>
+            change == Sure ? Verdict.Change
+            : original == Sure ? Verdict.Original
+            : done >= Fewest && change < done && original < done ? Verdict.NoPreference
+            : Verdict.Open;
+    }
+
+    private sealed class Majority : BlindRules
+    {
+        private const int Enough = 9;
+
+        public override int Most => Longest;
+        public override int OneIn => 47;
+
+        protected override Verdict Decide(int change, int original, int done) =>
+            Wins(change, done) ? Verdict.Change
+            : Wins(original, done) ? Verdict.Original
+            : done - change > Most - Enough && done - original > Most - Enough ? Verdict.NoPreference
+            : Verdict.Open;
+
+        private bool Wins(int votes, int done) => (done == Sure && votes == Sure) || (done == Most && votes >= Enough);
+    }
+}
+
+/// <summary>The answers so far to a blind comparison between a sound with a change and the same sound without it.</summary>
+public sealed record BlindTest(IReadOnlyList<BlindAnswer> Answers, BlindRules Rules)
+{
     public int Done => Answers.Count;
-    public bool IsOver => Done >= Rounds;
+    public Verdict Verdict { get; } = Rules.Of(Answers);
+    public bool IsOver => Verdict != Verdict.Open;
+    public bool Passed => Verdict == Verdict.Change;
 
     /// <summary>"Can't tell" isn't a win for any side.</summary>
     public int Won => Answers.Count(a => a == BlindAnswer.Change);
     public int Lost => Answers.Count(a => a == BlindAnswer.Original);
-
-    public bool Passed => IsOver && Won >= Needed;
-
-    /// <summary>Guessing every round wins this many or more only one time in this many, rounded to two figures.</summary>
-    public static int OneIn(int wins)
-    {
-        double ways = 1, total = 0;
-        for (var k = 0; k <= Rounds; k++)
-        {
-            if (k >= wins) total += ways;
-            ways = ways * (Rounds - k) / (k + 1);
-        }
-        var odds = Math.Pow(2, Rounds) / total;
-        var step = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(odds)) - 1));
-        return (int)(Math.Round(odds / step) * step);
-    }
 }
 
-/// <summary>One round: which letter has the change, and what the user has listened to.</summary>
+/// <summary>One round: which letter has the change.</summary>
 public sealed class BlindRound(bool changeIsA)
 {
-    private bool _heardA, _heardB;
-
     public BlindRound(Random random) : this(random.Next(2) == 0) { }
 
-    public bool CanAnswer => _heardA && _heardB;
-
-    public bool Heard(bool a) => a ? _heardA : _heardB;
-
     public bool HasChange(bool a) => a == changeIsA;
-
-    /// <summary>The user listened to one letter.</summary>
-    public void Listen(bool a)
-    {
-        if (a) _heardA = true;
-        else _heardB = true;
-    }
 
     /// <param name="a">The letter that sounded better, or null if the user can't tell.</param>
     public BlindAnswer Answer(bool? a) =>
@@ -73,7 +125,8 @@ public sealed class BlindRound(bool changeIsA)
 }
 
 /// <summary>
-/// Keeps the blind tests on this PC, so one can go on another day. If a change can't be saved, it throws and nothing changes.
+/// Keeps the blind tests on this PC, so one can go on another day. Only these: what My Sound learns from and the choices made
+/// for a song have their own files, so one kind of answer never counts as another. If a change can't be saved, it throws and nothing changes.
 /// </summary>
 public sealed class BlindTests
 {
@@ -96,7 +149,9 @@ public sealed class BlindTests
             if (data?.Read() is { } entry && _tests.All(t => t.Of != entry.Of)) _tests.Add(entry);
     }
 
-    public BlindTest For(string of) => new(Find(of)?.Answers ?? []);
+    public BlindTest For(string of) => new(Find(of)?.Answers ?? [], RulesFor(of));
+
+    private static BlindRules RulesFor(string of) => of == Easing ? BlindRules.Automate : BlindRules.Recommend;
 
     /// <summary>The change won the last test that was finished.</summary>
     public bool Passed(string of) => Find(of)?.Passed == true;
@@ -110,9 +165,9 @@ public sealed class BlindTests
     public void Add(string of, BlindAnswer answer, string? song = null, bool write = false)
     {
         var entry = Find(of) ?? new Entry(of, [], [], false);
-        if (entry.Answers.Count >= BlindTest.Rounds) return;
+        if (For(of).IsOver) return;
         var answers = entry.Answers.Append(answer).ToArray();
-        var test = new BlindTest(answers);
+        var test = new BlindTest(answers, RulesFor(of));
         Save(entry with
         {
             Answers = answers,
@@ -168,15 +223,15 @@ public sealed class BlindTests
         /// <summary>Null if the file was damaged or edited into something that can't be used.</summary>
         public Entry? Read()
         {
-            if (string.IsNullOrEmpty(Of) || Answers is not { Length: <= BlindTest.Rounds }) return null;
+            if (string.IsNullOrEmpty(Of) || Answers is not { Length: <= BlindRules.Longest }) return null;
             var answers = new List<BlindAnswer>();
             foreach (var text in Answers)
             {
                 if (!Enum.TryParse<BlindAnswer>(text, out var answer) || !Enum.IsDefined(answer)) return null;
                 answers.Add(answer);
             }
-            var test = new BlindTest(answers);
-            return new Entry(Of, answers, [.. (Songs ?? []).OfType<string>().Take(BlindTest.Rounds)], test.IsOver ? test.Passed : Passed);
+            var test = new BlindTest(answers, RulesFor(Of));
+            return new Entry(Of, answers, [.. (Songs ?? []).OfType<string>().Take(BlindRules.Longest)], test.IsOver ? test.Passed : Passed);
         }
     }
 }

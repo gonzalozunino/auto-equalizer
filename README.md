@@ -32,8 +32,9 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - **See what's in each song.** Optional: AutoEqualizer listens to your music app, on your PC only, and shows how much bass,
   mids and treble the song has next to typical music, before the equalizer. If a song already has much more deep bass than
   others of its genre, it offers to ease the preset for that song. The audio is never recorded or sent.
-- **Blind tests.** Not sure a change is better? Compare the two sounds without knowing which is which, at the same loudness. If the
-  eased sound wins 15 of 20 songs, you can let AutoEqualizer ease presets by itself, always telling you and with Undo.
+- **Blind tests.** Not sure a change is better? Compare the two sounds without knowing which is which, at the same loudness. It
+  repeats the same four seconds and stops when your preference is clear: 3 to 6 rounds for headphones, up to 10 songs for the
+  presets. If you prefer the eased sound, you can let AutoEqualizer ease presets by itself, always telling you and with Undo.
 - **Ask why a song sounds that way.** “Why does this sound boomy?” tells you what comes from the song and what from the preset, and
   offers a precise fix for that song only. See **Sound Assistant** below.
 - **Headphone correction.** If your headphones are one of the more than 6,000 models that someone measured, AutoEqualizer offers to fix what
@@ -69,7 +70,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
 - After a minute of a song, **What's in this song** can offer to ease the preset. Your answer is kept for the next time;
   turn that off or forget it all in **Settings → Playback → Song listening**.
 - **Compare them blind** next to that offer opens the blind test, one round for each song. Close it any time: it continues where
-  you left it, also from **Ease presets automatically** in Settings. The headphone correction has its own test, with any song.
+  you left it, also from **Ease presets automatically** in Settings. The headphone correction has its own test, with any song or
+  with the app's own sample if nothing plays. If your music app can't jump back, the song just goes on while you compare.
 - **A/B** in the title bar plays the original sound at a similar volume. Click it again to go back to your EQ. It's also
   in the tray menu and in the overlay's right-click menu. To compare without matching the volume, turn on
   **Settings → Playback → Advanced playback → True 0 dB bypass**; the original may then sound louder.

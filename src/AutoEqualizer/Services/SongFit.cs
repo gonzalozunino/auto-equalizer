@@ -84,7 +84,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
 
     public string Text(bool remembers) => Kind switch
     {
-        _ when Blind => $"You’ll see which one it was after round {BlindTest.Rounds}.",
+        _ when Blind => "You’ll see which one it was when the test ends.",
         FitKind.Eased when Auto => $"{Reason}.",
         FitKind.Early => "It needs about a minute of the song to be sure.",
         FitKind.NoGenre => "There's nothing to compare it with, so Default stays.",

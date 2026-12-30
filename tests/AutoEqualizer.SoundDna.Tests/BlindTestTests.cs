@@ -10,6 +10,7 @@ using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 using AutoEqualizer.Headphones;
+using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
 using Button = System.Windows.Controls.Button;
 
@@ -24,8 +25,19 @@ public class BlindTestTests(WpfThread wpf)
     // The deep bass is over what most rock songs have.
     private static readonly SongReading Bassy = new([5.5, 5, 3, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [5.3, 3.4, 0.3, -1, -3.5, 0.9], 8.4, null, 61);
 
-    private sealed class Ear : IDisposable { public void Dispose() { } }
+    private sealed class Ear(Action stop) : IDisposable { public void Dispose() => stop(); }
 
+    private sealed class Passage : IPassage
+    {
+        public TimeSpan Delay => TimeSpan.FromMilliseconds(200);
+        public bool Restart() => true;
+        public void Next() { }
+        public void Dispose() { }
+    }
+
+    private TimeSpan _now;
+    private readonly List<bool> _opened = [];
+    private bool _listening;
     private Action<SongMonitor.Report>? _hear;
     private string _folder = "";
     private string TestsFile => Path.Combine(_folder, "blind-tests.json");
@@ -45,7 +57,14 @@ public class BlindTestTests(WpfThread wpf)
                 EarForTesting = (_, _, report, _) =>
                 {
                     _hear = report;
-                    return new Ear();
+                    _listening = true;
+                    return new Ear(() => _listening = false);
+                },
+                ClockForTesting = () => _now,
+                PassageForTesting = music =>
+                {
+                    _opened.Add(music);
+                    return new Passage();
                 },
             };
             controller.Apo.UseConfigDirForTesting(_folder);
@@ -69,7 +88,7 @@ public class BlindTestTests(WpfThread wpf)
         var track = new TrackInfo(title, "The Night Trams", "");
         controller.OnMediaChangedForTesting(track, true, "Spotify");
         controller.CompleteGenreLookup(track, new GenreResult(Genre.Rock, [new GenreTag("Rock")]));
-        if (heard is not null) _hear!(new SongMonitor.Report(heard.Seconds, heard, 0));
+        if (heard is not null && _listening) _hear!(new SongMonitor.Report(heard.Seconds, heard, 0));
         await TestDialog.Idle();
     }
 
@@ -79,11 +98,30 @@ public class BlindTestTests(WpfThread wpf)
 
     private static double[] Heard(AutoEqController controller) => controller.Layers()[^1].After.ToArray();
 
-    /// <summary>A finished or half-done test from another day.</summary>
-    private void Saved(int won, int other)
+    /// <summary>A finished or half-done test from another day. C is the change and - "Can't tell".</summary>
+    private void Saved(string votes)
     {
         var tests = new Core.Listening.BlindTests(TestsFile);
-        for (var i = 0; i < won + other; i++) tests.Add(Core.Listening.BlindTests.Easing, i < won ? BlindAnswer.Change : BlindAnswer.CantTell);
+        foreach (var vote in votes) tests.Add(Core.Listening.BlindTests.Easing, vote == 'C' ? BlindAnswer.Change : BlindAnswer.CantTell);
+    }
+
+    /// <summary>Time goes by with the window open.</summary>
+    private async Task Wait(BlindTestWindow dialog, double seconds)
+    {
+        _now += TimeSpan.FromSeconds(seconds);
+        dialog.Player.Tick();
+        await TestDialog.Idle();
+    }
+
+    /// <summary>Listens to A and then to B, enough to answer.</summary>
+    private async Task Hear(BlindTestWindow dialog, Action? atA = null, Action? atB = null)
+    {
+        await Click(dialog.SideA);
+        await Wait(dialog, 2.3);
+        atA?.Invoke();
+        await Click(dialog.SideB);
+        await Wait(dialog, 2.3);
+        atB?.Invoke();
     }
 
     private static async Task Click(Button button)
@@ -148,14 +186,21 @@ public class BlindTestTests(WpfThread wpf)
         {
             dialog.ChangeIsAForTesting = () => throw new InvalidOperationException("The round had already started.");
             Assert.True(dialog.RoundPanel.IsVisible);
-            Assert.Equal("Song 1 of 20", dialog.Counter.Text);
-            Assert.False(dialog.BetterA.IsEnabled);
-            await Click(dialog.SideA);
+            Assert.Equal("Song 1 · We’ll stop when your preference is clear.", dialog.Counter.Text);
+            Assert.Equal(6, dialog.Dots.Children.Count);
+            Assert.Equal([true], _opened);
+            Assert.False(_listening); // The same four seconds aren't the song.
+            Assert.Equal("Playing", dialog.WordA.Text); // It starts by itself.
+            await Wait(dialog, 3);
             var a = (Written, Preamp);
-            Assert.Equal("Playing", dialog.WordA.Text);
             Assert.False(dialog.Same.IsEnabled); // Both first.
-            await Click(dialog.SideB);
+            await Wait(dialog, 1.3);
+            Assert.Equal("Playing", dialog.WordB.Text); // And changes by itself.
             var b = (Written, Preamp);
+            await Wait(dialog, 2);
+            Assert.False(dialog.Same.IsEnabled);
+            await Wait(dialog, 0.3);
+            Assert.True(dialog.Same.IsEnabled);
             Assert.NotEqual(a.Written, b.Written);
             Assert.Contains("Blind test", a.Written);
             Assert.Contains("Blind test", b.Written);
@@ -163,11 +208,19 @@ public class BlindTestTests(WpfThread wpf)
             Assert.Equal("Listen again", dialog.WordA.Text);
             await Click(dialog.SideA);
             Assert.Equal(a.Written, Written);
+            Assert.False(dialog.AutoToggle.IsChecked); // The user took over.
+            await Wait(dialog, 5);
+            Assert.Equal("Playing", dialog.WordA.Text);
+            dialog.SampleToggle.IsChecked = false;
+            await TestDialog.Idle();
+            Assert.Equal("Matched loudness", dialog.About.Text);
 
             await Click(dialog.BetterA);
-            Assert.Equal("Saved, 1 of 20", dialog.WaitTitle.Text);
+            Assert.Equal("Saved", dialog.WaitTitle.Text);
+            Assert.StartsWith("1 song done", dialog.WaitCounter.Text);
             Assert.StartsWith("What you picked stays on", dialog.WaitText.Text);
             Assert.DoesNotContain("Blind test", Written);
+            Assert.True(_listening);
         });
 
         Assert.Equal(1, state.EasingTest.Done);
@@ -203,26 +256,27 @@ public class BlindTestTests(WpfThread wpf)
             async Task Round()
             {
                 // The eased side is the one with less deep bass.
-                await Click(dialog.SideA);
-                var a = Bands();
-                await Click(dialog.SideB);
-                changeIsA = a[0] < Bands()[0];
+                double a = 0, b = 0;
+                await Hear(dialog, () => a = Bands()[0], () => b = Bands()[0]);
+                changeIsA = a < b;
                 await Click(changeIsA ? dialog.BetterA : dialog.BetterB);
             }
 
-            Assert.Equal("Song 19 of 20", dialog.Counter.Text);
+            Assert.StartsWith("Song 9 ·", dialog.Counter.Text);
+            Assert.Equal(10, dialog.Dots.Children.Count);
             await Round();
             Assert.True(dialog.WaitPanel.IsVisible);
             Assert.Equal("One", ((dialog.Songs.Children.OfType<Border>().Single().Child as DockPanel)!.Children[1] as TextBlock)!.Text);
 
             await Play(controller, "Two", Bassy); // It had its round.
             Assert.True(dialog.WaitPanel.IsVisible);
-            Assert.Equal("Saved, 19 of 20", dialog.WaitTitle.Text);
+            Assert.Equal("Saved", dialog.WaitTitle.Text);
             await Play(controller, "Flat song", Bassy with { Zones = [0, 0, 0, 0, 0, 0] });
             Assert.True(dialog.WaitPanel.IsVisible); // Nothing to ease.
-            Assert.Equal("19 of 20 songs done", dialog.WaitTitle.Text); // The pick was for the other song.
+            Assert.Equal("Play another song to go on", dialog.WaitTitle.Text); // The pick was for the other song.
             await Play(controller, "One");
             Assert.True(dialog.RoundPanel.IsVisible);
+            Assert.Equal("Listen", dialog.WordA.Text); // Nobody asked to hear this song over and over.
             await Click(dialog.SideA);
             await Play(controller, "Flat song"); // The song ended before the answer.
             Assert.True(dialog.WaitPanel.IsVisible);
@@ -232,9 +286,8 @@ public class BlindTestTests(WpfThread wpf)
             await Round();
 
             Assert.True(dialog.ResultPanel.IsVisible);
-            Assert.Equal("The eased sound won 16 of 20", dialog.ResultTitle.Text);
-            Assert.Equal("Guessing gets 16 or more only about 1 time in 170.", dialog.Odds.Text);
-            Assert.Equal(20, dialog.Marks.Children.Count);
+            Assert.Equal("You prefer the eased sound", dialog.ResultTitle.Text);
+            Assert.Equal("You picked the eased sound on 9 of 10 songs. Guessing gets a result like this about 1 time in 47.", dialog.Odds.Text);
             Assert.False(state.EaseAutomatically); // Only if the user says so.
             await Click(dialog.FirstButton);
             Assert.False(dialog.IsVisible);
@@ -245,7 +298,7 @@ public class BlindTestTests(WpfThread wpf)
         Assert.False(state.Fit.Blind); // Now it can be told.
         Assert.Equal(FitKind.Eased, state.Fit.Kind);
         Assert.False(state.Fit.Auto); // The user picked this one.
-    }, before: () => Saved(14, 4));
+    }, before: () => Saved("CC-CCCCC"));
 
     private double[] Bands()
     {
@@ -288,7 +341,7 @@ public class BlindTestTests(WpfThread wpf)
         Assert.True(state.Fit.Auto);
         state.EaseAutomatically = false;
         Assert.Null(state.Easing);
-    }, before: () => Saved(16, 4));
+    }, before: () => Saved("CCCCCC"));
 
     [Fact]
     public Task Losing_a_new_test_turns_it_off() => Run(async (state, controller, window) =>
@@ -302,20 +355,19 @@ public class BlindTestTests(WpfThread wpf)
             await Click(dialog.SecondButton);
             Assert.Equal("Play a song to start", dialog.WaitTitle.Text);
             Assert.True(state is { EaseAutomatically: true, CanEaseAutomatically: true }); // Until the new one ends.
-            for (var i = 0; i < BlindTest.Rounds; i++)
+            for (var i = 0; i < BlindRules.Alike; i++)
             {
                 await Play(controller, $"Song {i}", Bassy);
-                await Click(dialog.SideA);
-                await Click(dialog.SideB);
+                await Hear(dialog);
                 await Click(dialog.Same);
             }
-            Assert.Equal("No clear winner: 0 of 20", dialog.ResultTitle.Text);
+            Assert.Equal("You can’t hear a clear difference", dialog.ResultTitle.Text);
         });
         Assert.False(state.EaseAutomatically);
         Assert.False(state.CanEaseAutomatically);
         Assert.False(window.EaseAutomaticallyToggle.IsVisible);
         Assert.Equal(FitKind.Kept, state.Fit.Kind);
-    }, before: () => Saved(20, 0));
+    }, before: () => Saved("CCCCCC"));
 
     [Fact]
     public Task Says_why_it_waits() => Run(async (state, controller, window) =>
@@ -327,7 +379,9 @@ public class BlindTestTests(WpfThread wpf)
         {
             Assert.True(dialog.RoundPanel.IsVisible);
             controller.OnMediaChangedForTesting(new TrackInfo("Paper Lanterns", "The Night Trams", ""), false, "Spotify");
-            await TestDialog.Idle();
+            await Wait(dialog, 0.3);
+            Assert.True(dialog.SideA.IsEnabled); // Some players stop for a moment when they jump.
+            await Wait(dialog, 0.5);
             Assert.False(dialog.SideA.IsEnabled);
             Assert.StartsWith("The music is paused", dialog.Tip.Text);
             controller.PickGenre(Genre.Jazz);
@@ -348,8 +402,7 @@ public class BlindTestTests(WpfThread wpf)
         await Settings(window);
         await OpenTest(window, async dialog =>
         {
-            await Click(dialog.SideA);
-            await Click(dialog.SideB);
+            await Hear(dialog);
             Directory.CreateDirectory(TestsFile); // Something is in the way.
             await Click(dialog.BetterA);
             Assert.StartsWith("Couldn’t save", dialog.Tip.Text);
@@ -368,23 +421,66 @@ public class BlindTestTests(WpfThread wpf)
             Assert.Equal("", headphones.BlindDone.Text);
             await Open<BlindTestWindow>(headphones, () => Follow(headphones.BlindLink), async dialog =>
             {
+                Assert.Equal([false], _opened); // Nothing plays, so the app's own sample does.
+                Assert.False(dialog.SampleToggle.IsEnabled);
                 for (var i = 1; i <= 2; i++)
                 {
-                    Assert.Equal($"Round {i} of 20", dialog.Counter.Text);
-                    await Click(dialog.SideA);
-                    var a = Filters;
-                    await Click(dialog.SideB);
-                    Assert.NotEqual(a > 0, Filters > 0);
+                    Assert.StartsWith($"Round {i} ·", dialog.Counter.Text);
+                    Assert.Equal("Playing", dialog.WordA.Text);
+                    var (a, b) = (0, 0);
+                    await Hear(dialog, () => a = Filters, () => b = Filters);
+                    Assert.NotEqual(a > 0, b > 0);
                     await Click(dialog.Same);
                     Assert.False(dialog.Same.IsEnabled);
                 }
             });
-            Assert.Equal(", 2 of 20 rounds done", headphones.BlindDone.Text);
+            Assert.Equal(", 2 rounds done", headphones.BlindDone.Text);
             Assert.True(Filters > 0); // Back to the corrected sound.
             headphones.Amount.Value = 50; // Another sound, another test.
             Assert.Equal("", headphones.BlindDone.Text);
         });
         Assert.Equal(0, state.EasingTest.Done);
+        Assert.Equal(0, Filters);
+    }, Jbl);
+
+    [Fact]
+    public Task Recommends_the_headphones_side_that_won_every_round() => Run(async (state, controller, window) =>
+    {
+        await Open<HeadphonesWindow>(window, () => TestDialog.Invoke(window.HeadphonesHear), async headphones =>
+        {
+            async Task Test(bool correction, Func<BlindTestWindow, Task> end) =>
+                await Open<BlindTestWindow>(headphones, () => Follow(headphones.BlindLink), async dialog =>
+                {
+                    if (dialog.ResultPanel.IsVisible) await Click(dialog.SecondButton);
+                    for (var i = 0; i < 6; i++)
+                    {
+                        var a = 0;
+                        await Hear(dialog, () => a = Filters);
+                        await Click(a > 0 == correction ? dialog.BetterA : dialog.BetterB);
+                    }
+                    Assert.True(dialog.ResultPanel.IsVisible);
+                    await end(dialog);
+                });
+
+            await Test(true, async dialog =>
+            {
+                Assert.Equal("You prefer the correction", dialog.ResultTitle.Text);
+                Assert.Contains("6 of 6 times", dialog.Odds.Text);
+                Assert.Null(state.Headphones?.Filters); // Only if the user says so.
+                Assert.Equal("Use correction", dialog.FirstButton.Content);
+                await Click(dialog.FirstButton);
+            });
+            Assert.NotNull(state.Headphones?.Filters);
+            Assert.Equal(", you prefer the correction", headphones.BlindDone.Text);
+
+            await Test(false, async dialog =>
+            {
+                Assert.Equal("You prefer the original sound", dialog.ResultTitle.Text);
+                Assert.Equal("Turn it off", dialog.FirstButton.Content);
+                await Click(dialog.FirstButton);
+            });
+            Assert.Null(state.Headphones?.Filters);
+        });
         Assert.Equal(0, Filters);
     }, Jbl);
 

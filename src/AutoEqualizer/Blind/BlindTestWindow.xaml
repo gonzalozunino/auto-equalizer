@@ -17,7 +17,7 @@
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Focus" CornerRadius="12" BorderThickness="1" BorderBrush="Transparent" Padding="2">
                             <Border x:Name="Bd" CornerRadius="10" Background="#26262F" BorderThickness="2" BorderBrush="#3A3945">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <ContentPresenter />
                             </Border>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -67,27 +67,35 @@
                 <Grid Margin="24,4,24,24">
                     <!-- A round -->
                     <StackPanel x:Name="RoundPanel">
-                        <TextBlock Text="Which one sounds better to you?" FontSize="22" FontWeight="SemiBold" />
-                        <DockPanel Margin="0,2,0,0">
-                            <TextBlock x:Name="Counter" DockPanel.Dock="Right" FontSize="14" FontWeight="SemiBold" Foreground="#C9C9FF" Margin="14,0,0,0"
-                                       AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock x:Name="Subject" FontSize="14" Foreground="#B4B4C0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="Finding your preferred sound" FontSize="22" FontWeight="SemiBold" />
+                        <TextBlock x:Name="Subject" FontSize="14" Foreground="#B4B4C0" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        <TextBlock x:Name="About" FontSize="14" Foreground="#B4B4C0" Margin="0,2,0,0" />
+                        <DockPanel Margin="0,14,0,0">
+                            <StackPanel x:Name="Dots" Orientation="Horizontal" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Counter" FontSize="14" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="8,0,0,0" AutomationProperties.LiveSetting="Polite" />
                         </DockPanel>
                         <UniformGrid Rows="1" Margin="-3,15,-3,0">
                             <Button x:Name="SideA" Style="{StaticResource Side}" Margin="0,0,4,0" Click="OnA" AutomationProperties.Name="Listen to A">
-                                <StackPanel>
+                                <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="A" FontSize="46" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="WordA" FontSize="14" Foreground="#C8C8D2" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <Button x:Name="SideB" Style="{StaticResource Side}" Margin="4,0,0,0" Click="OnB" AutomationProperties.Name="Listen to B">
-                                <StackPanel>
+                                <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="B" FontSize="46" FontWeight="SemiBold" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="WordB" FontSize="14" Foreground="#C8C8D2" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </UniformGrid>
-                        <TextBlock x:Name="About" FontSize="14" LineHeight="20" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,11,0,0" />
+                        <DockPanel Margin="0,14,0,0">
+                            <TextBlock x:Name="Time" DockPanel.Dock="Right" FontSize="13.5" Foreground="#C8C8D2" Margin="14,0,0,0" VerticalAlignment="Center" />
+                            <Border Height="5" CornerRadius="2.5" Background="#3A3945" VerticalAlignment="Center">
+                                <Border CornerRadius="2.5" Background="#8C8CFF" RenderTransformOrigin="0,0.5">
+                                    <Border.RenderTransform><ScaleTransform x:Name="Bar" ScaleX="0" /></Border.RenderTransform>
+                                </Border>
+                            </Border>
+                        </DockPanel>
                         <UniformGrid Rows="1" Margin="-5,18,-5,0">
                             <ui:Button x:Name="BetterA" Style="{StaticResource Vote}" Content="A is better" Margin="5,0" Click="OnBetterA" />
                             <ui:Button x:Name="Same" Style="{StaticResource Vote}" Content="Can’t tell" Margin="5,0" Click="OnSame" />
@@ -95,20 +103,21 @@
                         </UniformGrid>
                         <TextBlock x:Name="Tip" FontSize="13.5" LineHeight="19" Foreground="#B4B4C0" TextWrapping="Wrap" Margin="0,12,0,0"
                                    AutomationProperties.LiveSetting="Polite" />
+                        <WrapPanel Margin="0,16,0,0">
+                            <ui:ToggleSwitch x:Name="SampleToggle" Content="Same sample" ToolTip="Repeats the same four seconds for A and B"
+                                             Checked="OnSample" Unchecked="OnSample" Margin="0,0,28,0" />
+                            <ui:ToggleSwitch x:Name="AutoToggle" Content="Auto switch" ToolTip="Changes between A and B by itself"
+                                             Checked="OnAuto" Unchecked="OnAuto" />
+                        </WrapPanel>
                     </StackPanel>
 
                     <!-- Between songs -->
                     <StackPanel x:Name="WaitPanel" Visibility="Collapsed">
                         <TextBlock x:Name="WaitTitle" FontSize="22" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
-                        <Border Height="8" CornerRadius="4" Background="#34333F" Margin="0,14,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition x:Name="DonePart" Width="0*" />
-                                    <ColumnDefinition x:Name="LeftPart" />
-                                </Grid.ColumnDefinitions>
-                                <Border CornerRadius="4" Background="#8C8CFF" />
-                            </Grid>
-                        </Border>
+                        <DockPanel Margin="0,14,0,0">
+                            <StackPanel x:Name="WaitDots" Orientation="Horizontal" VerticalAlignment="Center" />
+                            <TextBlock x:Name="WaitCounter" FontSize="14" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="8,0,0,0" />
+                        </DockPanel>
                         <TextBlock x:Name="WaitText" FontSize="14.5" LineHeight="21" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,16,0,0" />
                         <StackPanel x:Name="Suggested" Margin="0,18,0,0">
                             <TextBlock Text="Songs you’ve played that work" FontSize="14" FontWeight="SemiBold" Foreground="#C9C9FF" />
@@ -122,14 +131,7 @@
                     <!-- The result -->
                     <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
                         <TextBlock x:Name="ResultTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                        <UniformGrid x:Name="Marks" Rows="1" Margin="-3,18,-3,0" />
-                        <WrapPanel Margin="0,10,0,0">
-                            <Border Width="12" Height="12" CornerRadius="3" Background="#8C8CFF" VerticalAlignment="Center" />
-                            <TextBlock x:Name="WonText" FontSize="13.5" Foreground="#C8C8D2" Margin="8,0,22,0" />
-                            <Border Width="12" Height="12" CornerRadius="3" BorderThickness="1.5" BorderBrush="#77758A" VerticalAlignment="Center" />
-                            <TextBlock x:Name="LostText" FontSize="13.5" Foreground="#C8C8D2" Margin="8,0,0,0" />
-                        </WrapPanel>
-                        <TextBlock x:Name="Odds" FontSize="14.5" LineHeight="21" TextWrapping="Wrap" Margin="0,20,0,0" />
+                        <TextBlock x:Name="Odds" FontSize="14.5" LineHeight="21" TextWrapping="Wrap" Margin="0,14,0,0" />
                         <TextBlock x:Name="Means" FontSize="14.5" LineHeight="21" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,8,0,0" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
                             <ui:Button x:Name="SecondButton" Click="OnSecond" />

@@ -2,6 +2,7 @@ using AutoEqualizer.Core;
 using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Parametric;
+using AutoEqualizer.Listening;
 
 namespace AutoEqualizer.Services;
 
@@ -115,13 +116,53 @@ public sealed partial class AutoEqController
 
     // ---------- Both ----------
 
+    private bool _repeating, _playsSample;
+
+    /// <summary>What the app's own sample has, for its loudness.</summary>
+    internal static readonly Lazy<SongReading?> SampleReading = new(() =>
+    {
+        var (loop, listener, buffer) = (new SoundDna.ReferenceLoop(), new SongListener(), new float[SongListener.Rate / 5]);
+        loop.Restart();
+        for (var i = 0; i < 300 && !listener.IsReady; i++) // A minute at most.
+        {
+            loop.Read(buffer, 0, buffer.Length);
+            listener.Push(buffer);
+        }
+        return listener.Read();
+    });
+
+    /// <summary>For tests: what repeats four seconds of the music (true) or of the app's own sample.</summary>
+    internal Func<bool, IPassage?>? PassageForTesting { private get; set; }
+    internal Func<TimeSpan>? ClockForTesting { private get; set; }
+
+    /// <summary>
+    /// The engine for a comparison: it repeats the same four seconds on both sides and changes sides. Dispose it and call
+    /// <see cref="EndSuggestion"/> when it's over.
+    /// </summary>
+    /// <param name="needsMusic">It's about the playing song. Otherwise, with nothing playing, the app plays its own sample.</param>
+    public ComparisonPlayer Compare(bool needsMusic) => new(needsMusic,
+        () => _state is { HasTrack: true, IsPlaying: true } ? _currentKey : null,
+        music =>
+        {
+            _playsSample = !music;
+            if (PassageForTesting is { } open) return open(music);
+            return music ? SongPassage.Of(_media) : _state.Output.EndpointId is { } output ? new SamplePassage(output) : null;
+        },
+        on =>
+        {
+            if (!on) _playsSample = false;
+            if (_repeating == on) return;
+            _repeating = on;
+            RefreshEar();
+        }) { ClockForTesting = ClockForTesting };
+
     /// <summary>
     /// Plays one side of a comparison as loud as the quieter one. Neither goes over what it plays with outside the comparison.
     /// If the song was measured, the loudness is this song's and not typical music's.
     /// </summary>
     private bool PlayMatched((EqPreset Bands, ParametricEq? Filters, double Preamp) play, (EqPreset Bands, ParametricEq? Filters, double Preamp) other, string name)
     {
-        var song = _state.Ear.Reading?.Bands;
+        var song = _playsSample ? SampleReading.Value?.Bands : _state.Ear.Reading?.Bands;
         double Loudness((EqPreset Bands, ParametricEq? Filters, double Preamp) side) => side.Bands.LoudnessWith(side.Filters, song) + side.Preamp;
         return _apo.Apply(play.Bands, name, play.Bands.PreampWith(play.Filters) - play.Preamp + Math.Max(0, Loudness(play) - Loudness(other)), play.Filters);
     }

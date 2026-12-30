@@ -6,14 +6,15 @@ using System.Windows.Input;
 using System.Windows.Media;
 using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
 using Button = System.Windows.Controls.Button;
 
 namespace AutoEqualizer.Blind;
 
 /// <summary>
-/// The user compares two sounds without knowing which one has the change: the preset eased for a song, one round for each
-/// song, or the correction of their headphones, with any song. The score is shown only at the end.
+/// The screen of a blind test: the preset eased for a song, one round for each song, or the correction of the user's
+/// headphones, with any song. <see cref="ComparisonPlayer"/> plays it and the rules decide when it ends. The score isn't shown.
 /// </summary>
 public partial class BlindTestWindow
 {
@@ -21,22 +22,24 @@ public partial class BlindTestWindow
     private const double Edge = 24;
     private const int MostSongs = 3;
 
-    private static readonly Brush Quiet = Frozen(0xB4, 0xB4, 0xC0), Won = Frozen(0x8C, 0x8C, 0xFF), Line = Frozen(0x3A, 0x39, 0x45), Hollow = Frozen(0x77, 0x75, 0x8A);
+    private static readonly Brush Quiet = Frozen(0xB4, 0xB4, 0xC0), Full = Frozen(0x8C, 0x8C, 0xFF), Line = Frozen(0x3A, 0x39, 0x45), Hollow = Frozen(0x77, 0x75, 0x8A);
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
     private readonly HeadphoneSetting? _headphones;
+    private readonly ComparisonPlayer _player;
     private BlindRound? _round;
     private string? _song; // Of the round.
-    private bool? _playingA;
+    private string? _problem;
     private BlindAnswer? _justSaved;
     private string _savedFor = "";
-    private bool _answering, _closed;
+    private bool _answering, _syncing, _closed;
 
     /// <param name="headphones">The correction to test, or null to test easing the preset.</param>
     public BlindTestWindow(AppState state, AutoEqController controller, HeadphoneSetting? headphones = null)
     {
         (_state, _controller, _headphones) = (state, controller, headphones);
+        _player = controller.Compare(needsMusic: headphones is null);
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
         Body.SizeChanged += (_, e) => Body.Clip = new RectangleGeometry(new Rect(e.NewSize), Frame.CornerRadius.TopLeft, Frame.CornerRadius.TopLeft);
@@ -49,12 +52,14 @@ public partial class BlindTestWindow
         {
             if (!TestsHeadphones) _controller.SetTestingEasing(true);
             _state.PropertyChanged += OnStateChanged;
-            Refresh();
+            _player.Changed += ShowRound;
+            Refresh(play: true);
         };
     }
 
     /// <summary>Which letter has the change in the next rounds. For tests.</summary>
     internal Func<bool>? ChangeIsAForTesting { get; set; }
+    internal ComparisonPlayer Player => _player;
 
     private bool TestsHeadphones => _headphones is not null;
     private string Playing => $"{_state.TrackTitle}\n{_state.Artist}";
@@ -62,13 +67,15 @@ public partial class BlindTestWindow
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying) or nameof(AppState.Fit)
-            or nameof(AppState.Genre) or nameof(AppState.ActiveCustom) or nameof(AppState.AutoMode) or nameof(AppState.ListenToSongs)) Refresh();
+        if (e.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) _player.MusicChanged();
+        if (e.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.Fit)
+            or nameof(AppState.Genre) or nameof(AppState.ActiveCustom) or nameof(AppState.AutoMode) or nameof(AppState.ListenToSongs)) Refresh(play: false);
     }
 
     // ---------- What to show ----------
 
-    private void Refresh()
+    /// <param name="play">The user just asked to compare. A song that starts by itself isn't repeated until they press A or B.</param>
+    private void Refresh(bool play)
     {
         if (_closed || _answering) return;
         var test = Test;
@@ -79,58 +86,87 @@ public partial class BlindTestWindow
         }
         else if (_round is null || song != _song)
         {
-            EndRound();
+            if (_round is not null) EndRound();
             _song = song;
-            _justSaved = null;
+            (_justSaved, _problem) = (null, null);
             _round = ChangeIsAForTesting is { } isA ? new BlindRound(isA()) : new BlindRound(Random.Shared);
+            _player.Start(Play);
+            if (play) _player.Listen(true);
         }
-        // Another song may have another preset under both sounds.
-        else if (TestsHeadphones && _playingA is { } a) Play(a);
         if (_savedFor != Playing) _justSaved = null; // It was about another song.
         RoundPanel.Visibility = Visible(_round is not null);
         WaitPanel.Visibility = Visible(_round is null && !test.IsOver);
         ResultPanel.Visibility = Visible(test.IsOver);
-        if (_round is not null) ShowRound(test);
+        if (_round is not null) ShowRound();
         else if (test.IsOver) ShowResult(test);
         else ShowWait(test);
     }
 
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
 
+    private bool Play(bool a)
+    {
+        var changed = _round!.HasChange(a);
+        return _headphones is { } setting ? _controller.PlayHeadphoneRound(setting, changed) : _controller.PlayEasingRound(changed);
+    }
+
     /// <summary>Back to what plays outside the test.</summary>
     private void EndRound()
     {
-        (_round, _song, _playingA) = (null, null, null);
+        (_round, _song) = (null, null);
+        _player.Stop();
         _controller.EndSuggestion();
     }
 
     // ---------- A round ----------
 
-    private void ShowRound(BlindTest test, string? problem = null)
+    private void ShowRound()
     {
-        var name = _state.HasTrack ? $"{_state.TrackTitle} · {_state.Artist}" : "";
-        Subject.Text = _headphones is not { } setting ? name
-            : $"Correction for {setting.Correction.Name}{(_state.HasTrack ? $" · {_state.TrackTitle}" : "")}";
-        SetText(Counter, $"{(TestsHeadphones ? "Round" : "Song")} {test.Done + 1} of {BlindTest.Rounds}");
-        About.Text = TestsHeadphones
-            ? "One has the correction and the other doesn’t, in random order. Both play at the same loudness."
-            : "One is the preset as it is and the other is eased for this song, in random order. Both play at the same loudness.";
-        var paused = _state is { HasTrack: true, IsPlaying: false };
-        SideA.IsEnabled = SideB.IsEnabled = !paused;
+        if (_round is null) return;
+        var test = Test;
+        Subject.Text = _headphones is { } setting ? $"Correction for {setting.Correction.Name}{(_state is { HasTrack: true, IsPlaying: true } ? $" · {_state.TrackTitle}" : "")}"
+            : $"{_state.TrackTitle} · {_state.Artist}";
+        ShowDots(Dots, test.Done + 1);
+        SetText(Counter, $"{(TestsHeadphones ? "Round" : "Song")} {test.Done + 1} · We’ll stop when your preference is clear.");
+        SetText(About, _player.SameSample ? "Same sample · Matched loudness" : "Matched loudness");
+        SideA.IsEnabled = SideB.IsEnabled = AutoToggle.IsEnabled = !_player.Paused;
+        SampleToggle.IsEnabled = !_player.Paused && _player.CanChooseSample;
         ShowSide(SideA, WordA, true);
         ShowSide(SideB, WordB, false);
-        BetterA.IsEnabled = Same.IsEnabled = BetterB.IsEnabled = _round!.CanAnswer;
-        SetText(Tip, problem ?? (paused ? "The music is paused. Play it to listen."
-            : !_round.CanAnswer ? "Listen to both to answer."
-            : $"If you can’t tell, say so: it counts as no difference. You’ll see the result after round {BlindTest.Rounds}."));
+        Bar.ScaleX = _player.Progress;
+        SetText(Time, $"0:{Math.Floor(_player.Progress * ComparisonPlayer.Length.TotalSeconds):00} / 0:{ComparisonPlayer.Length.TotalSeconds:00}");
+        _syncing = true;
+        AutoToggle.IsChecked = _player.Auto;
+        SampleToggle.IsChecked = _player.SameSample;
+        _syncing = false;
+        BetterA.IsEnabled = Same.IsEnabled = BetterB.IsEnabled = _player.CanAnswer;
+        SetText(Tip, _problem ?? (_player.Failed ? "Couldn’t play it. Check the output in Settings."
+            : _player.Paused ? "The music is paused. Play it to listen."
+            : !_player.CanAnswer ? "Listen to each one for at least two seconds to answer."
+            : "If you can’t tell, say so. You’ll see the result at the end."));
     }
 
     private void ShowSide(Button button, TextBlock word, bool a)
     {
-        var playing = _playingA == a;
+        var playing = _player.Playing == a;
         button.Tag = playing ? "On" : null;
-        word.Text = playing ? "Playing" : _round!.Heard(a) ? "Listen again" : "Listen";
+        SetText(word, playing ? "Playing" : _player.Heard(a) > TimeSpan.Zero ? "Listen again" : "Listen");
         AutomationProperties.SetItemStatus(button, playing ? "Playing" : "");
+    }
+
+    /// <summary>Six rounds decide, or up to ten if they don't.</summary>
+    private static void ShowDots(System.Windows.Controls.Panel dots, int filled)
+    {
+        var count = filled > BlindRules.Sure ? BlindRules.Longest : BlindRules.Sure;
+        if (dots.Tag is (int f, int c) && f == filled && c == count) return;
+        dots.Tag = (filled, count);
+        dots.Children.Clear();
+        for (var i = 0; i < count; i++)
+            dots.Children.Add(new Border
+            {
+                Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 0),
+                Background = i < filled ? Full : null, BorderBrush = i < filled ? Full : Hollow, BorderThickness = new Thickness(1.5),
+            });
     }
 
     /// <summary>The same text again would be read out again.</summary>
@@ -139,24 +175,17 @@ public partial class BlindTestWindow
         if (block.Text != text) block.Text = text;
     }
 
-    private void OnA(object sender, RoutedEventArgs e) => Listen(true);
-    private void OnB(object sender, RoutedEventArgs e) => Listen(false);
+    private void OnA(object sender, RoutedEventArgs e) => _player.Listen(true);
+    private void OnB(object sender, RoutedEventArgs e) => _player.Listen(false);
 
-    private void Listen(bool a)
+    private void OnAuto(object sender, RoutedEventArgs e)
     {
-        if (_round is null) return;
-        var played = Play(a);
-        ShowRound(Test, played ? null : "Couldn’t play it. Check the output in Settings.");
+        if (!_syncing) _player.SetAuto(AutoToggle.IsChecked == true);
     }
 
-    private bool Play(bool a)
+    private void OnSample(object sender, RoutedEventArgs e)
     {
-        // It counts as heard only if it plays.
-        var changed = _round!.HasChange(a);
-        if (!(_headphones is { } setting ? _controller.PlayHeadphoneRound(setting, changed) : _controller.PlayEasingRound(changed))) return false;
-        _round.Listen(a);
-        _playingA = a;
-        return true;
+        if (!_syncing) _player.SetSameSample(SampleToggle.IsChecked == true);
     }
 
     private void OnBetterA(object sender, RoutedEventArgs e) => Answer(true);
@@ -165,7 +194,7 @@ public partial class BlindTestWindow
 
     private void Answer(bool? a)
     {
-        if (_round is not { CanAnswer: true }) return;
+        if (_round is null || !_player.CanAnswer) return;
         var answer = _round.Answer(a);
         _answering = true; // The answer changes what the song has, and that isn't another round.
         bool saved;
@@ -173,24 +202,27 @@ public partial class BlindTestWindow
         finally { _answering = false; }
         if (!saved)
         {
-            ShowRound(Test, "Couldn’t save your answer. Try again.");
+            _problem = "Couldn’t save your answer. Try again.";
+            ShowRound();
             return;
         }
-        EndRound();
+        // The headphones go on with the next passage of the same music.
+        if (TestsHeadphones && !Test.IsOver) _round = null;
+        else EndRound();
+        Refresh(play: true);
         (_justSaved, _savedFor) = (answer, Playing);
-        Refresh();
         if (_round is not null) SideA.Focus();
         else if (Test.IsOver) FirstButton.Focus();
+        else ShowWait(Test);
     }
 
     // ---------- Between songs ----------
 
     private void ShowWait(BlindTest test)
     {
-        SetText(WaitTitle, _justSaved is not null ? $"Saved, {test.Done} of {BlindTest.Rounds}"
-            : test.Done == 0 ? "Play a song to start" : $"{test.Done} of {BlindTest.Rounds} songs done");
-        DonePart.Width = new GridLength(test.Done, GridUnitType.Star);
-        LeftPart.Width = new GridLength(BlindTest.Rounds - test.Done, GridUnitType.Star);
+        SetText(WaitTitle, _justSaved is not null ? "Saved" : test.Done == 0 ? "Play a song to start" : "Play another song to go on");
+        ShowDots(WaitDots, test.Done);
+        WaitCounter.Text = $"{(test.Done > 0 ? $"{test.Done} {(test.Done == 1 ? "song" : "songs")} done · " : "")}We’ll stop when your preference is clear.";
         var kept = _justSaved switch
         {
             null => "",
@@ -217,46 +249,54 @@ public partial class BlindTestWindow
 
     // ---------- The result ----------
 
-    private bool OffersAutomatic(BlindTest test) => !TestsHeadphones && test.Passed && !_state.EaseAutomatically;
+    private bool InUse => _headphones is { } setting && _state.Headphones is { Filters: not null } used && used.Correction.Id == setting.Correction.Id;
+
+    /// <summary>What the first button does besides closing, or null.</summary>
+    private (string Do, string Dont, Func<bool> Run)? Recommendation(BlindTest test) => (test.Verdict, _headphones) switch
+    {
+        (Verdict.Change, null) when !_state.EaseAutomatically => ("Make it automatic", "Keep asking me", () => _state.EaseAutomatically = true),
+        (Verdict.Change, { } setting) when !InUse => ("Use correction", "Not now", () => _controller.SetHeadphones(setting)),
+        (Verdict.Original, { } setting) when InUse => ("Turn it off", "Keep it on", () => _controller.SetHeadphones(setting with { Enabled = false })),
+        _ => null,
+    };
 
     private void ShowResult(BlindTest test)
     {
-        var (change, original) = TestsHeadphones ? ("correction", "sound without it") : ("eased sound", "preset as it is");
-        var lost = test.Lost >= BlindTest.Needed;
-        ResultTitle.Text = test.Passed ? $"The {change} won {test.Won} of {BlindTest.Rounds}"
-            : lost ? $"The {original} won {test.Lost} of {BlindTest.Rounds}" : $"No clear winner: {test.Won} of {BlindTest.Rounds}";
-        Marks.Children.Clear();
-        foreach (var answer in test.Answers)
+        var (change, original, times) = TestsHeadphones ? ("the correction", "the original sound", "times") : ("the eased sound", "the presets as they are", "songs");
+        string Picked(int votes) => $"You picked {(test.Passed ? change : original)} {(TestsHeadphones ? "" : "on ")}{votes} of {test.Done} {times}. "
+            + $"Guessing gets a result like this about 1 time in {test.Rules.OneIn}.";
+        (ResultTitle.Text, Odds.Text) = test.Verdict switch
         {
-            var won = answer == BlindAnswer.Change;
-            Marks.Children.Add(new Border
-            {
-                Height = 28, CornerRadius = new CornerRadius(5), Margin = new Thickness(3, 0, 3, 0),
-                Background = won ? Won : null, BorderBrush = won ? Won : Hollow, BorderThickness = new Thickness(1.5),
-            });
-        }
-        WonText.Text = $"{(TestsHeadphones ? "Corrected" : "Eased")} was better, {test.Won}";
-        LostText.Text = $"{(TestsHeadphones ? "Without it" : "Preset")} was better or no difference, {BlindTest.Rounds - test.Won}";
-        var side = test.Passed ? test.Won : test.Lost;
-        Odds.Text = test.Passed || lost ? $"Guessing gets {side} or more only about 1 time in {BlindTest.OneIn(side):N0}."
-            : $"It needs {BlindTest.Needed}, because guessing gets that far only about 1 time in {BlindTest.OneIn(BlindTest.Needed)}.";
-        Means.Text = TestsHeadphones
-            ? test.Passed ? "You prefer these headphones with the correction." : lost ? "You prefer these headphones without the correction."
-                : "You may not notice much with the correction. Keep it or not, as you like."
-            : test.Passed ? $"AutoEqualizer can {(_state.EaseAutomatically ? "go on easing" : "now ease")} the preset by itself when a song already has plenty. It takes back {GenreRange.MaxCut:0} dB at most, tells you every time, and you can undo it."
-                : "It will keep asking before it eases a song. You can start another test with new songs.";
-        (FirstButton.Content, SecondButton.Content) = OffersAutomatic(test) ? ("Make it automatic", "Keep asking me") : ("Done", "Test again");
+            Verdict.Change => ($"You prefer {change}", Picked(test.Won)),
+            Verdict.Original => ($"You prefer {original}", Picked(test.Lost)),
+            Verdict.NoDifference => ("You can’t hear a clear difference", $"You couldn’t tell them apart {(BlindRules.Alike == 3 ? "three" : BlindRules.Alike)} times in a row."),
+            _ => ("No clear preference", "Your answers were too mixed for more rounds to settle it."),
+        };
+        Means.Text = (test.Verdict, TestsHeadphones) switch
+        {
+            (Verdict.Change, false) => $"AutoEqualizer can {(_state.EaseAutomatically ? "go on easing" : "now ease")} the preset by itself when a song already has plenty. It takes back {GenreRange.MaxCut:0} dB at most, tells you every time, and you can undo it.",
+            (Verdict.Original, false) => "It will keep asking before it eases a song. You can turn that off in Settings.",
+            (_, false) => "Nothing changes: it will keep asking before it eases a song.",
+            (Verdict.Change, _) => InUse ? "It’s already on for these headphones." : "We recommend using it with these headphones.",
+            (Verdict.Original, _) => InUse ? "We recommend turning the correction off." : "We recommend leaving the correction off.",
+            _ => "Nothing changes: your current settings stay.",
+        };
+        (FirstButton.Content, SecondButton.Content) = Recommendation(test) is { } r ? (r.Do, r.Dont) : ("Done", "Test again");
     }
 
     private void OnFirst(object sender, RoutedEventArgs e)
     {
-        if (OffersAutomatic(Test)) _state.EaseAutomatically = true;
+        if (Recommendation(Test) is { } recommendation && !recommendation.Run())
+        {
+            Means.Text = _state.Status;
+            return;
+        }
         Close();
     }
 
     private void OnSecond(object sender, RoutedEventArgs e)
     {
-        if (OffersAutomatic(Test))
+        if (Recommendation(Test) is not null)
         {
             Close();
             return;
@@ -267,7 +307,7 @@ public partial class BlindTestWindow
             return;
         }
         _justSaved = null;
-        Refresh();
+        Refresh(play: true);
     }
 
     // ---------- The window ----------
@@ -287,6 +327,8 @@ public partial class BlindTestWindow
     {
         _closed = true;
         _state.PropertyChanged -= OnStateChanged;
+        _player.Changed -= ShowRound;
+        _player.Dispose();
         _controller.EndSuggestion();
         if (!TestsHeadphones) _controller.SetTestingEasing(false);
         base.OnClosed(e);
