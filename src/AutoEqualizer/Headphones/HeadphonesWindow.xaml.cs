@@ -322,6 +322,13 @@ public partial class HeadphonesWindow
         Close();
     }
 
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        // The blind test's ShowDialog doesn't return if it closes only because its owner did, and the app would stay blocked.
+        foreach (var window in OwnedWindows.Cast<Window>().ToArray()) window.Close();
+        base.OnClosing(e);
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _closed = true;

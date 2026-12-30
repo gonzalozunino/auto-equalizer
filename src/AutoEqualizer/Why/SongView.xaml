@@ -34,7 +34,7 @@
             </TextBlock>
             <DockPanel x:Name="Automatic" Margin="12,7,12,3">
                 <ui:ToggleSwitch x:Name="AutomaticToggle" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
-                                 AutomationProperties.Name="Ease presets automatically" Click="OnAutomatic" />
+                                 AutomationProperties.Name="Ease presets automatically" Checked="OnAutomatic" Unchecked="OnAutomatic" />
                 <TextBlock Text="Ease presets automatically" FontSize="14" VerticalAlignment="Center" />
             </DockPanel>
             <DockPanel x:Name="Interrupted" Margin="10,4,10,6">

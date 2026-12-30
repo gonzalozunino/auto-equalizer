@@ -217,8 +217,10 @@ public class BlindTestTests(WpfThread wpf)
 
             await Play(controller, "Two", Bassy); // It had its round.
             Assert.True(dialog.WaitPanel.IsVisible);
+            Assert.Equal("Saved, 19 of 20", dialog.WaitTitle.Text);
             await Play(controller, "Flat song", Bassy with { Zones = [0, 0, 0, 0, 0, 0] });
             Assert.True(dialog.WaitPanel.IsVisible); // Nothing to ease.
+            Assert.Equal("19 of 20 songs done", dialog.WaitTitle.Text); // The pick was for the other song.
             await Play(controller, "One");
             Assert.True(dialog.RoundPanel.IsVisible);
             await Click(dialog.SideA);
@@ -263,7 +265,7 @@ public class BlindTestTests(WpfThread wpf)
         var song = window.WhyPanel.Song;
         Assert.True(song.Automatic.IsVisible);
         Assert.False(song.BlindLine.IsVisible);
-        TestDialog.Invoke(song.AutomaticToggle);
+        song.AutomaticToggle.IsChecked = true;
         await TestDialog.Idle();
         Assert.True(state.EaseAutomatically);
         Assert.StartsWith("Eased automatically: ", song.FitTitle.Text);

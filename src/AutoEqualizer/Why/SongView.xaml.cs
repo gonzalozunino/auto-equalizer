@@ -63,7 +63,9 @@ public partial class SongView : UserControl
         BlindLine.Visibility = Visible(automatic is null && fit.Kind == FitKind.Offer);
         BlindDone.Text = test is { Done: > 0, IsOver: false } ? $", {test.Done} of {BlindTest.Rounds} songs done" : "";
         Automatic.Visibility = Visible(automatic is not null && !fit.Blind && fit.Kind is FitKind.Offer or FitKind.Eased or FitKind.Kept);
+        _syncing = true;
         AutomaticToggle.IsChecked = automatic == true;
+        _syncing = false;
         var ready = ear.Reading is not null;
         Interrupted.Visibility = Visible(ear.Status == EarStatus.Interrupted);
         Result.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
@@ -185,7 +187,12 @@ public partial class SongView : UserControl
     }
 
     private void OnBlind(object sender, RoutedEventArgs e) => BlindRequested?.Invoke(this, EventArgs.Empty);
-    private void OnAutomatic(object sender, RoutedEventArgs e) => AutomaticChanged?.Invoke(AutomaticToggle.IsChecked == true);
+    private bool _syncing;
+    private void OnAutomatic(object sender, RoutedEventArgs e)
+    {
+        if (!_syncing) AutomaticChanged?.Invoke(AutomaticToggle.IsChecked == true);
+    }
+
     private void OnRetry(object sender, RoutedEventArgs e) => Retried?.Invoke(this, EventArgs.Empty);
 
     private static Brush Frozen(Color color)

@@ -30,6 +30,7 @@ public partial class BlindTestWindow
     private string? _song; // Of the round.
     private bool? _playingA;
     private BlindAnswer? _justSaved;
+    private string _savedFor = "";
     private bool _answering, _closed;
 
     /// <param name="headphones">The correction to test, or null to test easing the preset.</param>
@@ -56,6 +57,7 @@ public partial class BlindTestWindow
     internal Func<bool>? ChangeIsAForTesting { get; set; }
 
     private bool TestsHeadphones => _headphones is not null;
+    private string Playing => $"{_state.TrackTitle}\n{_state.Artist}";
     private BlindTest Test => _headphones is { } setting ? _controller.HeadphoneTest(setting) : _state.EasingTest;
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
@@ -84,6 +86,7 @@ public partial class BlindTestWindow
         }
         // Another song may have another preset under both sounds.
         else if (TestsHeadphones && _playingA is { } a) Play(a);
+        if (_savedFor != Playing) _justSaved = null; // It was about another song.
         RoundPanel.Visibility = Visible(_round is not null);
         WaitPanel.Visibility = Visible(_round is null && !test.IsOver);
         ResultPanel.Visibility = Visible(test.IsOver);
@@ -174,7 +177,7 @@ public partial class BlindTestWindow
             return;
         }
         EndRound();
-        _justSaved = answer;
+        (_justSaved, _savedFor) = (answer, Playing);
         Refresh();
         if (_round is not null) SideA.Focus();
         else if (Test.IsOver) FirstButton.Focus();
