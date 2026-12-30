@@ -1,0 +1,202 @@
+using AutoEqualizer.Listening;
+using AutoEqualizer.Services;
+
+namespace AutoEqualizer.SoundDna.Tests;
+
+/// <summary>The engine that plays the two sides of every comparison, without a window or a real player.</summary>
+[Collection(WpfCollection.Name)]
+public class ComparisonPlayerTests(WpfThread wpf)
+{
+    private sealed class Passage : IPassage
+    {
+        public int Restarts, Rounds;
+        public bool Works = true, Disposed;
+        public TimeSpan Delay => TimeSpan.FromMilliseconds(200);
+        public bool Restart()
+        {
+            if (Works) Restarts++;
+            return Works;
+        }
+        public void Next() => Rounds++;
+        public void Dispose() => Disposed = true;
+    }
+
+    private TimeSpan _now;
+    private string? _music = "one";
+    private bool _active, _canPlay = true;
+    private readonly List<bool> _played = [];
+    private readonly List<(bool Music, Passage Passage)> _opened = [];
+
+    private Task Run(bool needsMusic, Action<ComparisonPlayer> steps, bool canJump = true) => wpf.Run(() =>
+    {
+        using var player = new ComparisonPlayer(needsMusic, () => _music, music =>
+        {
+            if (!canJump) return null;
+            _opened.Add((music, new Passage()));
+            return _opened[^1].Passage;
+        }, on => _active = on) { ClockForTesting = () => _now };
+        player.Start(Play);
+        steps(player);
+        return Task.CompletedTask;
+    });
+
+    private bool Play(bool a)
+    {
+        if (_canPlay) _played.Add(a);
+        return _canPlay;
+    }
+
+    private void Wait(ComparisonPlayer player, double seconds)
+    {
+        _now += TimeSpan.FromSeconds(seconds);
+        player.Tick();
+    }
+
+    [Fact]
+    public Task Repeats_the_same_passage_and_changes_sides() => Run(true, player =>
+    {
+        Assert.Null(player.Playing);
+        Assert.False(_active);
+        player.Listen(true);
+        Assert.True(_active);
+        for (var i = 0; i < 4; i++) Wait(player, 4.2);
+        Assert.Equal([true, false, true, false, true], _played);
+        Assert.Equal(5, Assert.Single(_opened).Passage.Restarts);
+        player.Start(Play);
+        Assert.Equal(1, _opened[0].Passage.Rounds); // The next round has the next four seconds.
+        Assert.False(player.CanAnswer);
+        player.Stop();
+        Assert.True(_opened[0].Passage.Disposed);
+        Assert.False(_active);
+        player.Listen(true); // Nothing to play.
+        Assert.Equal(5, _played.Count);
+    });
+
+    [Fact]
+    public Task Needs_two_seconds_of_each() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1.2);
+        player.Listen(false);
+        Assert.False(player.Auto);
+        Wait(player, 2.2);
+        Assert.False(player.CanAnswer); // One second of A.
+        player.Listen(true);
+        Wait(player, 1.1);
+        Assert.False(player.CanAnswer);
+        Wait(player, 0.2);
+        Assert.True(player.CanAnswer);
+        Wait(player, 4);
+        Assert.True(player.Playing); // It repeats A until the user changes.
+        player.SetAuto(true);
+        Wait(player, 4.2);
+        Assert.False(player.Playing);
+    });
+
+    [Fact]
+    public Task Goes_on_live_if_the_player_cant_jump() => Run(true, player =>
+    {
+        player.Listen(true);
+        Assert.False(player.SameSample);
+        Assert.False(player.CanChooseSample);
+        Wait(player, 4);
+        Assert.False(player.Playing);
+        Wait(player, 2);
+        Assert.True(player.CanAnswer);
+    }, canJump: false);
+
+    [Fact]
+    public Task Goes_on_live_if_a_jump_fails() => Run(true, player =>
+    {
+        player.Listen(true);
+        Assert.True(player.SameSample);
+        _opened[0].Passage.Works = false;
+        Wait(player, 4.2);
+        Assert.False(player.Playing);
+        Assert.False(player.SameSample);
+        Assert.False(player.Failed);
+        Wait(player, 4);
+        Assert.Single(_opened); // It doesn't insist.
+    });
+
+    [Fact]
+    public Task The_user_can_let_the_music_go_on() => Run(true, player =>
+    {
+        player.Listen(true);
+        player.SetSameSample(false);
+        Assert.False(player.SameSample);
+        Wait(player, 4);
+        Assert.Equal(1, _opened[0].Passage.Restarts);
+        player.SetSameSample(true);
+        Assert.True(player.SameSample);
+        Assert.Equal(2, _opened[0].Passage.Restarts);
+    });
+
+    [Fact]
+    public Task Waits_for_paused_music() => Run(true, player =>
+    {
+        player.Listen(true);
+        _music = null;
+        player.MusicChanged();
+        Wait(player, 0.3);
+        _music = "one"; // It only jumped.
+        player.MusicChanged();
+        Wait(player, 0.8);
+        Assert.False(player.Paused);
+        _music = null;
+        player.MusicChanged();
+        Wait(player, 0.8);
+        Assert.True(player.Paused);
+        Assert.Null(player.Playing);
+        player.Listen(true);
+        Assert.Null(player.Playing);
+        _music = "one";
+        player.MusicChanged();
+        Wait(player, 0.8);
+        Assert.False(player.Paused);
+        player.Listen(true);
+        Assert.True(player.Playing);
+    });
+
+    [Fact]
+    public Task Another_song_has_its_own_passage() => Run(false, player =>
+    {
+        player.Listen(true);
+        _music = "two";
+        player.MusicChanged();
+        Wait(player, 0.8);
+        Assert.True(_opened[0].Passage.Disposed);
+        Assert.Single(_opened); // The player may still say where the last song was.
+        Assert.True(player.Playing);
+        Wait(player, 4);
+        Assert.Equal(2, _opened.Count);
+        Assert.True(player.SameSample);
+        _music = null; // Then the app's own sample.
+        player.MusicChanged();
+        Wait(player, 0.8);
+        Assert.False(_opened[^1].Music);
+        Assert.False(player.CanChooseSample);
+        Assert.NotNull(player.Playing);
+    });
+
+    [Fact]
+    public Task Tells_when_it_cant_play() => Run(false, player =>
+    {
+        _music = null;
+        player.Listen(true);
+        Assert.False(player.Failed);
+        _canPlay = false;
+        player.Listen(false);
+        Assert.True(player.Failed);
+        Assert.Null(player.Playing);
+        _canPlay = true;
+        player.Listen(false);
+        Assert.False(player.Failed);
+        _opened[0].Passage.Works = false; // The output is gone, and there's no music to go on with.
+        player.Listen(true);
+        Assert.True(player.Failed);
+    });
+
+    [Fact]
+    public void Measures_its_own_sample() => Assert.Equal(10, AutoEqController.SampleReading.Value!.Bands.Count);
+}

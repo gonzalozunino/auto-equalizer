@@ -7,7 +7,9 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using AutoEqualizer.Blind;
 using AutoEqualizer.Core.Headphones;
+using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Services;
 using AutoEqualizer.SoundDna;
 using Wpf.Ui.Controls;
@@ -114,6 +116,7 @@ public partial class HeadphonesWindow
     {
         Percent.Text = $"{Amount.Value:0}%";
         _candidate = new HeadphoneSetting(_correction!, Amount.Value / 100);
+        ShowBlind();
         var filters = _candidate.Filters!;
         Curve.Show(null, hz => filters.ResponseDb(hz), null);
     }
@@ -154,6 +157,30 @@ public partial class HeadphonesWindow
         if (_state.Output.EndpointId != _output) return; // It was for the previous one.
         if (ShowsOneInUse && InUse!.Amount != _candidate.Amount) _controller.SetHeadphones(_candidate);
         if (!_closed) ShowUse();
+    }
+
+    private void ShowBlind()
+    {
+        var test = _controller.HeadphoneTest(_candidate);
+        BlindDone.Text = test.Verdict switch
+        {
+            Verdict.Change => ", you prefer the correction",
+            Verdict.Original => ", you prefer the original",
+            Verdict.NoDifference => ", no clear difference",
+            Verdict.NoPreference => ", no clear preference",
+            _ => test.Done > 0 ? $", {test.Done} {(test.Done == 1 ? "round" : "rounds")} done" : "",
+        };
+    }
+
+    private void OnBlind(object sender, RoutedEventArgs e)
+    {
+        SaveAmount();
+        _preview.Cancel();
+        new BlindTestWindow(_state, _controller, _candidate) { Owner = this }.ShowDialog();
+        if (_closed) return; // The output changed or a call started.
+        ShowUse(); // Its result can turn the correction on or off.
+        ShowBlind();
+        _preview.RunNow();
     }
 
     private void OnBefore(object sender, RoutedEventArgs e) { _after = false; _preview.RunNow(); }
@@ -301,6 +328,13 @@ public partial class HeadphonesWindow
         if (e.Handled || e.Key != Key.Escape) return;
         e.Handled = true;
         Close();
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        // The blind test's ShowDialog doesn't return if it closes only because its owner did, and the app would stay blocked.
+        foreach (var window in OwnedWindows.Cast<Window>().ToArray()) window.Close();
+        base.OnClosing(e);
     }
 
     protected override void OnClosed(EventArgs e)

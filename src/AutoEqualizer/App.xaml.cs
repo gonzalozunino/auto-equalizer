@@ -62,6 +62,7 @@ public partial class App : Application
             VoiceModeForPodcasts = _settings.VoiceModeForPodcasts,
             ListenToSongs = _settings.ListenToSongs,
             SuggestEasing = _settings.SuggestEasing,
+            EaseAutomatically = _settings.EaseAutomatically,
             RememberSongs = _settings.RememberSongs ?? true,
         };
 
@@ -230,6 +231,9 @@ public partial class App : Application
                 break;
             case nameof(AppState.SuggestEasing):
                 _settings.SuggestEasing = _state.SuggestEasing;
+                break;
+            case nameof(AppState.EaseAutomatically):
+                _settings.EaseAutomatically = _state.EaseAutomatically;
                 break;
             case nameof(AppState.RememberSongs):
                 _settings.RememberSongs = _state.RememberSongs;

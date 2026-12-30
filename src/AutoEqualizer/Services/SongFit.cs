@@ -26,6 +26,12 @@ public enum FitKind
 /// <param name="Unusual">Some part of the song is outside its genre's range, even if there's nothing to ease.</param>
 public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase? Ease = null, bool Unusual = false, string Fix = "")
 {
+    /// <summary>Eased without asking.</summary>
+    public bool Auto { get; init; }
+
+    /// <summary>The user chose it in a blind test that isn't over, so nothing may tell which one it was.</summary>
+    public bool Blind { get; init; }
+
     public static SongFit None { get; } = new(FitKind.None);
 
     /// <summary>Compares a reading that is long enough.</summary>
@@ -47,13 +53,15 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     public IReadOnlyList<(double Low, double High)>? Ranges =>
         Kind is FitKind.Fits or FitKind.Offer or FitKind.Eased or FitKind.Kept or FitKind.Changed ? GenreRange.For(Genre) : null;
 
-    public bool SameAs(SongFit other) => Kind == other.Kind && Genre == other.Genre && Unusual == other.Unusual && Fix == other.Fix &&
+    public bool SameAs(SongFit other) => Kind == other.Kind && Genre == other.Genre && Unusual == other.Unusual && Fix == other.Fix && Auto == other.Auto && Blind == other.Blind &&
         (Ease is null ? other.Ease is null : other.Ease is not null && Ease.Cuts.SequenceEqual(other.Ease.Cuts) &&
             Ease.Added.SequenceEqual(other.Ease.Added) && Ease.Change.SequenceEqual(other.Ease.Change));
 
     /// <summary>For the line under the artist: "Deep bass · Ease it?". Null if there's nothing to add there.</summary>
     public string? Label => Kind switch
     {
+        _ when Blind => $"{SongZone.All[Biggest].More} · Blind pick",
+        FitKind.Eased when Auto => $"{SongZone.All[Biggest].More} · Eased automatically",
         FitKind.Offer => $"{SongZone.All[Biggest].More} · Ease it?",
         FitKind.Eased => $"{SongZone.All[Biggest].More} · Eased",
         FitKind.Changed => $"{Fix}, for this song",
@@ -62,12 +70,13 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
 
     public string Title => Kind switch
     {
+        _ when Blind => "Your blind pick is on for this song",
         FitKind.Early => $"Comparing with {Songs}…",
         FitKind.NoGenre => "No genre found for this song",
         FitKind.Fits when Unusual => $"The {Preset} preset fits this song",
         FitKind.Fits => $"In the usual range for {Songs}",
         FitKind.Offer => $"More {Parts} than most {Songs} songs",
-        FitKind.Eased => $"Eased for this song: {Changes(", ")}",
+        FitKind.Eased => $"Eased {(Auto ? "automatically" : "for this song")}: {Changes(", ")}",
         FitKind.Changed => $"Changed for this song: {Fix.Replace(" · ", ", ").ToLowerInvariant()}",
         FitKind.Kept => $"Keeping the {Preset} preset for this song",
         _ => "",
@@ -75,6 +84,8 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
 
     public string Text(bool remembers) => Kind switch
     {
+        _ when Blind => "You’ll see which one it was when the test ends.",
+        FitKind.Eased when Auto => $"{Reason}.",
         FitKind.Early => "It needs about a minute of the song to be sure.",
         FitKind.NoGenre => "There's nothing to compare it with, so Default stays.",
         FitKind.Fits when Unusual => "It's different from most, but the preset doesn't add more of that.",

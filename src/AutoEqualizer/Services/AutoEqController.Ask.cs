@@ -83,6 +83,8 @@ public sealed partial class AutoEqController
     public KeepResult KeepFix(SongAnswer answer, IReadOnlyList<PeqFilter> filters)
     {
         if (answer.Kind != SongAnswerKind.Ready || !IsCurrent(answer)) return KeepResult.Failed;
+        // The change was made on top of the eased sound, so that one stays from now on.
+        if (_state.Fit is { Auto: true, Genre: var genre }) (_choice, _choiceBefore) = ((EaseChoice.Ease, genre), false);
         var part = filters.Count > 0 ? new SongFixPart(answer.Topic, filters) : null;
         _fixes[PresetId] = ((CurrentFix ?? new SongFix(PresetId)).With(answer.Topic, part), false);
         var saved = Remember();

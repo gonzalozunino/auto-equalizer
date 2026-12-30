@@ -110,7 +110,49 @@ something than most, and the preset adds more of it, the app offers to take part
   got an offer that the whole song didn't justify: 10 of 78, against 3 at 60.
 - **The answer** is for that song and genre, and `SongMemory` keeps it on the PC. The preset itself doesn't change.
   An unknown genre, a preset of your own, Flat and spoken content are never compared.
-- **Not proven by ear.** The rule was checked against measurements, not with blind listening.
+- **Not proven by ear.** The rule was checked against measurements, not with blind listening. That's why it asks first, and
+  why each user can check it with the blind test below.
+
+### Comparing two sounds
+
+`ComparisonPlayer` plays the two sides of a comparison. It has no screen and doesn't know what is compared: it gets a function
+that plays A or B, and says which one plays, how far it got and whether the user may answer. `BlindTestWindow` only draws it.
+The headphone correction and easing use it now. The other comparisons in the app still have their own code.
+
+- **The same four seconds.** Each side starts them again. In a song, `SongPassage` asks the player to jump back, through the Windows
+  media session, so nothing is recorded. On one PC with Spotify, seven jumps landed within 10 ms and were heard 0.2 s after the
+  order. If a player can't jump, the music goes on and the window doesn't say "Same sample". With nothing playing, the
+  headphone test uses My Sound's four seconds (`SamplePassage`), with Equalizer APO applying both sides.
+- **Changing sides.** By itself every four seconds, or by hand. A song that starts during a test isn't repeated until the user
+  presses A or B.
+- **Before answering,** each side must be heard for two seconds. The wait for the player to jump doesn't count.
+- **Loudness.** Both sides play as loud as the quieter one, estimated from the bands measured in that song, so extra bass counts
+  for more in a song with a lot of bass. Without a measurement it uses typical music. The match is calculated, not measured at
+  the ear. No side plays over the preamp it has outside the test, so it doesn't clip.
+- **The ear** stops while a passage repeats, because it would count as the song.
+- **Closing** the window, another output or a call puts back what was playing.
+
+### Blind test
+
+`BlindTest` checks whether the user prefers a change without knowing which sound has it. Each round draws which letter has it.
+The score stays hidden until the end. `BlindRules` decides when that is:
+
+| Rules | Used for | Rounds | A side wins with | Guessing gets there |
+|---|---|---|---|---|
+| `Recommend` | Headphone correction | 3 to 6 | 6 of 6 | 1 time in 64 |
+| `Automate` | Easing by itself | up to 10 | 6 of the first 6, or 9 of 10 | 1 time in 47 |
+
+- **It also ends** after three "Can't tell" in a row (no clear difference), or when no side can win anymore (no clear preference).
+  "Can't tell" isn't a vote for any side.
+- **What it proves.** What one person prefers on what they listened with, not which sound is better for everyone. The rules are
+  strict, so a real but slight preference often ends without a winner. Taking the test many times makes a lucky win more likely.
+- **Easing.** One round per song, on the songs that would get an offer. What the user picks stays for that song, and which
+  sound it was is hidden until the test ends. If the song changes before the answer, the round is dropped.
+- **Easing by itself.** Preferring the eased sound unlocks "Ease presets automatically", which stays off until the user turns it
+  on. It uses the same rule and limits, says so in the song's view and can be undone for each song. An answer the user gave
+  always wins. Any other result in a later test turns it off again.
+- **Headphones.** For one model and amount. It recommends the side that won and unlocks nothing.
+- **Kept apart.** `blind-tests.json` has only these tests. My Sound's votes and the choices for one song have their own files.
 
 ### Asking about a song
 

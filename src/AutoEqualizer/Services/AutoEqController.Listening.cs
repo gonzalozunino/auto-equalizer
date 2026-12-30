@@ -57,7 +57,7 @@ public sealed partial class AutoEqController
             Recall();
         }
         var inCall = _earCalls.Current.Kind == AudioContextKind.Call;
-        if (!_state.IsPlaying || inCall)
+        if (!_state.IsPlaying || inCall || _repeating) // The same four seconds over and over would count as the song.
         {
             StopEar();
             // What was heard so far still counts when the song goes on.
