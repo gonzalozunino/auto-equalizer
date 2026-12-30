@@ -13,27 +13,26 @@ public sealed class OutputProfilesTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     [Fact]
-    public void ReferenceHoldsSystemFlatAndReceivesEveryPreviewUntilClose()
+    public void EveryPreviewSaysWhatItIsComparedWithUntilClose()
     {
         var profiles = new OutputProfiles(_folder);
         profiles.Select(_speakers);
-        var system = new List<EqPreset>();
-        var local = new List<EqPreset>();
-        using var session = profiles.Begin(Flat, 0, (p, _) => { system.Add(p); return true; });
-        Assert.True(session.UseReference((p, _) => { local.Add(p); return true; }));
+        var played = new List<(EqPreset Play, EqPreset Other)>();
+        using var session = profiles.Begin(Flat, 0, (play, other) => { played.Add((play, other)); return true; });
         var pair = new PreferenceSession(4).NextPair();
-        Assert.True(session.Audition(pair.A));
-        Assert.True(session.Audition(pair.B));
+        Assert.True(session.Audition(pair.A, pair.B));
+        Assert.True(session.Audition(pair.B, pair.A));
         Assert.True(session.Compare(Bass, 1, false));
         Assert.True(session.Compare(Bass, 1, true));
-        Assert.Equal(Flat.Gains, Assert.Single(system).Gains);
-        Assert.Equal(4, local.Count);
-        Assert.Same(pair.A, local[0]);
-        Assert.Same(pair.B, local[1]);
-        Assert.Equal(Flat.Gains, local[2].Gains);
-        Assert.Equal(Bass.OffsetsDb, local[3].Gains);
+        Assert.Equal(4, played.Count);
+        Assert.Equal((pair.A, pair.B), played[0]);
+        Assert.Equal((pair.B, pair.A), played[1]);
+        Assert.Equal(Flat.Gains, played[2].Play.Gains);
+        Assert.Equal(Bass.OffsetsDb, played[2].Other.Gains);
+        Assert.Equal(Bass.OffsetsDb, played[3].Play.Gains);
+        Assert.Equal(Flat.Gains, played[3].Other.Gains);
         session.Dispose();
-        Assert.False(session.Audition(pair.A));
+        Assert.False(session.Audition(pair.A, pair.B));
     }
 
     [Fact]
@@ -117,8 +116,8 @@ public sealed class OutputProfilesTests : IDisposable
             while (!listener.IsComplete)
             {
                 var pair = listener.NextPair();
-                Assert.True(session.Audition(pair.A));
-                Assert.True(session.Audition(pair.B));
+                Assert.True(session.Audition(pair.A, pair.B));
+                Assert.True(session.Audition(pair.B, pair.A));
                 listener.Vote(Simulation.Prefer(pair, p => -Simulation.Distance(p.Gains, Bass.OffsetsDb), 0.05));
             }
             Assert.Equal(2 * listener.CompletedRounds, samples.Count);
@@ -128,8 +127,8 @@ public sealed class OutputProfilesTests : IDisposable
         Assert.True(expected.Gains[0] > 0);
         profiles = new OutputProfiles(_folder);
         Assert.True(profiles.Select(_speakers));
-        using (var session = profiles.Begin(Flat, 1, (preset, cut) => preset == Flat && cut == 0))
-            Assert.True(session.Audition(Flat));
+        using (var session = profiles.Begin(Flat, 1, (preset, other) => preset == Flat && other == Flat))
+            Assert.True(session.Audition(Flat, Flat));
         Assert.Equal(expected.Gains.ToArray(), profiles.Compose(Flat, 0).Gains.ToArray());
     }
 
@@ -172,7 +171,7 @@ public sealed class OutputProfilesTests : IDisposable
         Assert.True(closed);
         Assert.False(profiles.CanCalibrate);
         profiles.Select(_headphones);
-        Assert.False(session.Audition(Flat));
+        Assert.False(session.Audition(Flat, Flat));
         Assert.False(session.Compare(Bass, 1, true));
         Assert.False(session.Save(Bass, 1));
         Assert.Empty(Directory.GetFiles(_folder));
@@ -204,7 +203,7 @@ public sealed class OutputProfilesTests : IDisposable
         Directory.CreateDirectory(path + ".tmp");
         using (var next = profiles.Begin(Flat, 1, (_, _) => false))
         {
-            Assert.False(next.Audition(Flat));
+            Assert.False(next.Audition(Flat, Flat));
             Assert.False(next.Save(Bass, 1));
         }
         Assert.Equal(0.5, profiles.Intensity);
@@ -290,8 +289,9 @@ public sealed class OutputProfilesTests : IDisposable
         var profiles = new OutputProfiles(_folder);
         profiles.Select(_speakers);
         double level = 0, largestCut = 0;
-        bool Preview(EqPreset preset, double cut)
+        bool Preview(EqPreset preset, EqPreset other)
         {
+            var cut = preset.MatchCut(other);
             Assert.True(cut >= 0);
             largestCut = Math.Max(cut, largestCut);
             var lines = ApoConfig.RenderPreset(preset, extraCutDb: cut).Split('\n');
@@ -308,7 +308,7 @@ public sealed class OutputProfilesTests : IDisposable
         foreach (var intensity in new[] { 0, 0.33, 0.75, 1 })
         {
             using var session = profiles.Begin(preset, boost, Preview);
-            Assert.True(session.Audition(Flat));
+            Assert.True(session.Audition(Flat, Flat));
             Assert.Equal(-5, level, 6);
             Assert.True(session.Compare(Bass, intensity, false));
             var before = level;

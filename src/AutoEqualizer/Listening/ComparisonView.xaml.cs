@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Button = System.Windows.Controls.Button;
 
 namespace AutoEqualizer.Listening;
@@ -52,6 +54,10 @@ public partial class ComparisonView
             BlindToggle.Visibility = Loudness.Visibility = Visibility.Collapsed;
             Grid.SetRow(Options, 5);
             ((Grid)Content).RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            // Tab goes in the order they are seen.
+            KeyboardNavigation.SetTabNavigation((Grid)Content, KeyboardNavigationMode.Local);
+            foreach (var (control, order) in new Control[] { SideA, SideB, BetterA, Same, BetterB, SampleToggle, AutoToggle }.Select((c, i) => (c, i)))
+                control.TabIndex = order;
         }
     }
 
@@ -80,7 +86,7 @@ public partial class ComparisonView
         _syncing = false;
         Votes.Visibility = Voting ? Visibility.Visible : Visibility.Collapsed;
         BetterA.IsEnabled = Same.IsEnabled = BetterB.IsEnabled = player.CanAnswer;
-        SetText(Tip, player.Failed ? "Couldn’t play it. Check the output in Settings."
+        Say(Tip, player.Failed ? "Couldn’t play it. Check the output in Settings."
             : player.Paused ? "The music is paused. Play it to listen." : Hint());
         Tip.Visibility = Tip.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -89,7 +95,7 @@ public partial class ComparisonView
     internal void ShowResult(string? text)
     {
         Result.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
-        SetText(ResultText, text ?? "");
+        Say(ResultText, text ?? "");
     }
 
     internal void ShowBlind(bool on)
@@ -113,6 +119,14 @@ public partial class ComparisonView
     private static void SetText(TextBlock block, string text)
     {
         if (block.Text != text) block.Text = text;
+    }
+
+    /// <summary>Also tells screen readers; WPF doesn't do it by itself.</summary>
+    private static void Say(TextBlock block, string text)
+    {
+        if (block.Text == text) return;
+        block.Text = text;
+        if (text.Length > 0) UIElementAutomationPeer.CreatePeerForElement(block)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void OnA(object sender, RoutedEventArgs e) => _player!.Listen(true);

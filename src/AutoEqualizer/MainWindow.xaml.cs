@@ -500,7 +500,7 @@ public partial class MainWindow : FluentWindow
             Track = _state.HasTrack ? _state.TrackTitle : null,
             Basis = _controller.SessionBasis(),
             Session = _state.Session,
-            Player = _controller.Compare,
+            Player = needsMusic => _controller.Compare(needsMusic),
             Compare = (suggested, after) => _controller.CompareSuggestion(host!.Basis, suggested, after),
             EndCompare = _controller.EndSuggestion,
             SetListening = _controller.SetListening,
@@ -1130,11 +1130,21 @@ public partial class MainWindow : FluentWindow
         _controller.RunCalibration(session =>
         {
             var dialog = new SoundDnaWindow(_state.Output.Name, session.Audition, session.Compare, session.Save,
-                _state.Output.EndpointId, session.UseReference)
+                sample => _controller.Compare(needsMusic: true, sample),
+                () => _state is { HasTrack: true, IsPlaying: true } ? (_state.TrackTitle, _state.Artist) : null)
                 { Owner = this };
+            void OnMusic(object? source, PropertyChangedEventArgs args)
+            {
+                if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) dialog.OnMusicChanged();
+            }
             session.OutputChanged += dialog.Close;
+            _state.PropertyChanged += OnMusic;
             try { dialog.ShowDialog(); }
-            finally { session.OutputChanged -= dialog.Close; }
+            finally
+            {
+                session.OutputChanged -= dialog.Close;
+                _state.PropertyChanged -= OnMusic;
+            }
         });
         RefreshCalibration();
     }

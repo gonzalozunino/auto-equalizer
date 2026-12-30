@@ -83,10 +83,9 @@ public class ClosingTests(WpfThread wpf)
     {
         var dialog = await Show(async d =>
         {
-            await d.Click("StartButton");
             d.OnAudition = () => CloseAnd(d, answer);
-            d.Queue("ListenA");
-            d.Queue("ListenB");
+            d.Queue("StartButton");
+            d.Queue("StartButton");
             await Idle();
             Assert.False(d.IsOpen);
         });

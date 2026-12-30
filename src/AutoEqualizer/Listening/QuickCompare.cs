@@ -2,6 +2,13 @@ using AutoEqualizer.Core.Listening;
 
 namespace AutoEqualizer.Listening;
 
+/// <summary>What the two sounds are called and what to say about the vote.</summary>
+internal sealed record QuickWords(string Original, string Change, string PickedOriginal, string PickedChange)
+{
+    public static readonly QuickWords Default = new("Before", "After",
+        "You picked the sound you had. Lower the intensity, or leave it as it was.", "You picked the new sound.");
+}
+
 /// <summary>
 /// Before and after a change the user is about to use. The names are in view, so there's no vote: using it is the decision.
 /// With Blind mode, one vote and then it tells which was which. The vote isn't saved anywhere.
@@ -12,6 +19,7 @@ internal sealed class QuickCompare : IDisposable
     private readonly ComparisonPlayer _player;
     private readonly Func<bool, bool> _play;
     private readonly Action _end;
+    private readonly QuickWords _words;
     private BlindRound? _round; // Null while the names are in view.
     private BlindAnswer? _picked;
     private bool _blind, _on, _sounds, _paused;
@@ -19,9 +27,9 @@ internal sealed class QuickCompare : IDisposable
 
     /// <param name="play">Plays the change (true) or what was there. False if it couldn't.</param>
     /// <param name="end">Goes back to what plays outside the comparison.</param>
-    public QuickCompare(ComparisonView view, ComparisonPlayer player, Func<bool, bool> play, Action end)
+    public QuickCompare(ComparisonView view, ComparisonPlayer player, Func<bool, bool> play, Action end, QuickWords? words = null)
     {
-        (_view, _player, _play, _end) = (view, player, play, end);
+        (_view, _player, _play, _end, _words) = (view, player, play, end, words ?? QuickWords.Default);
         view.Hint = Hint;
         view.Voted += OnVoted;
         view.BlindChanged += SetBlind;
@@ -152,7 +160,7 @@ internal sealed class QuickCompare : IDisposable
 
     private void Show()
     {
-        string Name(bool a) => HasChange(a) ? "After" : "Before";
+        string Name(bool a) => HasChange(a) ? _words.Change : _words.Original;
         _view.Names = !_blind ? (Name(true), Name(false)) : _picked is null ? null : ($"A · {Name(true)}", $"B · {Name(false)}");
         _view.Voting = _blind && _picked is null;
         _view.Known = _picked is not null;
@@ -160,8 +168,8 @@ internal sealed class QuickCompare : IDisposable
         _view.ShowResult(_picked switch
         {
             null => null,
-            BlindAnswer.Change => "You picked the new sound.",
-            BlindAnswer.Original => "You picked the sound you had. Lower the intensity, or leave it as it was.",
+            BlindAnswer.Change => _words.PickedChange,
+            BlindAnswer.Original => _words.PickedOriginal,
             _ => "You couldn’t tell them apart. Either one is fine for you.",
         });
         _view.Draw();

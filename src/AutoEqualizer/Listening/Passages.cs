@@ -57,7 +57,7 @@ internal sealed class SamplePassage : IPassage
 
     /// <summary>The silence before it starts over.</summary>
     public TimeSpan Delay => TimeSpan.FromMilliseconds(250);
-    public bool Restart() => !_failed && _player.Play(null, 0, restart: true);
+    public bool Restart() => !_failed && _player.Play();
     public void Next() { }
     public void Dispose() => _player.Dispose();
 }

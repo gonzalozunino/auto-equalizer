@@ -189,6 +189,30 @@ public class HeadphonesTests(WpfThread wpf)
         Assert.Equal("JBL Tune 520BT, at 60%", window.HeadphonesInfo.Text);
     });
 
+    /// <summary>The correction plays on top of both sides, so it counts when making them as loud as each other.</summary>
+    [Fact]
+    public Task My_Sound_is_matched_with_the_correction_on_top() => Run((state, controller, _) =>
+    {
+        Assert.True(controller.SetHeadphones(new HeadphoneSetting(HeadphoneCatalog.Default.Match(Jbl.Name)!.Correction())));
+        var filters = state.Headphones!.Filters!;
+        controller.RunCalibration(session =>
+        {
+            double Loudness(EqPreset preset) => preset.LoudnessWith(filters) + Preamp; // The file has a tenth of a dB.
+            var test = new PreferenceSession(4);
+            while (!test.IsComplete)
+            {
+                var pair = test.NextPair();
+                Assert.True(session.Audition(pair.A, pair.B));
+                Assert.True(Filters > 0);
+                var a = Loudness(pair.A);
+                Assert.True(session.Audition(pair.B, pair.A));
+                Assert.Equal(a, Loudness(pair.B), 0.11);
+                test.Vote(PreferenceVote.A);
+            }
+        });
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task My_Sound_waits_until_it_is_calibrated_with_the_correction() => Run(async (state, controller, window) =>
     {

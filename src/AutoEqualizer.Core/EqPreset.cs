@@ -79,16 +79,6 @@ public sealed record EqPreset(Genre Genre, IReadOnlyList<double> Gains)
     /// <param name="filters">Filters that play on top of both.</param>
     public double MatchCut(EqPreset other, ParametricEq? filters = null) =>
         Math.Max(0, LoudnessWith(filters) + PreampWith(filters) - (other.LoudnessWith(filters) + other.PreampWith(filters)));
-
-    /// <summary>
-    /// The same when the bands play somewhere else, with their own pre-amp, before the filters: the calibration's sample.
-    /// </summary>
-    internal double MatchCutBefore(EqPreset other, ParametricEq? filters) =>
-        Math.Max(0, LoudnessWith(filters) + Preamp - (other.LoudnessWith(filters) + other.Preamp));
-
-    /// <summary>What to add to <see cref="Preamp"/>'s own comparison cut, in dB either way, when the filters come after.</summary>
-    internal double ComparisonChangeBefore(ParametricEq? filters) =>
-        Rival is null ? 0 : (this with { Rival = null }).MatchCutBefore(Rival, filters) - CutWith(null);
 }
 
 public static class EqBands

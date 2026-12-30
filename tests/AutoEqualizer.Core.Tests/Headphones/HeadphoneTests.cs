@@ -245,43 +245,6 @@ public class HeadphoneTests
         Assert.Equal(q, filters.Single().Q, 0.006);
     }
 
-    /// <summary>The filters play on top of both sides, so they count when making them as loud as each other.</summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)] // The app's own sample: its bands and pre-amp come before the filters.
-    public void CalibrationIsMatchedWithTheCorrectionOnTop(bool sample)
-    {
-        var folder = Directory.CreateTempSubdirectory("ae-match-").FullName;
-        try
-        {
-            var filters = new ParametricEq([new(FilterType.Peak, 31, 12, 2), new(FilterType.HighShelf, 6000, -8, 0.7)]);
-            var profiles = new OutputProfiles(folder);
-            Assert.True(profiles.Select(new OutputDevice(Guid.NewGuid(), "Test", OutputStatus.Registered)));
-            (EqPreset Preset, double Cut) played = default;
-            bool Play(EqPreset preset, double cut) { played = (preset, cut); return true; }
-            using var session = profiles.Begin(DefaultPresets.For(Genre.Rock), 0, Play, filters);
-            if (sample) Assert.True(session.UseReference(Play));
-            double Loudness() => played.Preset.LoudnessWith(filters) + (sample ? played.Preset.Preamp : played.Preset.PreampWith(filters)) - played.Cut;
-
-            var test = new PreferenceSession(4);
-            while (!test.IsComplete)
-            {
-                var pair = test.NextPair();
-                Assert.True(session.Audition(pair.A));
-                var a = Loudness();
-                Assert.True(session.Audition(pair.B));
-                Assert.Equal(a, Loudness(), 6);
-                test.Vote(PreferenceVote.A);
-            }
-            var profile = new SoundProfile(SoundProfile.CurrentVersion, [3, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
-            Assert.True(session.Compare(profile, 1, after: false));
-            var before = Loudness();
-            Assert.True(session.Compare(profile, 1, after: true));
-            Assert.Equal(before, Loudness(), 6);
-        }
-        finally { Directory.Delete(folder, true); }
-    }
-
     [Theory]
     [InlineData("# Example Q 0,71\n", "")]
     [InlineData("Filter 2: OFF PK Fc 50 Hz Gain 1,5 dB Q 0,71\n", "")]

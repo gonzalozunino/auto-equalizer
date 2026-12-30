@@ -20,9 +20,11 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
             for (var round = 1; round <= 12; round++)
             {
                 Assert.Equal($"Round {round} · Up to 12", d.Text("RoundHeading"));
-                await PressOn(d, "ListenA", Key.Space);
+                Assert.True(d.Find<Control>("ListenA").IsKeyboardFocused);
+                await d.Wait(2.3);
                 await d.Press(Key.Tab);
                 await PressOn(d, "ListenB", Key.Space);
+                await d.Wait(2.3);
                 await d.Press(Key.Tab);
                 await PressOn(d, "VoteA", Key.Enter);
             }
@@ -30,15 +32,20 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
             Assert.Equal(24, d.Auditions.Count);
 
             await d.Press(Key.Tab);
+            await PressOn(d, "Intensity", Key.Left);
+            await d.Press(Key.PageDown);
+            Assert.Equal(89, d.Slider.Value);
+            await d.Press(Key.Tab);
             await PressOn(d, "BeforeButton", Key.Space);
             Assert.False(d.Previews[^1].After);
             await d.Press(Key.Tab);
             await PressOn(d, "AfterButton", Key.Space);
             Assert.True(d.Previews[^1].After);
-            await d.Press(Key.Tab);
-            await PressOn(d, "Intensity", Key.Left);
-            await d.Press(Key.PageDown);
-            Assert.Equal(89, d.Slider.Value);
+            foreach (var option in new[] { "SampleToggle", "AutoToggle", "BlindToggle" })
+            {
+                await d.Press(Key.Tab);
+                Assert.True(d.Find<Control>(option).IsKeyboardFocused, option);
+            }
             await d.Press(Key.Tab);
             Assert.True(d.Find<Button>("CancelButton").IsKeyboardFocused);
             await d.Press(Key.Tab);
@@ -60,10 +67,10 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
         d.KeyUp(Key.Enter);
         await Idle();
         Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
-        Assert.Empty(d.Calls);
+        Assert.Single(d.Auditions); // The round started by itself.
 
         await d.Press(Key.Enter); // A new press works.
-        Assert.Single(d.Auditions);
+        Assert.Equal(2, d.Auditions.Count);
     }));
 
     [Fact]
@@ -79,16 +86,20 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
         AssertInside(d, intro, "StartButton", "CancelButton");
 
         await d.Click("StartButton");
-        AssertOneLine(d, "RoundOutput");
+        var line = d.Find<TextBlock>("RoundOutput");
+        Assert.EndsWith(LongName, line.Text);
+        Assert.Equal(line.Text, line.ToolTip); // The rest of the name when it is cut.
+        Assert.True(line.ActualHeight < 1.5 * line.FontSize * line.FontFamily.LineSpacing, "The name should stay on one line.");
         d.OnAudition = () => false;
-        await d.Hear("A");
-        AssertInside(d, d.Find<TextBlock>("RoundOutput"), "CancelButton");
-        AssertInside(d, d.Find<TextBlock>("ErrorText"));
+        await d.Click("ListenA");
+        AssertInside(d, line, "CancelButton");
+        AssertInside(d, d.Find<TextBlock>("Tip"));
 
         d.OnAudition = () => true;
         await d.Rounds(12);
-        AssertOneLine(d, "ResultOutput");
-        AssertInside(d, d.Find<TextBlock>("ResultOutput"), "SaveButton", "CancelButton");
+        Assert.Contains(LongName, d.Text("ResultText"));
+        AssertInside(d, d.Find<TextBlock>("ResultText"), "SaveButton", "CancelButton");
+        AssertInside(d, d.Find<TextBlock>("SaveNote"));
     }, LongName));
 
     private static async Task PressOn(TestDialog dialog, string name, Key key)
@@ -96,14 +107,6 @@ public class KeyboardAndLayoutTests(WpfThread wpf)
         Assert.True(dialog.Find<Control>(name).IsKeyboardFocused,
             $"{name} should have the focus, but it is on {(Keyboard.FocusedElement as FrameworkElement)?.Name ?? "nothing"}.");
         await dialog.Press(key);
-    }
-
-    private static void AssertOneLine(TestDialog dialog, string name)
-    {
-        var line = dialog.Find<TextBlock>(name);
-        Assert.Equal(LongName, line.Text);
-        Assert.Equal(LongName, line.ToolTip); // The rest of the name when it is cut.
-        Assert.True(line.ActualHeight < 1.5 * line.FontSize * line.FontFamily.LineSpacing, "The name should stay on one line.");
     }
 
     /// <summary>The text isn't wider than the window, and the buttons are wholly in view.</summary>

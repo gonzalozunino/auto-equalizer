@@ -90,8 +90,11 @@ public sealed class ComparisonPlayer : IDisposable
 
     public TimeSpan Heard(bool a) => (a ? _heardA : _heardB) + (Playing == a ? Spent - _from : TimeSpan.Zero);
 
-    /// <summary>With nothing playing, both sides play the app's own sample.</summary>
-    public bool UsesSample => !_needsMusic && _music() is null;
+    /// <summary>The user asked for the app's own sample, whatever plays.</summary>
+    public bool SampleChosen { get; init; }
+
+    /// <summary>With nothing playing, both sides play the app's own sample, which nobody asked for.</summary>
+    public bool UsesSample => !SampleChosen && !_needsMusic && _music() is null;
 
     private TimeSpan Spent
     {
