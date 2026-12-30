@@ -83,11 +83,11 @@ public class BlindTestTests(WpfThread wpf)
     });
 
     /// <summary>A song plays and its genre is found. With a reading, it was also heard for a minute.</summary>
-    private async Task Play(AutoEqController controller, string title, SongReading? heard = null)
+    private async Task Play(AutoEqController controller, string title, SongReading? heard = null, string artist = "The Night Trams", Genre genre = Genre.Rock)
     {
-        var track = new TrackInfo(title, "The Night Trams", "");
+        var track = new TrackInfo(title, artist, "");
         controller.OnMediaChangedForTesting(track, true, "Spotify");
-        controller.CompleteGenreLookup(track, new GenreResult(Genre.Rock, [new GenreTag("Rock")]));
+        controller.CompleteGenreLookup(track, new GenreResult(genre, [new GenreTag(genre.ToString())]));
         if (heard is not null && _listening) _hear!(new SongMonitor.Report(heard.Seconds, heard, 0));
         await TestDialog.Idle();
     }
@@ -442,6 +442,53 @@ public class BlindTestTests(WpfThread wpf)
         Assert.Equal(0, state.EasingTest.Done);
         Assert.Equal(0, Filters);
     }, Jbl);
+
+    [Fact]
+    public Task A_round_of_the_headphones_is_about_one_song_and_one_preset() => Run(async (state, controller, window) =>
+    {
+        await Play(controller, "Paper Lanterns");
+        await Open<HeadphonesWindow>(window, () => TestDialog.Invoke(window.HeadphonesHear), async headphones =>
+            await Open<BlindTestWindow>(headphones, () => Follow(headphones.BlindLink), async dialog =>
+            {
+                await Hear(dialog);
+                Assert.True(dialog.Sides.Same.IsEnabled);
+                await Play(controller, "Paper Lanterns", artist: "Somebody Else");
+                Assert.False(dialog.Sides.Same.IsEnabled);
+                await Wait(dialog, 0.8);
+                Assert.False(dialog.Sides.Same.IsEnabled);
+                await Hear(dialog);
+                Assert.True(dialog.Sides.Same.IsEnabled);
+                var before = Written;
+                controller.PickGenre(Genre.Electronic); // Both sides have it under them.
+                await TestDialog.Idle();
+                Assert.NotEqual(before, Written);
+                Assert.False(dialog.Sides.Same.IsEnabled);
+            }));
+        Assert.Equal(0, controller.HeadphoneTest(state.Headphones ?? new HeadphoneSetting(HeadphoneCatalog.Default.Match(Jbl.Name)!.Correction()!, 1)).Done);
+    }, Jbl);
+
+    [Fact]
+    public Task My_Sound_follows_the_artist_too() => Run(async (_, controller, window) =>
+    {
+        await Play(controller, "Paper Lanterns");
+        await Settings(window);
+        window.SettingsNav.SelectedItem = window.MySoundCategory;
+        await TestDialog.Idle();
+        await Open<SoundDnaWindow>(window, () => TestDialog.Invoke(window.CalibrateButton), async dialog =>
+        {
+            await Click(dialog.StartButton);
+            foreach (var side in new[] { dialog.Sides.SideA, dialog.Sides.SideB })
+            {
+                await Click(side);
+                _now += TimeSpan.FromSeconds(2.3);
+                dialog.Player!.Tick();
+            }
+            Assert.True(dialog.Sides.BetterA.IsEnabled);
+            await Play(controller, "Paper Lanterns", artist: "Somebody Else");
+            Assert.Contains("Somebody Else", dialog.RoundOutput.Text);
+            Assert.False(dialog.Sides.BetterA.IsEnabled);
+        });
+    });
 
     [Fact]
     public Task Recommends_the_headphones_side_that_won_every_round() => Run(async (state, controller, window) =>

@@ -221,6 +221,162 @@ public class ComparisonPlayerTests(WpfThread wpf)
         Assert.True(player.Failed);
     });
 
+    // ---------- One song, one passage, one round of listening ----------
+
+    /// <summary>The song or the source is another one now, and the app was told.</summary>
+    private void Music(ComparisonPlayer player, string? song)
+    {
+        _music = song;
+        player.MusicChanged();
+    }
+
+    [Fact]
+    public Task AFromSpotifyAndBFromSampleCannotUnlockVote() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 2.4);
+        Music(player, null);
+        Wait(player, 0.8);
+        Assert.False(_opened[^1].Music);
+        player.Listen(false);
+        Wait(player, 2.4);
+        Assert.False(player.CanAnswer);
+        player.Listen(true);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer); // Both from the sample.
+    });
+
+    [Fact]
+    public Task ANewSongMustNotInheritBothVotes() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 4.4);
+        Wait(player, 2.4);
+        Assert.True(player.CanAnswer);
+        Music(player, "two");
+        Wait(player, 0.8);
+        Assert.False(player.CanAnswer);
+        Wait(player, 4);
+        Wait(player, 4.2);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer);
+    });
+
+    [Fact]
+    public Task NewSongAfterPauseMustNotSeekThePreviousSongPosition() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 2.4);
+        var old = _opened.Single().Passage;
+        Music(player, null);
+        Wait(player, 0.8);
+        Assert.True(player.Paused);
+        Music(player, "two");
+        Wait(player, 0.8);
+        Assert.False(player.Paused);
+        Assert.True(old.Disposed);
+        Wait(player, 2.2);
+        player.Listen(false);
+        Assert.Equal(1, old.Restarts);
+        Assert.Equal(2, _opened.Count);
+        Assert.Equal(TimeSpan.Zero, player.Heard(true)); // That was the other song.
+    });
+
+    [Fact]
+    public Task No_vote_while_a_change_of_song_is_pending() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 4.2);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer);
+        _music = "two"; // Even before the app is told.
+        Assert.False(player.CanAnswer);
+        player.MusicChanged();
+        Wait(player, 0.3);
+        Assert.False(player.CanAnswer);
+    });
+
+    [Fact]
+    public Task A_side_chosen_while_the_song_changes_doesnt_jump_the_new_one() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 3.9);
+        Music(player, "two");
+        player.Listen(false);
+        Wait(player, 0.5); // Without the change, B would have started over by itself here.
+        player.Listen(true);
+        player.Listen(false);
+        Assert.Equal(1, _opened.Single().Passage.Restarts);
+        Wait(player, 0.5);
+        Assert.True(_opened.Single().Passage.Disposed);
+        Assert.False(player.Playing); // What the user chose goes on.
+        Wait(player, 4.1);
+        Assert.Equal(2, _opened.Count);
+    });
+
+    [Fact]
+    public Task Songs_that_change_fast_get_one_passage_for_the_last_one() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1);
+        foreach (var song in new[] { "two", "three", "four" })
+        {
+            Music(player, song);
+            Wait(player, 0.5);
+        }
+        Assert.Single(_opened);
+        Assert.Equal(1, _opened[0].Passage.Restarts);
+        for (var i = 0; i < 10; i++) Wait(player, 1);
+        Assert.Equal(2, _opened.Count);
+        Assert.False(_opened[1].Passage.Disposed);
+    });
+
+    [Fact]
+    public Task The_same_song_goes_on_after_a_pause() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 2.4);
+        Music(player, null);
+        Wait(player, 0.8);
+        Assert.Equal(2.2, player.Heard(true).TotalSeconds, 1); // The silence until it was sure isn't listening.
+        Wait(player, 30);
+        Music(player, "one");
+        Wait(player, 0.8);
+        player.Listen(false);
+        Wait(player, 2.3);
+        Assert.True(player.CanAnswer);
+        Assert.False(Assert.Single(_opened).Passage.Disposed);
+        Assert.Equal(2, _opened[0].Passage.Restarts);
+    });
+
+    [Fact]
+    public Task A_player_that_blinks_when_it_jumps_loses_nothing() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1.2);
+        Music(player, null);
+        Wait(player, 0.3);
+        Music(player, "one");
+        Wait(player, 1);
+        Wait(player, 0.1);
+        Assert.Equal(2.1, player.Heard(true).TotalSeconds, 1); // All but the blink.
+        Assert.Equal(1, Assert.Single(_opened).Passage.Restarts);
+    });
+
+    [Fact]
+    public Task A_song_that_changes_between_rounds_has_its_own_passage() => Run(false, player =>
+    {
+        player.Listen(true);
+        Wait(player, 1);
+        player.Start(Play);
+        Music(player, "two");
+        player.Listen(true);
+        Wait(player, 3);
+        Assert.Equal(1, _opened[0].Passage.Restarts);
+        Wait(player, 4.1);
+        Assert.Equal(2, _opened.Count);
+    });
+
     [Fact]
     public void Measures_its_own_sample() => Assert.Equal(10, AutoEqController.SampleReading.Value!.Bands.Count);
 }
