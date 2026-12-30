@@ -326,8 +326,9 @@ public class EditorCompareTests(WpfThread wpf)
             var status = window.StatusLine.TransformToAncestor(window.Body).TransformBounds(new Rect(window.StatusLine.RenderSize));
             Assert.True(panel.Bottom <= status.Top + 1, $"{step}: the editor ends at {panel.Bottom} and the status line starts at {status.Top}.");
             Assert.True(status.Bottom <= window.Body.ActualHeight + 1, $"{step}: the status line is cut.");
-            // Only the smallest window has to scroll.
-            Assert.True(height < 700 || window.EditorScroll.ScrollableHeight < 1, $"{step}: {window.EditorScroll.ScrollableHeight} are out of view.");
+            // Only a short window with one column has to scroll. On a small screen, 1366 wide becomes that too.
+            var isShort = window.SideColumn.Width.Value == 0 && window.ActualHeight < 750;
+            Assert.True(isShort || window.EditorScroll.ScrollableHeight < 1, $"{step}: {window.EditorScroll.ScrollableHeight} are out of view.");
         }
 
         Assert.True(window.HeadphoneBanner.IsVisible);
@@ -344,7 +345,11 @@ public class EditorCompareTests(WpfThread wpf)
         Assert.True(window.SliderScale.ActualHeight >= 110);
         window.DraftSides!.BlindToggle.IsChecked = true;
         await TestDialog.Idle();
+        await TestDialog.Idle();
         Fits("blind");
+        var votes = window.DraftSides.Votes;
+        var bottom = votes.TransformToAncestor(window.EditorScroll).Transform(new Point(0, votes.ActualHeight)).Y;
+        Assert.InRange(bottom, 0, window.EditorScroll.ActualHeight + 1); // It scrolls to them by itself.
         window.StopComparingLink.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
         await TestDialog.Idle();
         Fits("after");
