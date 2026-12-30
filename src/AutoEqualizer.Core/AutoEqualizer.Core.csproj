@@ -9,6 +9,10 @@
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="2.0.0" />
   </ItemGroup>
+  <!-- Written by tools/make_headphones.py -->
+  <ItemGroup>
+    <EmbeddedResource Include="Headphones/headphones.tsv.gz" LogicalName="AutoEqualizer.Core.Headphones.tsv.gz" />
+  </ItemGroup>
   <!-- Whisper tiny.en, quantized: what the microphone in Sound Assistant uses. -->
   <PropertyGroup>
     <VoiceDir>$(BaseIntermediateOutputPath)whisper-tiny.en/</VoiceDir>

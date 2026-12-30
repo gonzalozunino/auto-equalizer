@@ -26,6 +26,16 @@ https://huggingface.co/onnx-community/whisper-tiny.en/tree/794207fec2761281fe63a
 Genre data comes from Apple's iTunes Search API. AutoEqualizer is not affiliated
 with or endorsed by Apple or Spotify.
 
+Headphone corrections: OPRA (https://github.com/opra-project/OPRA)
+Creative Commons Attribution-ShareAlike 4.0 International
+(https://creativecommons.org/licenses/by-sa/4.0/)
+Most were made by AutoEq (https://github.com/jaakkopasanen/AutoEq), others by
+oratory1990 and the authors named with each one in the app. Changes: one
+correction was kept for each model, duplicate names were merged, and the ones
+with low-pass filters or values out of range were left out. The list in the app,
+src/AutoEqualizer.Core/Headphones/headphones.tsv.gz, is shared under the same
+license. The OPRA project doesn't endorse AutoEqualizer.
+
 NAudio.Core and NAudio.Wasapi 2.2.1 (https://github.com/naudio/NAudio)
 MIT License
 

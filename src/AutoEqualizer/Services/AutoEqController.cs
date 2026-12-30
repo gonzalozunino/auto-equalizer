@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Parametric;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
@@ -91,6 +92,7 @@ public sealed partial class AutoEqController : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AutoEqualizer/0.1 (Windows desktop app)");
 
         _profiles = new OutputProfiles(Path.Combine(folder, "sound-profiles"), Path.Combine(folder, "learned-preferences"));
+        _headphones = new HeadphoneOutputs(Path.Combine(folder, "headphones"));
         Learning.SoundChanged += (_, _) =>
         {
             if (!_selectingOutput) ApplyToApo();
@@ -199,17 +201,19 @@ public sealed partial class AutoEqController : IDisposable
     {
         if (device == _state.Output && !resetVolume && !_profiles.LoadFailed && _profiles.Learning.Readable) return;
         var stopAdaptive = device.EndpointId != _state.Output.EndpointId || device.Status != OutputStatus.Registered;
-        var restore = _profiles.IsCalibrating || _profiles.Intensity != null;
+        var restore = _profiles.IsCalibrating || _profiles.Intensity != null || _headphones.Current != null;
         // A global APO file would otherwise keep this correction after an undetected switch.
         _selectingOutput = true;
         try
         {
             if (!_profiles.Select(_watchingOutput ? device : OutputDevice.Unknown))
                 _state.Status = "Couldn't load My Sound for this output. Using the base preset.";
+            SelectHeadphones(_watchingOutput ? device : OutputDevice.Unknown);
         }
         finally { _selectingOutput = false; }
         _state.PlayerOnDefaultOutput = false;
         _state.Output = device;
+        SyncHeadphones();
         RefreshSession();
         _state.ProfileEnabled = _profiles.Enabled;
         _state.ProfileIntensity = _profiles.Intensity;
@@ -217,7 +221,7 @@ public sealed partial class AutoEqController : IDisposable
         var boostChanged = resetVolume && UpdateBoost();
         // ResetAdaptive can write a preset. It must already belong to the new endpoint.
         if (stopAdaptive) _state.Adaptive = false;
-        if (stopAdaptive || boostChanged || restore || _profiles.Intensity != null || _state.InCall) ApplyToApo(instant: true);
+        if (stopAdaptive || boostChanged || restore || _profiles.Intensity != null || _headphones.Current != null || _state.InCall) ApplyToApo(instant: true);
     }
 
     public bool ProfileLoadFailed => _profiles.LoadFailed;
@@ -260,8 +264,8 @@ public sealed partial class AutoEqController : IDisposable
     {
         var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
         var preset = EqPreset.Create(_state.Genre, basis);
-        var filters = FixInUse?.Filters;
-        var cut = preset.PreampWith(filters) - PreampCeiling(preset, filters, session: null);
+        var filters = WithHeadphones(FixInUse);
+        var cut = preset.PreampWith(filters) - PreampCeiling(preset, session: null);
         if (_heldBack.Basis is { } last && last.SequenceEqual(basis) && _heldBack.Cut == cut &&
             (_heldBack.Filters?.Filters ?? []).SequenceEqual(filters?.Filters ?? [])) return last;
         _heldBack = (basis, cut, filters);
@@ -285,7 +289,7 @@ public sealed partial class AutoEqController : IDisposable
         var changed = EqPreset.Create(Genre.Flat, suggested);
         var (play, other) = after ? (changed, original) : (original, changed);
         // Both sides are as quiet as the eased sound that was playing, so only the tone changes.
-        var (heldBack, filters) = ReferenceEquals(basis, _heldBack.Basis) ? (_heldBack.Cut, _heldBack.Filters) : (0, null);
+        var (heldBack, filters) = ReferenceEquals(basis, _heldBack.Basis) ? (_heldBack.Cut, _heldBack.Filters) : (0, WithHeadphones(null));
         return _apo.Apply(play, "Sound assistant", play.MatchCut(other, filters) + heldBack, filters);
     }
 
@@ -362,6 +366,8 @@ public sealed partial class AutoEqController : IDisposable
             return;
         }
         _state.ProfileIntensity = null;
+        _state.ProfileWaits = false;
+        _state.ProfileCalibratedAt = null;
         _state.ProfileEnabled = false;
         _state.Status = "Removed My Sound for this output.";
         ApplyToApo();
@@ -375,6 +381,8 @@ public sealed partial class AutoEqController : IDisposable
             _state.Status = "Couldn't start over. Check the selected output and try again.";
             return;
         }
+        _state.ProfileWaits = _profiles.WaitsForCalibration;
+        _state.ProfileCalibratedAt = OutdatedAmount;
         _state.ProfileEnabled = _profiles.Enabled;
         _state.ProfileIntensity = _profiles.Intensity;
         _state.Status = _profiles.Intensity.HasValue ? "My Sound could be read this time." : "You can calibrate this output again.";
@@ -388,6 +396,8 @@ public sealed partial class AutoEqController : IDisposable
             _state.Status = "Couldn't save My Sound changes. Previous settings kept.";
             return;
         }
+        _state.ProfileWaits = _profiles.WaitsForCalibration;
+        _state.ProfileCalibratedAt = OutdatedAmount;
         _state.ProfileEnabled = enabled;
         _state.ProfileIntensity = intensity;
         ApplyToApo();
@@ -398,8 +408,9 @@ public sealed partial class AutoEqController : IDisposable
     {
         if (!CanCalibrate) return;
         var basis = EqPreset.Create(_state.Genre, _state.Gains.ToArray());
+        var headphones = WithHeadphones(null);
         var session = _profiles.Begin(basis, _boost, (preset, cut) =>
-            !_disposed && _apo.Apply(preset, "My Sound", cut));
+            !_disposed && _apo.Apply(preset, "My Sound", cut, headphones), headphones);
         if (_state.Bypassed) _state.Bypassed = false;
         UpdateMonitor();
         try
@@ -411,6 +422,8 @@ public sealed partial class AutoEqController : IDisposable
             session.Dispose();
             UpdateMonitor();
             _state.ProfileEnabled = _profiles.Enabled;
+            _state.ProfileWaits = _profiles.WaitsForCalibration;
+            _state.ProfileCalibratedAt = OutdatedAmount;
             _state.ProfileIntensity = _profiles.Intensity;
             if (!_disposed) ApplyToApo(instant: true);
         }
@@ -1114,11 +1127,15 @@ public sealed partial class AutoEqController : IDisposable
     /// The highest pre-amp for the sound in use. What is lowered for a song leaves room that the pre-amp would use to play
     /// everything else louder, so it stays where it was before.
     /// </summary>
-    private double PreampCeiling(EqPreset active, ParametricEq? filters, SoundSession? session)
+    /// <param name="mayFix">There may be a change for the song on top of this sound.</param>
+    private double PreampCeiling(EqPreset active, SoundSession? session, bool mayFix = false) =>
+        PreampCeiling(active, _headphones.Current?.Filters, session, mayFix);
+
+    private double PreampCeiling(EqPreset active, ParametricEq? headphones, SoundSession? session, bool mayFix = false)
     {
-        if (EaseInUse is null && filters is null) return active.Preamp;
+        if (EaseInUse is null && FixInUse is null && !mayFix) return active.PreampWith(headphones);
         var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, session)[^1].After;
-        return Math.Min(active.PreampWith(filters), new EqPreset(_state.Genre, before).Preamp);
+        return Math.Min(active.PreampWith(WithHeadphones(headphones, mayFix ? null : FixInUse)), new EqPreset(_state.Genre, before).PreampWith(headphones));
     }
 
     /// <summary>The gains to show as what plays, or null if the preset says it all.</summary>
@@ -1129,8 +1146,8 @@ public sealed partial class AutoEqController : IDisposable
     {
         var active = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = bypass ? DefaultPresets.For(Genre.Flat) : _correction.Apply(active);
-        var filters = FixInUse?.Filters;
-        var ceiling = PreampCeiling(active, filters, _state.SessionInUse);
+        var filters = WithHeadphones(FixInUse);
+        var ceiling = PreampCeiling(active, _state.SessionInUse);
         var match = Math.Max(0, preset.LoudnessChange + preset.Preamp - (active.LoudnessWith(filters) + ceiling));
         var listening = _listening ? ListeningCut : 0;
         var written = bypass && _state.TrueBypass
@@ -1174,8 +1191,8 @@ public sealed partial class AutoEqController : IDisposable
         var basis = new EqPreset(_state.Genre, ActiveLayers()[^1].After);
         var preset = _correction.Apply(basis);
         // A cut must never raise the preamp to make up for lost energy.
-        var filters = FixInUse?.Filters;
-        var ceiling = PreampCeiling(basis, filters, _state.SessionInUse);
+        var filters = WithHeadphones(FixInUse);
+        var ceiling = PreampCeiling(basis, _state.SessionInUse);
         var extraCut = Math.Max(0, preset.PreampWith(filters) - ceiling);
         if (_listening) extraCut += ListeningCut;
         var appliedGains = Shown(preset);
@@ -1191,7 +1208,7 @@ public sealed partial class AutoEqController : IDisposable
         _glideName = PlayingName;
         // Each step has its own pre-amp, so what easing holds back is worked out on the way.
         _glideExtraCut = Math.Max(0, preset.PreampWith(filters) - basis.PreampWith(filters));
-        _glideCeiling = EaseInUse is null && filters is null ? double.PositiveInfinity : ceiling;
+        _glideCeiling = EaseInUse is null && FixInUse is null ? double.PositiveInfinity : ceiling;
         _glideFilters = filters; // From the first step: only the bands glide.
         _glideAppliedGains = appliedGains;
         if (!_glide.Start(preset.Gains, GlideNow()))
@@ -1285,7 +1302,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _glideTimer.Stop();
         var pendingWrite = _glide.IsActive || _glide.HasUnappliedTarget || pendingApply || _applyTimer.IsEnabled || _state.Bypassed || _applyFailures > 0;
-        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && _state.Fix == null && !_state.HasAudioContext && _profiles.Intensity == null && !_profiles.IsCalibrating && _correction == default)
+        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && _state.Fix == null && !_state.HasAudioContext && _profiles.Intensity == null && _headphones.Current == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var baseGains = (IReadOnlyList<double>?)_state.ActiveCustom?.Gains ?? _state.GenrePresets.GainsFor(_state.Genre);

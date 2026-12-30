@@ -1,4 +1,5 @@
 using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Core.Parametric;
 using AutoEqualizer.Core.Personalization.Learning;
 using System.Text.Json;
 
@@ -22,14 +23,42 @@ public sealed class OutputProfiles
     }
 
     // Profiles saved before the bypass switch was added are enabled by default.
-    private sealed record Entry(SoundProfile Profile, double Intensity, bool Enabled = true);
+    // Headphones: the correction that was playing when it was calibrated, or null, and how much of it.
+    private sealed record Entry(SoundProfile Profile, double Intensity, bool Enabled = true, string? Headphones = null, double? HeadphonesAmount = null);
     private static readonly JsonSerializerOptions Json = new() { RespectRequiredConstructorParameters = true };
     private Entry? _active;
     private Guid? _endpoint;
     private Calibration? _session;
 
     public double? Intensity => _active?.Intensity;
-    public bool Enabled => _active?.Enabled == true;
+    public bool Enabled => _active?.Enabled == true && Fits;
+
+    /// <summary>
+    /// The id of the headphone correction that plays under everything on this output, or null. A profile calibrated with
+    /// another one, or with none, already makes up for part of it, so it waits: together they would correct twice.
+    /// </summary>
+    public string? Headphones { get; private set; }
+
+    private bool Fits => _active?.Headphones == Headphones;
+
+    /// <summary>The profile is on, but it was calibrated with another headphone correction than the one in use.</summary>
+    public bool WaitsForCalibration => _active?.Enabled == true && !Fits;
+
+    /// <summary>How much of the correction plays, from 0 to 1.</summary>
+    public double HeadphonesAmount { get; private set; } = 1;
+
+    /// <summary>How much of it played when the profile was calibrated. Null without a profile that fits, or if it isn't known.</summary>
+    public double? CalibratedAmount => Fits && Headphones is not null ? _active?.HeadphonesAmount : null;
+
+    public void SetHeadphones(string? id, double amount = 1)
+    {
+        HeadphonesAmount = amount;
+        if (id == Headphones) return;
+        Headphones = id;
+        _editVersion++;
+        if (!Enabled) Learning.Hide();
+    }
+
     public bool IsCalibrating => _session != null;
     public bool LoadFailed { get; private set; }
     public bool CanCalibrate => !LoadFailed && _endpoint != null && !IsCalibrating;
@@ -188,7 +217,7 @@ public sealed class OutputProfiles
     public Func<IReadOnlyList<double>, bool>? BeginEdit(Genre? source, IReadOnlyList<double> gains)
     {
         if (source is null || _endpoint is not Guid output || !Learning.Enabled ||
-            _active is not { Enabled: true, Intensity: > 0 } entry || IsCalibrating)
+            !Enabled || _active is not { Intensity: > 0 } entry || IsCalibrating)
             return null;
         var before = gains.ToArray();
         var version = _editVersion;
@@ -197,7 +226,7 @@ public sealed class OutputProfiles
         {
             if (used) return true;
             used = true;
-            if (version != _editVersion || _endpoint != output || _active is not { Enabled: true, Intensity: > 0 } active ||
+            if (version != _editVersion || _endpoint != output || !Enabled || _active is not { Intensity: > 0 } active ||
                 !ReferenceEquals(entry.Profile, active.Profile) || IsCalibrating) return true;
             return Learning.PresetSaved(output, source, before, after);
         };
@@ -206,7 +235,10 @@ public sealed class OutputProfiles
     public bool SetPlayback(bool enabled, double intensity)
     {
         if (_active is null || IsCalibrating || !(intensity >= 0 && intensity <= 1)) return false;
-        var entry = _active with { Enabled = enabled, Intensity = intensity };
+        // Turning it on by hand is the user's word that it fits. Until then, a profile that waits stays as it was.
+        var entry = Fits || !enabled && !_active.Enabled ? _active with { Enabled = enabled, Intensity = intensity }
+            : enabled ? _active with { Enabled = true, Intensity = intensity, Headphones = Headphones, HeadphonesAmount = HeadphonesAmount }
+            : _active with { Intensity = intensity };
         return entry == _active || Store(entry);
     }
 
@@ -251,10 +283,11 @@ public sealed class OutputProfiles
         return EqPreset.Create(basis.Genre, LowVolumeBoost.Apply(gains, boost));
     }
 
-    public Calibration Begin(EqPreset basis, double boost, Func<EqPreset, double, bool> preview)
+    /// <param name="filters">What plays on top of everything meanwhile. Both sides of a comparison are matched with it.</param>
+    public Calibration Begin(EqPreset basis, double boost, Func<EqPreset, double, bool> preview, ParametricEq? filters = null)
     {
         if (!CanCalibrate) throw new InvalidOperationException("Select a registered output first.");
-        return _session = new Calibration(this, EqPreset.Create(basis.Genre, basis.Gains.ToArray()), boost, preview);
+        return _session = new Calibration(this, EqPreset.Create(basis.Genre, basis.Gains.ToArray()), boost, preview, filters);
     }
 
     /// <summary>Only callbacks from the current modal window can play or save. Dispose on every close path.</summary>
@@ -263,12 +296,13 @@ public sealed class OutputProfiles
         private readonly OutputProfiles _owner;
         private readonly EqPreset _basis;
         private readonly double _boost;
+        private readonly ParametricEq? _filters;
         private Func<EqPreset, double, bool> _preview;
         private bool _local;
         private bool _saved;
-        internal Calibration(OutputProfiles owner, EqPreset basis, double boost, Func<EqPreset, double, bool> preview)
+        internal Calibration(OutputProfiles owner, EqPreset basis, double boost, Func<EqPreset, double, bool> preview, ParametricEq? filters)
         {
-            (_owner, _basis, _boost, _preview) = (owner, basis, boost, preview);
+            (_owner, _basis, _boost, _preview, _filters) = (owner, basis, boost, preview, filters);
         }
 
         public event Action? OutputChanged;
@@ -287,7 +321,7 @@ public sealed class OutputProfiles
         }
 
         // The engine already loudness-matched these pairs. No existing EQ or boost on top.
-        public bool Audition(EqPreset preset) => Current && _preview(preset, 0);
+        public bool Audition(EqPreset preset) => Current && _preview(preset, _local ? preset.ComparisonChangeBefore(_filters) : 0);
 
         public bool Compare(SoundProfile profile, double intensity, bool after)
         {
@@ -297,14 +331,14 @@ public sealed class OutputProfiles
             var selected = after ? corrected : original;
             var other = after ? original : corrected;
             // Attenuate only the louder side. Never spend the headroom reserved for peaks.
-            return _preview(selected, selected.MatchCut(other));
+            return _preview(selected, _local ? selected.MatchCutBefore(other, _filters) : selected.MatchCut(other, _filters));
         }
 
         public bool Save(SoundProfile profile, double intensity)
         {
             if (!Current || profile is null || !(intensity >= 0 && intensity <= 1))
                 return false;
-            if (!_owner.Store(new Entry(profile, intensity))) return false;
+            if (!_owner.Store(new Entry(profile, intensity, Headphones: _owner.Headphones, HeadphonesAmount: _owner.HeadphonesAmount))) return false;
             _saved = true;
             return true;
         }

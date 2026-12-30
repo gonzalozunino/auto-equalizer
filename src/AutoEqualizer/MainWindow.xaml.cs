@@ -69,6 +69,7 @@ public partial class MainWindow : FluentWindow
         PreferenceCard.IsVisibleChanged += (_, _) =>
             StatusLine.Visibility = SettingsStatus.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         Body.SizeChanged += (_, _) => UpdateWhyHeight();
+        HeadphoneBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded);
         ApoBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded); // After the new layout.
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
@@ -694,6 +695,7 @@ public partial class MainWindow : FluentWindow
                 AssistantButton.IsEnabled = !_state.InCall && !_isEditorOpen;
                 RefreshSongButton();
                 RefreshCalibration();
+                RefreshHeadphones();
                 break;
             case nameof(AppState.ApoState):
             case nameof(AppState.Output):
@@ -702,8 +704,15 @@ public partial class MainWindow : FluentWindow
                 RefreshCalibration();
                 RefreshDnaControls();
                 break;
+            case nameof(AppState.Headphones):
+            case nameof(AppState.HeadphoneOffer):
+                RefreshHeadphones();
+                RefreshWhy();
+                break;
             case nameof(AppState.ProfileEnabled):
             case nameof(AppState.ProfileIntensity):
+            case nameof(AppState.ProfileWaits):
+            case nameof(AppState.ProfileCalibratedAt):
                 RefreshCalibration();
                 RefreshDnaControls();
                 break;
@@ -718,6 +727,7 @@ public partial class MainWindow : FluentWindow
 
     private void RefreshApoBanner()
     {
+        RefreshHeadphones();
         var showSetup = SettingsPanel.Visibility == Visibility.Visible && _state.Output.NeedsSetup;
         ApoBanner.Visibility = _state.ApoNeedsAttention || showSetup ? Visibility.Visible : Visibility.Collapsed;
         ApoActionButton.Visibility = Visibility.Visible;
@@ -948,6 +958,7 @@ public partial class MainWindow : FluentWindow
 
     private void RefreshWhy()
     {
+        WhyPanel.Headphones = _state.Headphones;
         if (WhyPanel is { IsOpen: true, ShowsSong: false }) WhyPanel.Update(WhyRows());
     }
 
@@ -1044,6 +1055,10 @@ public partial class MainWindow : FluentWindow
                 : _state.ApoState != ApoState.Ready || _state.Output.Status != OutputStatus.Registered
                     ? "Set up Equalizer APO on the default output to calibrate."
                     : "Restart AutoEqualizer to reconnect to Windows audio notifications."
+            : _state.ProfileWaits
+                ? "Off for now. You calibrated it without this headphone correction, or with another one. Recalibrate so nothing is corrected twice."
+            : _state.ProfileCalibratedAt is double amount
+                ? $"On, but calibrated with the headphone correction at {amount * 100:0}%. Recalibrate to suit it to the amount you use now."
             : _state.ProfileIntensity is double intensity
                 ? $"{(_state.ProfileEnabled ? "On" : "Off")} · {intensity:P0} intensity. Recalibrating keeps learned preferences."
                 : "Compare up to 12 pairs to personalize the sound of this output.";
@@ -1118,7 +1133,7 @@ public partial class MainWindow : FluentWindow
         ShowSettings(refreshOutput: true);
     }
 
-    private void ShowSettings(bool refreshOutput)
+    internal void ShowSettings(bool refreshOutput)
     {
         if (_isEditorOpen) CloseEditor();
         CloseWhy();

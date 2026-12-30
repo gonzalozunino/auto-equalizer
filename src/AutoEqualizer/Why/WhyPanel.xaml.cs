@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Personalization;
 
 namespace AutoEqualizer.Why;
@@ -53,6 +54,24 @@ public partial class WhyPanel : UserControl
     /// <summary>It's open on the song's own sound, not on what the app does to it.</summary>
     public bool ShowsSong { get; private set; }
 
+    /// <summary>The correction under all the lines. It fixes the headphones, so it isn't one more change to the song.</summary>
+    public HeadphoneSetting? Headphones
+    {
+        set
+        {
+            _headphones = value?.Filters is null ? "" : $"Under all this, your headphones are corrected: {value.Correction.Name}, at {value.Amount * 100:0}%.";
+            RefreshHeadphones();
+        }
+    }
+
+    private string _headphones = "";
+
+    private void RefreshHeadphones()
+    {
+        HeadphonesNote.Text = _headphones;
+        HeadphonesNote.Visibility = _headphones.Length > 0 && !ShowsSong ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     public event EventHandler? Done;
 
     /// <summary>The user chose the other tab: true for the song's own sound.</summary>
@@ -93,6 +112,7 @@ public partial class WhyPanel : UserControl
         Song.Visibility = song ? Visibility.Visible : Visibility.Collapsed;
         Lines.Visibility = song ? Visibility.Collapsed : Visibility.Visible;
         if (song) Note.Visibility = Visibility.Collapsed;
+        RefreshHeadphones();
         foreach (var (tab, open) in new[] { (SongTab, song), (WhyTab, !song) })
         {
             tab.Background = open ? ChosenBg : Brushes.Transparent;
@@ -174,7 +194,7 @@ public partial class WhyPanel : UserControl
     {
         Note.Visibility = _rows.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
         Note.Text = _rows.Count > 0 && _rows[0].After.All(db => db == 0)
-            ? "This preset adds nothing, so the song keeps its original tone. Sessions and My Sound show up here when you use them."
+            ? $"This preset adds nothing{(_headphones.Length > 0 ? "" : ", so the song keeps its original tone")}. Sessions and My Sound show up here when you use them."
             : "Nothing else is changing the sound right now. Sessions and My Sound show up here when you use them.";
     }
 

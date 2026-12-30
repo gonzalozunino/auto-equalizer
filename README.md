@@ -34,6 +34,8 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   others of its genre, it offers to ease the preset for that song. The audio is never recorded or sent.
 - **Ask why a song sounds that way.** “Why does this sound boomy?” tells you what comes from the song and what from the preset, and
   offers a precise fix for that song only. See **Sound Assistant** below.
+- **Headphone correction.** If your headphones are one of the more than 6,000 models that someone measured, AutoEqualizer offers to fix what
+  they add or miss, under your presets and only on that output. You can also import your own filters.
 - **A/B comparison.** One button switches between your EQ and the original sound at a similar volume.
 - **Calls and podcasts.** Optional: pause the EQ during calls, and make speech clearer in podcasts and audiobooks.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
@@ -87,6 +89,10 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   the banner, make the change and click **Check again**. When Windows reports a switch, the low-volume boost
   waits for a volume reading from the new output before adding bass and treble. Detection reads
   Windows settings locally without recording sound. A player routed to a different output may use other effects.
+- **Settings → My Sound → Headphone correction** finds your headphones by the name of the output, or by the model you search for.
+  Compare **Before** and **After** at the same loudness, choose the amount and press **Use correction**. **Import file** reads a `.txt` with
+  parametric filters from AutoEq, squig.link or Room EQ Wizard. The A/B button and calls play without the correction. If you had calibrated
+  My Sound, it waits until you calibrate it with the correction on, so nothing is corrected twice.
 - **Settings → My Sound → Calibrate** lets you compare up to 12 pairs while a familiar song plays.
   Compare **Original** and **My Sound**, adjust intensity and save for this Windows output. Switching outputs
   cancels an unfinished test. Recalibrate whenever you like and discard to keep your previous profile.
@@ -167,6 +173,7 @@ dotnet run --project src/AutoEqualizer
 - `tests/AutoEqualizer.SoundDna.Tests`: tests for the app's windows and controller. They need Windows.
 - `store/release.py`: version, notes and Microsoft Store submission, with tests in `store/tests`.
 - `tools/StoreScreenshots`: takes the Store screenshots.
+- `tools/make_headphones.py`: makes the list of headphone corrections from [OPRA](https://github.com/opra-project/OPRA) (CC BY-SA 4.0).
 - `tools/ListenerTraining`: trains and evaluates the bundled model that interprets Sound Assistant requests.
 
 ## Releasing

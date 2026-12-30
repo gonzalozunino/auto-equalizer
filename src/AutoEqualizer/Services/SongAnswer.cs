@@ -58,13 +58,19 @@ public sealed record SongAnswer(SongAnswerKind Kind, SongTopic Topic)
     /// <summary>The filters already in use for the other end of the sound.</summary>
     public IReadOnlyList<PeqFilter> Others { get; init; } = [];
 
+    /// <summary>The correction of the headphones, under everything. It isn't part of how the song sounds, so the curve leaves it out.</summary>
+    public IReadOnlyList<PeqFilter> Headphones { get; init; } = [];
+
     /// <summary>The highest pre-amp: without any change for the song.</summary>
     public double Ceiling { get; init; }
 
     /// <summary>Tells one playback from another.</summary>
     internal object? Playback { get; init; }
 
-    internal ParametricEq All(IReadOnlyList<PeqFilter> filters) => new([.. filters, .. Others]);
+    internal ParametricEq Song(IReadOnlyList<PeqFilter> filters) => new([.. filters, .. Others]);
+
+    /// <summary>Everything that plays on top of the bands.</summary>
+    internal ParametricEq All(IReadOnlyList<PeqFilter> filters) => new([.. filters, .. Others, .. Headphones]);
 
     /// <summary>The pre-amp that plays with these filters, in dB. A cut never raises it.</summary>
     internal double Preamp(IReadOnlyList<PeqFilter> filters) => Math.Min(Sound.PreampWith(All(filters)), Ceiling);

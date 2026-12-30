@@ -6,8 +6,8 @@ using AutoEqualizer.Core;
 namespace AutoEqualizer.Controls;
 
 /// <summary>
-/// The equalizer now, dashed, and with a change, solid. Unlike <see cref="EqVisualizer"/> it draws every frequency, so it
-/// shows filters that fall between the bands. The part that bothers the user is shaded.
+/// The equalizer with a change, solid, and without it, dashed. Unlike <see cref="EqVisualizer"/> it draws every frequency, so it
+/// shows filters that fall between the bands. The part that bothers the user, if there's one, is shaded.
 /// </summary>
 public sealed class FilterCurve : FrameworkElement
 {
@@ -20,12 +20,13 @@ public sealed class FilterCurve : FrameworkElement
     private static readonly Brush Label = Solid(0xFF, 0xCF, 0xCF, 0xD8), Spot = Solid(33, 0xFF, 0xCF, 0x7A), SpotLabel = Solid(0xFF, 0xFF, 0xCF, 0x7A);
     private static readonly Typeface Face = new("Segoe UI Variable Text, Segoe UI");
 
-    private Func<double, double> _now = _ => 0, _with = _ => 0;
-    private (double From, double To, string Name) _spot;
+    private Func<double, double>? _now;
+    private Func<double, double> _with = _ => 0;
+    private (double From, double To, string Name)? _spot;
 
-    /// <param name="now">Gain in dB at a frequency, now.</param>
+    /// <param name="now">Gain in dB at a frequency, now. Null if there is nothing to compare with.</param>
     /// <param name="with">The same with the change.</param>
-    public void Show(Func<double, double> now, Func<double, double> with, (double From, double To, string Name) spot)
+    public void Show(Func<double, double>? now, Func<double, double> with, (double From, double To, string Name)? spot)
     {
         (_now, _with, _spot) = (now, with, spot);
         InvalidateVisual();
@@ -38,19 +39,22 @@ public sealed class FilterCurve : FrameworkElement
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         double Hz(int i) => FromHz * Math.Pow(ToHz / FromHz, i / (Points - 1.0));
         double X(double hz) => plot.Left + Math.Log(Math.Clamp(hz, FromHz, ToHz) / FromHz) / Math.Log(ToHz / FromHz) * plot.Width;
-        double[] now = [.. Enumerable.Range(0, Points).Select(i => _now(Hz(i)))], with = [.. Enumerable.Range(0, Points).Select(i => _with(Hz(i)))];
+        double[] now = _now is null ? [] : [.. Enumerable.Range(0, Points).Select(i => _now(Hz(i)))], with = [.. Enumerable.Range(0, Points).Select(i => _with(Hz(i)))];
         var range = now.Concat(with).Max(Math.Abs) is var most && most <= 6 ? 6 : most <= 12 ? 12 : 18;
         double Y(double db) => plot.Top + plot.Height / 2 * (1 - Math.Clamp(db / range, -1, 1));
 
-        dc.DrawRoundedRectangle(Spot, null, new Rect(X(_spot.From), plot.Top, X(_spot.To) - X(_spot.From), plot.Height), 6, 6);
+        if (_spot is { } spot)
+        {
+            dc.DrawRoundedRectangle(Spot, null, new Rect(X(spot.From), plot.Top, X(spot.To) - X(spot.From), plot.Height), 6, 6);
+            Text(spot.Name, new Point((X(spot.From) + X(spot.To)) / 2, plot.Bottom - 20), TextAlignment.Center, SpotLabel);
+        }
         foreach (var db in new[] { range, range / 2, 0, -range / 2, -range })
         {
             dc.DrawLine(db == 0 ? Zero : Grid, new Point(plot.Left, Y(db)), new Point(plot.Right, Y(db)));
             Text(db == 0 ? "0 dB" : $"{db:+0;-0}", new Point(2, Y(db) - 8), TextAlignment.Left, Label);
         }
         foreach (var hz in EqBands.Frequencies) Text(EqBands.Label(hz), new Point(X(hz), plot.Bottom + 7), TextAlignment.Center, Label);
-        Text(_spot.Name, new Point((X(_spot.From) + X(_spot.To)) / 2, plot.Bottom - 20), TextAlignment.Center, SpotLabel);
-        dc.DrawGeometry(null, Dashed, Line(now));
+        if (now.Length > 0) dc.DrawGeometry(null, Dashed, Line(now));
         dc.DrawGeometry(null, Curve, Line(with));
 
         Geometry Line(double[] db)
