@@ -36,10 +36,11 @@ public class BlindShots(WpfThread wpf)
     {
         var folder = Directory.CreateTempSubdirectory("ae-shots-").FullName;
         var tests = new Core.Listening.BlindTests(Path.Combine(folder, "blind-tests.json"));
-        for (var i = 0; i < 3; i++) tests.Add(Core.Listening.BlindTests.Easing, i == 1 ? BlindAnswer.CantTell : BlindAnswer.Change);
+        for (var i = 0; i < 3; i++) tests.Add(Core.Listening.BlindTests.Easing, BlindAnswer.Change);
+        var skip = TimeSpan.Zero; var clock = System.Diagnostics.Stopwatch.StartNew();
         Action<SongMonitor.Report>? hear = null;
         var state = new AppState { OnlineLookup = false, ApoState = ApoState.Ready, ListenToSongs = true };
-        using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder) { WatchingOutputForTesting = true, IgnoresRealCallsForTesting = true, PassageForTesting = _ => new Passage(), EarForTesting = (_, _, r, _) => { hear = r; return new Ear(); } };
+        using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder) { WatchingOutputForTesting = true, IgnoresRealCallsForTesting = true, PassageForTesting = _ => new Passage(), ClockForTesting = () => skip + clock.Elapsed, EarForTesting = (_, _, r, _) => { hear = r; return new Ear(); } };
         controller.Apo.UseConfigDirForTesting(folder);
         controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Headphones (JBL TUNE520BT)", OutputStatus.Registered));
         var bassy = new SongReading([5.5, 5, 3, 0.8, -0.2, -1.2, -3.6, -3.4, 0.4, 1.4], [5.3, 3.4, 0.3, -1, -3.5, 0.9], 8.4, null, 61);
@@ -109,9 +110,9 @@ public class BlindShots(WpfThread wpf)
                 await Task.Delay(2500); Shot(d, "11-headphones-test");
                 for (var i = 0; i < 6; i++)
                 {
-                    TestDialog.Invoke(d.SideA); await Task.Delay(2100);
+                    TestDialog.Invoke(d.SideA); skip += TimeSpan.FromSeconds(2.1); await Task.Delay(120);
                     var a = File.ReadAllText(Path.Combine(folder, ApoConfig.PresetFileName)).Contains("Filter:");
-                    TestDialog.Invoke(d.SideB); await Task.Delay(2100);
+                    TestDialog.Invoke(d.SideB); skip += TimeSpan.FromSeconds(2.1); await Task.Delay(120);
                     TestDialog.Invoke(a ? d.BetterA : d.BetterB); await Task.Delay(200);
                 }
                 Shot(d, "12-headphones-result");
