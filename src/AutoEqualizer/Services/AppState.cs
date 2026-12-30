@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
 
@@ -57,6 +58,9 @@ public sealed class AppState : INotifyPropertyChanged
     private SongFit _fit = SongFit.None;
     private SongFit? _easing;
     private SongFix? _songFix;
+    private HeadphoneSetting? _headphones;
+    private HeadphoneModel? _headphoneOffer;
+    private bool _profileWaits;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -243,6 +247,15 @@ public sealed class AppState : INotifyPropertyChanged
 
     public double? ProfileIntensity { get => _profileIntensity; set => Set(ref _profileIntensity, value); }
     public bool ProfileEnabled { get => _profileEnabled; set => Set(ref _profileEnabled, value); }
+    /// <summary>My Sound is on, but it was calibrated with another headphone correction than the one in use, or with none.</summary>
+    public bool ProfileWaits { get => _profileWaits; set => Set(ref _profileWaits, value); }
+
+    /// <summary>The headphone correction chosen for this output, on or off, or null.</summary>
+    public HeadphoneSetting? Headphones { get => _headphones; set => Set(ref _headphones, value); }
+
+    /// <summary>These headphones were recognized and there's a correction to try, until the user answers.</summary>
+    public HeadphoneModel? HeadphoneOffer { get => _headphoneOffer; set => Set(ref _headphoneOffer, value); }
+
     public bool ShowDnaComparison { get => _showDnaComparison; set => Set(ref _showDnaComparison, value); }
     public IReadOnlyList<double>? AppliedGains { get => _appliedGains; set => Set(ref _appliedGains, value); }
 

@@ -57,7 +57,8 @@ public sealed partial class AutoEqController
             HasMore = layers.Count > 1,
             Sound = sound,
             Others = CurrentFix?.With(topic, null)?.Filters.Filters ?? [],
-            Ceiling = PreampCeiling(sound, new ParametricEq([]), _state.SessionInUse),
+            Headphones = WithHeadphones(null)?.Filters ?? [],
+            Ceiling = PreampCeiling(sound, _state.SessionInUse, mayFix: true),
         };
     }
 

@@ -22,14 +22,35 @@ public sealed class OutputProfiles
     }
 
     // Profiles saved before the bypass switch was added are enabled by default.
-    private sealed record Entry(SoundProfile Profile, double Intensity, bool Enabled = true);
+    // Headphones: the correction that was playing when it was calibrated, or null.
+    private sealed record Entry(SoundProfile Profile, double Intensity, bool Enabled = true, string? Headphones = null);
     private static readonly JsonSerializerOptions Json = new() { RespectRequiredConstructorParameters = true };
     private Entry? _active;
     private Guid? _endpoint;
     private Calibration? _session;
 
     public double? Intensity => _active?.Intensity;
-    public bool Enabled => _active?.Enabled == true;
+    public bool Enabled => _active?.Enabled == true && Fits;
+
+    /// <summary>
+    /// The id of the headphone correction that plays under everything on this output, or null. A profile calibrated with
+    /// another one, or with none, already makes up for part of it, so it waits: together they would correct twice.
+    /// </summary>
+    public string? Headphones { get; private set; }
+
+    private bool Fits => _active?.Headphones == Headphones;
+
+    /// <summary>The profile is on, but it was calibrated with another headphone correction than the one in use.</summary>
+    public bool WaitsForCalibration => _active?.Enabled == true && !Fits;
+
+    public void SetHeadphones(string? id)
+    {
+        if (id == Headphones) return;
+        Headphones = id;
+        _editVersion++;
+        if (!Enabled) Learning.Hide();
+    }
+
     public bool IsCalibrating => _session != null;
     public bool LoadFailed { get; private set; }
     public bool CanCalibrate => !LoadFailed && _endpoint != null && !IsCalibrating;
@@ -188,7 +209,7 @@ public sealed class OutputProfiles
     public Func<IReadOnlyList<double>, bool>? BeginEdit(Genre? source, IReadOnlyList<double> gains)
     {
         if (source is null || _endpoint is not Guid output || !Learning.Enabled ||
-            _active is not { Enabled: true, Intensity: > 0 } entry || IsCalibrating)
+            !Enabled || _active is not { Intensity: > 0 } entry || IsCalibrating)
             return null;
         var before = gains.ToArray();
         var version = _editVersion;
@@ -197,7 +218,7 @@ public sealed class OutputProfiles
         {
             if (used) return true;
             used = true;
-            if (version != _editVersion || _endpoint != output || _active is not { Enabled: true, Intensity: > 0 } active ||
+            if (version != _editVersion || _endpoint != output || !Enabled || _active is not { Intensity: > 0 } active ||
                 !ReferenceEquals(entry.Profile, active.Profile) || IsCalibrating) return true;
             return Learning.PresetSaved(output, source, before, after);
         };
@@ -206,7 +227,10 @@ public sealed class OutputProfiles
     public bool SetPlayback(bool enabled, double intensity)
     {
         if (_active is null || IsCalibrating || !(intensity >= 0 && intensity <= 1)) return false;
-        var entry = _active with { Enabled = enabled, Intensity = intensity };
+        // Turning it on by hand is the user's word that it fits. Until then, a profile that waits stays as it was.
+        var entry = Fits || !enabled && !_active.Enabled ? _active with { Enabled = enabled, Intensity = intensity }
+            : enabled ? _active with { Enabled = true, Intensity = intensity, Headphones = Headphones }
+            : _active with { Intensity = intensity };
         return entry == _active || Store(entry);
     }
 
@@ -304,7 +328,7 @@ public sealed class OutputProfiles
         {
             if (!Current || profile is null || !(intensity >= 0 && intensity <= 1))
                 return false;
-            if (!_owner.Store(new Entry(profile, intensity))) return false;
+            if (!_owner.Store(new Entry(profile, intensity, Headphones: _owner.Headphones))) return false;
             _saved = true;
             return true;
         }

@@ -255,7 +255,7 @@ public partial class AssistantWindow
     private void ShowFix()
     {
         var (answer, report, changes) = (_answer!, _answer!.Report!, Changes);
-        var (now, with) = (answer.All([]), answer.All(Filters));
+        var (now, with) = (answer.Song([]), answer.Song(Filters));
         SongCurve.Show(hz => now.ResponseDb(answer.Sound, hz), hz => with.ResponseDb(answer.Sound, hz), report.Spot);
         System.Windows.Automation.AutomationProperties.SetName(SongCurve, changes.Count == 0 ? "Equalizer curve, without changes"
             : "Equalizer curve. " + string.Join(". ", changes.Select(c => $"{SongReport.Hz(c.Filter.Fc)}, {Db(c.Filter.GainDb)} dB")));
@@ -275,7 +275,7 @@ public partial class AssistantWindow
         }
         var (before, after) = (Db(answer.Preamp([])), Db(answer.Preamp(Filters)));
         PreampText.Text = $"Pre-amp {after} dB{(before == after ? ", the same as now" : "")}. " +
-            (answer.HasMore || answer.Others.Count > 0 ? "Copying includes everything else you hear now." : $"Copying includes the {answer.Preset} preset.");
+            (answer.HasMore || answer.Others.Count > 0 || answer.Headphones.Count > 0 ? "Copying includes everything else you hear now." : $"Copying includes the {answer.Preset} preset.");
         ShowFilterToggle();
         ShowUse();
     }
