@@ -93,7 +93,7 @@ public class HeadphonesTests(WpfThread wpf)
 
     private static async Task Settings(MainWindow window)
     {
-        await Click(window.SettingsButton);
+        window.ShowSettings(refreshOutput: false); // This PC's own output would take the place of the test's.
         window.SettingsNav.SelectedItem = window.MySoundCategory;
         await TestDialog.Idle();
     }

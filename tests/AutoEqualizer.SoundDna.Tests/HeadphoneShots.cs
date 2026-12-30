@@ -51,7 +51,7 @@ public class HeadphoneShots(WpfThread wpf)
                 async Task Drive() { try { await Task.Delay(400); await steps(d); } finally { d.Close(); } }
             });
             TestDialog.Invoke(button);
-            await run!;
+            await TestDialog.Until(() => run != null, "run"); await run!; await TestDialog.Idle();
         }
         await Open(window.HeadphonesHear, async d =>
         {
@@ -69,7 +69,7 @@ public class HeadphoneShots(WpfThread wpf)
         });
         TestDialog.Invoke(window.CoverButton); await Task.Delay(1500);
         Shot(window, "6-why");
-        TestDialog.Invoke(window.SettingsButton);
+        window.ShowSettings(false);
         window.SettingsNav.SelectedItem = window.MySoundCategory;
         await Task.Delay(400);
         Shot(window, "7-settings");

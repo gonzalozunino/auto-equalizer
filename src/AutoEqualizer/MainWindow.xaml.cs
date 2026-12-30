@@ -1130,7 +1130,7 @@ public partial class MainWindow : FluentWindow
         ShowSettings(refreshOutput: true);
     }
 
-    private void ShowSettings(bool refreshOutput)
+    internal void ShowSettings(bool refreshOutput)
     {
         if (_isEditorOpen) CloseEditor();
         CloseWhy();
