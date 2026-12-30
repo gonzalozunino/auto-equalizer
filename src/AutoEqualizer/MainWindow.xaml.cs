@@ -66,6 +66,7 @@ public partial class MainWindow : FluentWindow
         DataContext = state;
         InitializeComponent();
         PreferenceCard.Model = LearningSection.Model = _controller.Learning;
+        UsualSection.Model = _controller.Usual;
         PreferenceCard.IsVisibleChanged += (_, _) =>
             StatusLine.Visibility = SettingsStatus.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         Body.SizeChanged += (_, _) => UpdateWhyHeight();
@@ -534,6 +535,8 @@ public partial class MainWindow : FluentWindow
         {
             Song = song,
             Preset = _state.GenreName,
+            Genre = _controller.GenreInUse,
+            Usual = _controller.Usual,
             Track = _state.HasTrack ? _state.TrackTitle : null,
             Basis = _controller.SessionBasis(),
             Session = _state.Session,
@@ -544,7 +547,7 @@ public partial class MainWindow : FluentWindow
         };
         var dialog = new AssistantWindow(host) { Owner = this };
         void OnLayersChanged(object? source, EventArgs args) =>
-            host.Update(_state.GenreName, _state.HasTrack ? _state.TrackTitle : null, _controller.SessionBasis());
+            host.Update(_state.GenreName, _state.HasTrack ? _state.TrackTitle : null, _controller.SessionBasis(), _controller.GenreInUse);
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
             if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) host.OnMusicChanged();

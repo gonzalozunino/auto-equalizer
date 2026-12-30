@@ -142,8 +142,9 @@ about a song, in the result of My Sound, where the sounds are called Original an
   In silence, a suggestion waits until the user presses a side, and then plays My Sound's four seconds.
 - **Blind mode** starts off. It hides the names behind A and B, drawn for each round, and shows them after one vote. If the
   user picked what they had or can't tell, the button that uses the change stops standing out.
-- **One vote isn't proof.** Guessing picks the new sound half of the time that a side is chosen. So the vote isn't saved, isn't
-  counted in the tests below and teaches My Sound nothing.
+- **One vote isn't proof.** Guessing picks the new sound half of the time that a side is chosen. So the vote isn't
+  counted in the tests below and teaches My Sound nothing. Only in Sound Assistant, and if the user turned it on, it counts as one
+  choice for the [usual strength](usual-strength.md).
 - **In the preset editor** it's optional: the bands are heard live, louder or quieter as they come, and Compare plays Saved and
   Your changes at the same loudness. A new preset is compared with Before, the preset it started from.
   A line on each band shows the other value. Moving a band goes on with the comparison: it plays the changes, or the same letter

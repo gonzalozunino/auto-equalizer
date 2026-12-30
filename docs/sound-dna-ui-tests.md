@@ -38,7 +38,7 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 | `ComparisonPlayerTests` | The same four seconds on both sides, changing by itself or by hand, two seconds of each, players that can't jump, pauses and new songs |
 | `BlindTestTests` | A round for a song and for headphones, the hidden pick, song and output changes, the result, easing by itself and its Undo, failed saves |
 | `EditorCompareTests` | Saved and Your changes at the same loudness, moving bands meanwhile, one blind vote, nothing left to compare, saving, cancelling, output changes, calls, silence, window sizes |
-| `AssistantTests` | Words and voice, Before and After taking turns, Blind mode with one vote, another intensity, silence, the microphone during a comparison |
+| `AssistantTests` | Words and voice, Before and After taking turns, Blind mode with one vote, another intensity, silence, the microphone during a comparison, the usual intensity and its offer |
 | `RoundTests` | The song or the sample, 12 rounds, votes locked until two seconds of each version, the music pausing, failed audition and retry, double clicks, clicks while the host is busy |
 | `ResultTests` | Neutral and non-neutral profiles, Original and My Sound, Blind mode with one vote, failed preview and retry, slider limit of ten previews a second and its final value |
 | `SaveTests` | Saving right after dragging, After failing at 81%, save errors that outlive previews, retries, double clicks |
@@ -46,6 +46,7 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 | `KeyboardAndLayoutTests` | The whole flow with the keyboard, holding Enter, a long output name in the smallest window |
 | `LearningCardTests` | Every answer and its Undo, no focus taken, keyboard, held Enter, failed saves, use beside the intensity slider and Before/After |
 | `LearningSettingsTests` | Amounts, scope, forgetting, switching off, damaged data, no output, failed saves |
+| `UsualSettingsTests` | "Personalize Sound Assistant" in the real Settings: scope, forgetting, Undo, outputs, damaged data, failed saves |
 | `WhyTests` | The song opens and closes the view, lines one by one, the chosen line kept when the genre changes, Settings and the editor taking its place, reasons, three window sizes |
 
 Both also check that nothing is cut or overlaps at three widths, laid out for 100%, 125% and 150% scaling.

@@ -11,7 +11,7 @@ internal sealed record QuickWords(string Original, string Change, string PickedO
 
 /// <summary>
 /// Before and after a change the user is about to use. The names are in view, so there's no vote: using it is the decision.
-/// With Blind mode, one vote and then it tells which was which. The vote isn't saved anywhere.
+/// With Blind mode, one vote and then it tells which was which. The vote isn't saved here: see <see cref="Picked"/>.
 /// </summary>
 internal sealed class QuickCompare : IDisposable
 {
@@ -45,6 +45,9 @@ internal sealed class QuickCompare : IDisposable
 
     /// <summary>The answer or the names changed.</summary>
     public event Action? Changed;
+
+    /// <summary>The vote of this round, or null.</summary>
+    public BlindAnswer? Picked => _picked;
 
     /// <summary>The names are in view, or the user picked the change without them.</summary>
     public bool Favors => !_blind || _picked == BlindAnswer.Change;

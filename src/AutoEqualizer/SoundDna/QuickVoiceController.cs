@@ -232,8 +232,11 @@ internal sealed class QuickVoiceController : IDisposable
 
         if (suggestion is not null)
         {
-            _controller.StartSession(new SoundSession(text, suggestion, 1));
-            ShowToast(QuickToastKind.Success, $"Session on: {text}", suggestion.Description, TimeSpan.FromSeconds(3));
+            // Nobody chose an intensity here, so it uses what was learned but teaches nothing.
+            var start = _controller.Usual.StartFor(suggestion, _controller.GenreInUse) ?? 100;
+            _controller.StartSession(new SoundSession(text, suggestion, start / 100.0));
+            ShowToast(QuickToastKind.Success, $"Session on: {text}",
+                start < 100 ? $"{suggestion.Description}, at your usual {start}%" : suggestion.Description, TimeSpan.FromSeconds(3));
         }
         else
         {

@@ -91,6 +91,9 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
   per playback endpoint. This excludes preset names, song titles and assistant text. Turning learning
   off, recalibrating or removing a calibration keeps this data. With a profile active, use
   **Settings → Learn from saved presets → Forget all** to clear learned preferences for that output.
+- `usual-strengths.json`: if you turn on **Personalize Sound Assistant**, the change, the genre and the strength of your last
+  choices per playback endpoint, up to 12 for each change and genre. This excludes your words and song titles. Turning it off
+  keeps this data. **Settings → Personalize Sound Assistant → Forget all** clears it for the output in use.
 
 Uninstalling removes the app; delete that folder to remove these files too. The Microsoft Store version keeps the
 same files in its own app data folder, which Windows deletes when you uninstall it.
