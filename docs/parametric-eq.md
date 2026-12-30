@@ -42,6 +42,9 @@ list. AutoEq's correction comes first, and among its measurements the order is o
 - The filters are saved with the output, so a new list never changes how it sounds.
 - They go under everything: they aren't a layer of the preset, and the A/B button and calls leave them out.
 - My Sound keeps which correction it was calibrated with, and waits while another one, or none, is in use.
+- Calibration matches the loudness of its pairs with the correction on top. If the amount changes later and something moves 2 dB or more,
+  My Sound keeps playing and the app suggests calibrating again.
+- The amount scales gains. Low and high passes have none, so they play whole, and the window says so.
 - What the filters add doesn't depend on the preset, so a chain works out its own curve once and a glide only adds the bands.
 
 ## Checks
