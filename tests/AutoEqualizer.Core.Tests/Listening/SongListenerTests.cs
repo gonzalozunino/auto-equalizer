@@ -119,6 +119,33 @@ public class SongListenerTests
     }
 
     [Fact]
+    public void Comparison_does_not_mistake_the_slope_inside_an_octave_for_extra_processing()
+    {
+        const double hz = 1350;
+        var preset = EqPreset.Create(Genre.Flat, [0, 0, 0, 0, 0, 0, 6, 0, 0, 0]);
+        var tone = Enumerable.Range(0, SongListener.Rate * 7)
+            .Select(i => (float)(0.05 * Math.Sin(2 * Math.PI * hz * (i / 2) / SongListener.Rate))).ToArray();
+        var input = Hear(tone);
+        Assert.Null(input.Recent());
+        var expected = 6 * Math.Log2(hz / 1000);
+        var output = Hear([.. tone.Select(x => (float)(x * Math.Pow(10, expected / 20)))]);
+        Assert.Equal(expected, output.ComparisonBands()![5] - input.ComparisonBands()![5], 3);
+        Assert.InRange(Math.Abs(output.ComparisonBands()![5] - input.ComparisonBands(preset)![5]), 0, 0.02);
+    }
+
+    [Fact]
+    public void Comparison_ignores_silence_and_normalizes_the_number_of_windows()
+    {
+        Assert.Null(Hear(new float[SongListener.Rate * 2]).ComparisonBands());
+        var excerpt = Music(3.5);
+        var listener = Hear(excerpt);
+        var first = listener.ComparisonBands()!;
+        listener.Break();
+        listener.Push(excerpt);
+        foreach (var (a, b) in first.Zip(listener.ComparisonBands()!)) Assert.Equal(a, b, 6);
+    }
+
+    [Fact]
     public void An_equalizer_filter_shows_up_where_it_acts()
     {
         var filter = new ParametricEq([new PeqFilter(FilterType.Peak, 3500, 8, 1)]);

@@ -14,6 +14,8 @@ public partial class AssistantWindow
     private string _startText = "";
     private bool _byApp; // The slider moves by itself.
     private bool _moved;
+    private Genre? _usualGenre;
+    private bool _sessionPreview;
     private (SoundSuggestion Suggestion, Genre? Genre, int Percent)? _turnedDown;
 
     private int Intensity => (int)Math.Round(Strength.Value);
@@ -42,10 +44,17 @@ public partial class AssistantWindow
         if (_turnedDown?.Suggestion.Description != suggestion.Description) CountTurnedDown();
         _moved = false;
         OfferAnswer.Visibility = Visibility.Collapsed;
+        _sessionPreview = inUse;
+        RefreshUsual(suggestion);
+    }
+
+    private void RefreshUsual(SoundSuggestion suggestion)
+    {
         var genre = _host.Genre;
+        _usualGenre = genre;
         _start = _host.Usual?.StartFor(suggestion, genre);
         // Another request doesn't inherit the intensity of the last one: it would count as chosen for it.
-        if (!inUse && _host.Usual?.Enabled == true) SetStrength(_start ?? 100);
+        if (!_sessionPreview && !_moved && _host.Usual?.Enabled == true) SetStrength(_start ?? 100);
         var here = suggestion.Changes.Count == 1 && _host.Usual?.Usual.Any(u => u.Change == suggestion.Changes[0] && u.Genre == genre) == true
             ? $" in {genre!.Value.DisplayName()}" : "";
         _startText = suggestion.Changes.Count == 1 ? $"what you usually choose for this{here}" : "based on what you usually choose";
