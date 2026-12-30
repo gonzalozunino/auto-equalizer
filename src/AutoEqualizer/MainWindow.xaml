@@ -514,7 +514,7 @@
             </Border>
 
             <!-- Equalizer -->
-            <Border Grid.Row="2" Margin="0,12,0,0" Background="{StaticResource CardBg}" CornerRadius="10" Padding="14,12,14,8">
+            <Border x:Name="EqCard" Grid.Row="2" Margin="0,12,0,0" Background="{StaticResource CardBg}" CornerRadius="10" Padding="14,12,14,8">
                 <DockPanel>
                     <Grid x:Name="DnaToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6"
                           SizeChanged="OnDnaToolbarSizeChanged">
@@ -600,9 +600,20 @@
             <!-- Preset editor -->
             <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
                     Background="{StaticResource CardBg}" CornerRadius="10" Padding="16,14">
-                <DockPanel>
+                <ScrollViewer x:Name="EditorScroll" Focusable="False" VerticalScrollBarVisibility="Auto" SizeChanged="OnEditorSizeChanged">
+                <DockPanel x:Name="EditorContent" SizeChanged="OnEditorSizeChanged">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Style.Triggers>
+                                <!-- Room for the scroll bar, which is drawn over the content. -->
+                                <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=EditorScroll}" Value="Visible">
+                                    <Setter Property="Margin" Value="0,0,14,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
                     <!-- Two rows for the user's presets; genres have no name to edit, so their buttons sit beside the title. -->
-                    <Grid DockPanel.Dock="Top">
+                    <Grid DockPanel.Dock="Top" SizeChanged="OnEditorSizeChanged">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -621,10 +632,30 @@
                             <ui:Button x:Name="EditorSaveButton" Content="Save" Appearance="Primary" Margin="8,0,0,0" Click="OnEditorSave" />
                         </StackPanel>
                     </Grid>
-                    <TextBlock x:Name="EditorHint" DockPanel.Dock="Bottom" Text="Move each band and watch the curve. You hear it live. Using one of your presets turns Auto off."
-                               FontSize="14.5" Foreground="{StaticResource Hint}" Margin="0,12,0,0" TextWrapping="Wrap" />
+                    <!-- The content fills the column when maximized, so its own size doesn't tell that its parts changed. -->
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" SizeChanged="OnEditorSizeChanged">
+                        <DockPanel x:Name="EditorFooter">
+                            <ui:Button x:Name="CompareButton" DockPanel.Dock="Right" Content="Compare" Margin="18,0,0,0" VerticalAlignment="Center"
+                                       ToolTipService.ShowOnDisabled="True" Click="OnCompareDraft" />
+                            <TextBlock x:Name="EditorHint" Text="Move each band and watch the curve. You hear it live. Using one of your presets turns Auto off."
+                                       FontSize="14.5" Foreground="{StaticResource Hint}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border x:Name="ComparePanel" Visibility="Collapsed" BorderThickness="0,1,0,0" BorderBrush="{StaticResource CardBorder}" Padding="0,10,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,9">
+                                    <TextBlock DockPanel.Dock="Right" FontSize="14" VerticalAlignment="Center">
+                                        <Hyperlink x:Name="StopComparingLink" Click="OnStopComparing" Foreground="#B9B9FF">Stop comparing</Hyperlink>
+                                    </TextBlock>
+                                    <TextBlock Text="Compare your changes" FontSize="15.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ContentControl x:Name="CompareSides" Focusable="False" />
+                                <TextBlock x:Name="CompareNothing" Text="There are no changes left to compare. Move a band to go on." FontSize="14.5"
+                                           Foreground="{StaticResource Hint}" TextWrapping="Wrap" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                     <!-- Sliders: centred in whatever space is left (the whole column when maximized). -->
-                    <Border x:Name="SliderHost" Margin="0,16,0,0" SizeChanged="OnSliderHostSizeChanged">
+                    <Border x:Name="SliderHost" Margin="0,16,0,0">
                         <Grid VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="44" />
@@ -636,6 +667,7 @@
                         </Grid>
                     </Border>
                 </DockPanel>
+                </ScrollViewer>
             </Border>
 
             <Grid x:Name="StatusLine" Grid.Row="4" Margin="2,12,0,0" HorizontalAlignment="Left">

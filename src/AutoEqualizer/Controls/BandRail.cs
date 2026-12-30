@@ -15,6 +15,7 @@ public sealed class BandRail : FrameworkElement
     public const double KnobSize = 18;
 
     private static readonly Brush RailBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x46)));
+    private static readonly Brush MarkBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xC1, 0xBE, 0xCD)));
     private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x58)), 1)
         { DashStyle = new DashStyle([3, 3], 0) });
 
@@ -23,6 +24,16 @@ public sealed class BandRail : FrameworkElement
 
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(
         nameof(Fill), typeof(Brush), typeof(BandRail), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty MarkProperty = DependencyProperty.Register(
+        nameof(Mark), typeof(double?), typeof(BandRail), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Another value to compare with, as a line across the rail.</summary>
+    public double? Mark
+    {
+        get => (double?)GetValue(MarkProperty);
+        set => SetValue(MarkProperty, value);
+    }
 
     public double Value
     {
@@ -53,6 +64,7 @@ public sealed class BandRail : FrameworkElement
         var y = YFor(Value, h);
         if (Math.Abs(y - zero) > 0.5)
             dc.DrawRoundedRectangle(Fill, null, new Rect(x, Math.Min(y, zero), 4, Math.Abs(y - zero)), 2, 2);
+        if (Mark is { } mark) dc.DrawRectangle(MarkBrush, null, new Rect(w / 2 - 12, Math.Round(YFor(mark, h)) - 1, 24, 2));
     }
 
     private static T Freeze<T>(T freezable) where T : Freezable

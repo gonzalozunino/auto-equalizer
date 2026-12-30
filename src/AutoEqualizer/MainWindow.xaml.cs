@@ -69,6 +69,10 @@ public partial class MainWindow : FluentWindow
         PreferenceCard.IsVisibleChanged += (_, _) =>
             StatusLine.Visibility = SettingsStatus.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         Body.SizeChanged += (_, _) => UpdateWhyHeight();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) StopComparingDraft(); // The overlay took its place.
+        };
         HeadphoneBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded);
         ApoBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded); // After the new layout.
 
@@ -191,11 +195,15 @@ public partial class MainWindow : FluentWindow
     /// <summary>Keeps the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
     private void UpdateWhyHeight()
     {
-        if (Body.Parent is not Grid root) return;
-        var free = root.RowDefinitions[1].ActualHeight / _scale - Body.Margin.Top - Body.Margin.Bottom - Body.RowDefinitions[4].ActualHeight;
+        UpdateTrackHeight();
+        var free = BodyRoom();
         if (_isWide != true) free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
         WhyPanel.MaxHeight = Math.Max(150, free - WhyPanel.Margin.Top);
     }
+
+    /// <summary>The height for everything above the status line, in the units the content is laid out in.</summary>
+    private double BodyRoom() =>
+        ((Grid)Body.Parent).RowDefinitions[1].ActualHeight / _scale - Body.Margin.Top - Body.Margin.Bottom - Body.RowDefinitions[4].ActualHeight;
 
     // ---------- Preset cards ----------
 
@@ -346,7 +354,7 @@ public partial class MainWindow : FluentWindow
 
     // ---------- Editor ----------
 
-    private const double TrackHeight = 180, WideTrackMax = 420;
+    private const double TrackHeight = 180, WideTrackMax = 420, TrackMin = 110, CurveMinHeight = 180;
     private static readonly Brush ZeroValueBrush = Frozen(Color.FromRgb(0xA9, 0xA9, 0xB6));
     private static readonly Brush BandLabelBrush = Frozen(Color.FromRgb(0xCF, 0xCF, 0xD8));
     private readonly List<BandRail> _rails = [];
@@ -378,6 +386,7 @@ public partial class MainWindow : FluentWindow
                 if (!_isEditorOpen) return;
                 _state.PreviewGains = _draft.ToArray();
                 RefreshReset();
+                RefreshDraftComparison();
             };
             var label = new TextBlock
             {
@@ -405,18 +414,44 @@ public partial class MainWindow : FluentWindow
         rail.Value = v;
     }
 
-    // Maximized, the editor fills the right column: the tracks grow (up to 420 px) and stay centred.
-    // In the normal window the editor sizes to its content, so the tracks stay at 180 px.
-    private void OnSliderHostSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTrackHeight();
+    private void OnEditorSizeChanged(object sender, SizeChangedEventArgs e) => UpdateTrackHeight();
 
+    /// <summary>
+    /// Maximized, the editor fills the right column: the tracks grow (up to 420 px) and stay centred. In the normal window they
+    /// are 180 px and give up some of it before the editor has to scroll. If the curve doesn't fit too, it's hidden: the sliders
+    /// already show the same bands.
+    /// </summary>
     private void UpdateTrackHeight()
     {
-        // Value (20 + 10) and frequency (10 + 20) rows around each track.
-        var height = _isWide == true ? Math.Clamp(Math.Floor(SliderHost.ActualHeight - 70), TrackHeight, WideTrackMax) : TrackHeight;
+        if (EditorPanel.Visibility != Visibility.Visible || EditorContent.DesiredSize.Height == 0) return;
+        var rest = EditorContent.DesiredSize.Height - SliderScale.Height; // Everything but the tracks.
+        double room;
+        if (_isWide == true)
+        {
+            ShowCurve(true);
+            EditorScroll.MaxHeight = double.PositiveInfinity;
+            room = EditorScroll.ActualHeight;
+        }
+        else
+        {
+            var padding = EditorPanel.Padding.Top + EditorPanel.Padding.Bottom + EditorPanel.Margin.Top;
+            var free = BodyRoom() - Body.RowDefinitions[0].ActualHeight - Body.RowDefinitions[1].ActualHeight - padding;
+            var curve = free - CurveMinHeight >= rest + (IsComparingDraft ? TrackHeight : TrackMin);
+            ShowCurve(curve);
+            room = Math.Max(150, curve ? free - CurveMinHeight : free);
+            EditorScroll.MaxHeight = room;
+        }
+        var height = Math.Clamp(Math.Floor(room - rest), TrackMin, _isWide == true ? WideTrackMax : TrackHeight);
         if (Math.Abs(SliderScale.Height - height) < 1) return;
         SliderScale.Height = height;
         foreach (var (slider, _) in _sliders) slider.Height = height;
         foreach (var rail in _rails) rail.Height = height;
+    }
+
+    private void ShowCurve(bool show)
+    {
+        EqCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Body.RowDefinitions[2].MinHeight = show ? CurveMinHeight : 0;
     }
 
     private static string FormatDb(double v) => v.ToString("+0.#;-0.#;0");
@@ -428,6 +463,7 @@ public partial class MainWindow : FluentWindow
         for (var i = 0; i < EqBands.Count; i++) ShowValue(_sliders[i].Value, _rails[i], _sliders[i].Slider.Value);
         _isEditorOpen = true;
         _state.PreviewGains = _draft.ToArray();
+        RefreshDraftComparison();
     }
 
     /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
@@ -444,6 +480,7 @@ public partial class MainWindow : FluentWindow
         BrowsePanel.Visibility = Visibility.Collapsed;
         CloseWhy(browse: false);
         EditorPanel.Visibility = Visibility.Visible;
+        RefreshDraftComparison();
         RefreshSongButton();
         RefreshApoBanner();
     }
@@ -458,7 +495,7 @@ public partial class MainWindow : FluentWindow
         EditorTitle.Text = $"Edit {genre.DisplayName()}";
         EditorSaveButton.Content = "Save changes";
         EditorDeleteButton.Visibility = Visibility.Collapsed;
-        EditorHint.Text = $"You hear it live. Every {genre.DisplayName()} song uses this sound, and Auto stays as it is.";
+        _editorHint = $"You hear it live. Every {genre.DisplayName()} song uses this sound, and Auto stays as it is.";
         ShowEditorFor(genre: true);
         RefreshReset();
         _state.Status = $"Editing {genre.DisplayName()}";
@@ -568,7 +605,7 @@ public partial class MainWindow : FluentWindow
         EditorName.Text = preset?.Name ?? _controller.SuggestName();
         EditorName.IsReadOnly = isDefault;
         EditorName.ToolTip = isDefault ? "Default can't be renamed" : null;
-        EditorHint.Text = isDefault ? DefaultHint : NormalHint;
+        _editorHint = isDefault ? DefaultHint : NormalHint;
         ShowEditorFor(genre: false);
         _state.Status = preset is null ? "Creating a new preset"
             : isDefault ? "Editing Default, the preset used whenever no genre is found"
@@ -581,6 +618,7 @@ public partial class MainWindow : FluentWindow
 
     private void CloseEditor()
     {
+        StopComparingDraft();
         _learnOnSave = null;
         _editorDraft = null;
         _endSessionOnSave = false;
@@ -590,7 +628,9 @@ public partial class MainWindow : FluentWindow
         _editingGenre = null;
         _state.PreviewGains = null;
         EditorPanel.Visibility = Visibility.Collapsed;
+        ShowCurve(true);
         BrowsePanel.Visibility = Visibility.Visible;
+        RefreshHeadphones();
         RefreshSongButton();
         RefreshSelection();
     }
@@ -603,6 +643,7 @@ public partial class MainWindow : FluentWindow
 
     private void OnEditorSave(object sender, RoutedEventArgs e)
     {
+        StopComparingDraft(); // What is saved must be applied.
         var gains = _editorDraft?.ToSave(_draft) ?? _draft.ToArray();
         if (_editingGenre is { } genre)
         {
@@ -626,6 +667,7 @@ public partial class MainWindow : FluentWindow
 
     private async void OnEditorDelete(object sender, RoutedEventArgs e)
     {
+        StopComparingDraft();
         if (_editing is { } preset && await ConfirmDeleteAsync(preset)) CloseEditor();
     }
 
@@ -654,6 +696,7 @@ public partial class MainWindow : FluentWindow
         if (e.PropertyName is nameof(AppState.Status) or nameof(AppState.GenreName) or nameof(AppState.Output)
             or nameof(AppState.ProfileIntensity) or nameof(AppState.ProfileEnabled) or nameof(AppState.HasTrack)
             or nameof(AppState.HearingBypass) or nameof(AppState.TrueBypass) or nameof(AppState.AudioContext)) RefreshWhy();
+        OnComparisonStateChanged(e.PropertyName);
         switch (e.PropertyName)
         {
             case nameof(AppState.HearingBypass):

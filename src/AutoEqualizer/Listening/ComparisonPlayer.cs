@@ -126,11 +126,15 @@ public sealed class ComparisonPlayer : IDisposable
     }
 
     /// <summary>What is compared changed. The side that plays goes on with it, and both must be heard again before answering.</summary>
-    public void Refresh()
+    /// <param name="side">The side to go on with, if another one plays. Changing sides by itself stays as it was.</param>
+    public void Refresh(bool? side = null)
     {
         if (_play is null) return;
+        var change = side is not null && Playing is not null && Playing != side;
+        if (change) Silence();
         _heardA = _heardB = TimeSpan.Zero;
-        if (Playing is { } a)
+        if (change) Switch(side!.Value);
+        else if (Playing is { } a)
         {
             _from = Spent;
             if (!_play(a)) (Playing, Failed) = (null, true);

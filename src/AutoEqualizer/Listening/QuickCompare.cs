@@ -69,11 +69,13 @@ internal sealed class QuickCompare : IDisposable
     }
 
     /// <summary>The user changed how strong it is.</summary>
-    public void Adjust()
+    /// <param name="hear">Play the change if it's known that the other one plays, so the user hears what they are doing.</param>
+    public void Adjust(bool hear = false)
     {
         if (!_on) return;
         // The letters are known by now.
         if (_picked is not null || _player.Playing is null) Begin();
+        else if (hear && !_blind) _player.Refresh(false);
         else _player.Refresh();
     }
 
