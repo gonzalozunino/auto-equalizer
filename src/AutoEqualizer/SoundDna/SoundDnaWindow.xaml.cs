@@ -42,7 +42,7 @@ public partial class SoundDnaWindow
     private QuickCompare? _quick;
     /// <summary>The intensity My Sound last played at, if nothing failed since. Only that can be saved.</summary>
     private double? _readyToSave;
-    private bool _calling, _closed;
+    private bool _syncing, _calling, _closed;
 
     /// <param name="outputName">The speakers or headphones being calibrated, as shown to the user.</param>
     /// <param name="audition">Plays one version of a round, the first, as loud as the other. False if it couldn't.</param>
@@ -102,11 +102,15 @@ public partial class SoundDnaWindow
         SongText.Text = song is null ? "Nothing is playing. Play a song you know to compare with it."
             : "Repeats four seconds of it on both sides, and goes on to the next four in each round.";
         UseSong.IsEnabled = song is not null;
-        UseSample.IsChecked = song is null || _wantsSample == true;
-        UseSong.IsChecked = !UseSample.IsChecked;
+        _syncing = true;
+        (song is null || _wantsSample == true ? UseSample : UseSong).IsChecked = true;
+        _syncing = false;
     }
 
-    private void OnSource(object sender, RoutedEventArgs e) => _wantsSample = UseSample.IsChecked;
+    private void OnSource(object sender, RoutedEventArgs e)
+    {
+        if (!_syncing) _wantsSample = sender == UseSample;
+    }
 
     private void OnStart(object sender, RoutedEventArgs e)
     {

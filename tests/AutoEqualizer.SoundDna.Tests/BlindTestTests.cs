@@ -528,7 +528,7 @@ public class BlindTestTests(WpfThread wpf)
                 await TestDialog.Idle();
             }
             Assert.Equal("Your song: Paper Lanterns", dialog.SongTitle.Text);
-            if (sample) (dialog.UseSong.IsChecked, dialog.UseSample.IsChecked) = (false, true);
+            if (sample) dialog.UseSample.IsChecked = true;
             await Click(dialog.StartButton);
             Assert.Equal([!sample], _opened);
             Assert.False(_listening); // The same four seconds aren't the song.

@@ -5,7 +5,7 @@
                  xmlns:local="clr-namespace:AutoEqualizer.SoundDna"
                  xmlns:listening="clr-namespace:AutoEqualizer.Listening"
                  Title="My Sound"
-                 Width="640" Height="700" MinWidth="480" MinHeight="400"
+                 Width="640" Height="660" MinWidth="480" MinHeight="400"
                  WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="Mica"
@@ -118,14 +118,14 @@
                     <TextBlock x:Name="IntroOutput" Margin="0,14,0,0" FontSize="14.5" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock x:Name="SourceQuestion" Style="{StaticResource Subheading}" Margin="0,20,0,8" Text="What do you want to compare with?" />
                     <StackPanel Margin="-3,0" AutomationProperties.LabeledBy="{Binding ElementName=SourceQuestion}">
-                        <RadioButton x:Name="UseSong" GroupName="Source" Style="{StaticResource Source}" Click="OnSource"
+                        <RadioButton x:Name="UseSong" GroupName="Source" Style="{StaticResource Source}" Checked="OnSource"
                                      AutomationProperties.Name="{Binding Text, ElementName=SongTitle}" AutomationProperties.HelpText="{Binding Text, ElementName=SongText}">
                             <StackPanel>
                                 <TextBlock x:Name="SongTitle" Style="{StaticResource SourceTitle}" />
                                 <TextBlock x:Name="SongText" Style="{StaticResource SourceText}" />
                             </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="UseSample" GroupName="Source" Style="{StaticResource Source}" Margin="0,5,0,0" Click="OnSource"
+                        <RadioButton x:Name="UseSample" GroupName="Source" Style="{StaticResource Source}" Margin="0,5,0,0" Checked="OnSource"
                                      AutomationProperties.Name="A built-in sample" AutomationProperties.HelpText="{Binding Text, ElementName=SampleText}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource SourceTitle}" Text="A built-in sample" />

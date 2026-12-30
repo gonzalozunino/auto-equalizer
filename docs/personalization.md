@@ -3,9 +3,14 @@
 `AutoEqualizer.Core.Personalization` turns 6 to 12 A/B choices into a gentle ten-band tone correction that can be added to
 any preset. The preference session runs in memory. The app's playback controller can apply a saved profile for
 the default Windows output. Open **Settings → My Sound → Calibrate** and choose a source.
-Leave the sample off to compare live music. For repeatable comparisons, pause other players and enable the
-four-second sample. Each A/B and Original/My Sound button restarts the same locally synthesized passage on the
-selected output. No microphone, audio capture, player controls or external files are involved.
+**Your song** repeats four seconds of the playing song on both sides and goes on to the next four in each round. It asks the
+player to jump back, so nothing is recorded; if the player can't, the song just goes on. **A built-in sample** repeats the
+same locally synthesized four seconds in every round. No microphone, audio capture or external files are involved.
+
+The [shared listening engine](playback.md#comparing-two-sounds) plays both sides, changes between them by itself and asks for
+two seconds of each before a vote. The rounds never say which version is which. The result is a
+[quick comparison](playback.md#quick-comparison) of Original and My Sound, with an optional Blind mode. Its vote isn't kept
+and doesn't change the profile: only the votes of the rounds make it.
 
 ## Playback integration
 
@@ -16,7 +21,8 @@ The Settings button uses this pattern.
 _controller.RunCalibration(session =>
 {
     var window = new SoundDnaWindow(_state.Output.Name, session.Audition, session.Compare, session.Save,
-        _state.Output.EndpointId, session.UseReference)
+        sample => _controller.Compare(needsMusic: true, sample),
+        () => _state is { HasTrack: true, IsPlaying: true } ? (_state.TrackTitle, _state.Artist) : null)
         { Owner = this };
     session.OutputChanged += window.Close;
     try { window.ShowDialog(); }
@@ -24,12 +30,13 @@ _controller.RunCalibration(session =>
 });
 ```
 
-The controller suspends regular preset writes during the dialog. Live playback changes APO for each audition.
-For the built-in sample, the controller requests flat EQ once. The renderer processes each curve directly
-on the original 48 kHz samples, including preamp and comparison cut. The same EQ is never requested
-from APO and the sample renderer together. A successful config write cannot verify live APO processing.
+The host also calls `window.OnMusicChanged` when the song changes, pauses or goes on.
+
+The controller suspends regular preset writes during the dialog and changes APO for each audition, with a song and with the
+sample. A successful config write cannot verify live APO processing.
 Original and My Sound use a snapshot of the base preset and boost at dialog entry. Original omits any personal
-profile. My Sound adds the candidate at the chosen intensity. Only the louder side gets extra attenuation.
+profile. My Sound adds the candidate at the chosen intensity. Only the louder side gets extra attenuation, estimated from
+the bands measured in that song if there are any.
 Closing restores the latest song's preset with the saved profile, even if the song changed during the dialog.
 
 Profiles live in `sound-profiles/<endpoint GUID>.json` under the app data directory. A successful save
@@ -111,7 +118,7 @@ together, and mild tastes are likelier than strong ones (this is a small Bayesia
 1. **Ask.** Each block covers all three tones in shuffled order. The first block starts from flat.
    The next blocks center each question around the estimated preference, leaving room for both directions.
    Each tone starts at 12 dB. A or B narrows only that tone to 8, 5 and finally 3 dB.
-   No difference moves halfway back toward the last distinguishable contrast. The next
+   No difference ("Can’t tell" on screen) moves halfway back toward the last distinguishable contrast. The next
    choice bisects the interval again. For example, 12 → 8 → 10 → 9 follows a choice, a tie and a choice.
    Two initial ties at 12 retire that tone. Three votes in the same direction retire it if at least 80%
    of the posterior weight agrees. This threshold is a heuristic. Use IsComplete to stop and
@@ -139,8 +146,8 @@ scales the correction up to full strength at 0.2 dB. An isolated 0.1 dB offset i
 version is A, B, B, A or the reverse, so always answering the same letter nearly cancels out.
 
 **Loudness.** Pairs use the pre-amp of `EqPreset`, so A and B have the same estimated loudness. Gains are already in
-tenths of a dB, so `ApoConfig.RenderPreset` only rounds the pre-amp. This is the app's estimate for typical music, not a
-LUFS measurement of the song being played, and the pre-amp margin is not an absolute guarantee against clipping.
+tenths of a dB, so `ApoConfig.RenderPreset` only rounds the pre-amp. This is the app's estimate for typical music. While they
+play, the louder one in the song that was measured is lowered too. Neither is a LUFS measurement, and the pre-amp margin is not an absolute guarantee against clipping.
 
 ## Results with simulated listeners
 
