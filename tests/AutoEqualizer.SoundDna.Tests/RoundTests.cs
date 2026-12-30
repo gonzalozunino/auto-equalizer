@@ -8,6 +8,20 @@ namespace AutoEqualizer.SoundDna.Tests;
 public class RoundTests(WpfThread wpf)
 {
     [Fact]
+    public Task Opening_while_Spotify_is_already_remote_explains_the_sample() => wpf.Run(() => Show(async d =>
+    {
+        Assert.Contains("another device", d.Text("SongText"));
+        Assert.False(d.Window.UseSong.IsEnabled);
+        Assert.True(d.Window.UseSample.IsChecked);
+
+        (d.Song, d.Elsewhere) = (("Low Tide", "Marlow Kane"), false);
+        d.Window.OnMusicChanged();
+        await Idle();
+        Assert.True(d.Window.UseSong.IsChecked);
+        Assert.DoesNotContain("another device", d.Text("SongText"));
+    }, remote: true));
+
+    [Fact]
     public Task Start_plays_the_first_round_by_itself() => wpf.Run(async () =>
     {
         var dialog = await Show(async d =>
@@ -95,8 +109,39 @@ public class RoundTests(WpfThread wpf)
         d.Window.OnMusicChanged();
         await d.Wait(1);
         Assert.Equal("Copper Wire · Hollow Pines · " + Speakers, d.Text("RoundOutput"));
+        Assert.True(d.Playing); // Without pressing anything.
+        await d.Hear("B");
+        Assert.False(d.CanVote); // A was heard in another song.
+        await d.Hear("A");
+        Assert.True(d.CanVote);
+        Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
+    }));
+
+    [Fact]
+    public Task Tells_that_the_music_plays_on_another_device() => wpf.Run(() => Show(async d =>
+    {
+        async Task Away(bool away)
+        {
+            (d.Elsewhere, d.Song) = (away, away ? null : ("Low Tide", "Marlow Kane"));
+            d.Window.OnMusicChanged();
+            if (d.Window.Player is null) await Idle();
+            else await d.Wait(1);
+        }
+        await Away(true);
+        Assert.Contains("another device", d.Text("SongText"));
+        Assert.True(d.Window.UseSample.IsChecked);
+        await Away(false);
+        await d.Click("StartButton");
+        await d.Hear("A");
         await d.Hear("B");
         Assert.True(d.CanVote);
+        await Away(true);
+        Assert.False(d.CanVote);
+        Assert.Contains("another device", d.Tip);
+        Assert.False(d.CanPress("ListenA"));
+        await Away(false);
+        Assert.NotNull(d.Playing);
+        Assert.False(d.CanVote);
         Assert.Equal("Round 1 · Up to 12", d.Text("RoundHeading"));
     }));
 

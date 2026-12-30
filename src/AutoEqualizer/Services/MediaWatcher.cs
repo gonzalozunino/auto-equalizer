@@ -12,7 +12,15 @@ public sealed class MediaWatcher : IDisposable
 {
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
+    /// <summary>The last song that a player said it had, and that player.</summary>
+    private volatile Song? _song;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+
+    /// <summary>One song in one player. The next one is another object, even with the same name.</summary>
+    internal sealed record Song(GlobalSystemMediaTransportControlsSession Session, TrackInfo Track)
+    {
+        public bool Is(GlobalSystemMediaTransportControlsSession session, TrackInfo track) => ReferenceEquals(Session, session) && Track == track;
+    }
 
     /// <summary>Raised on a background thread with the current track (null if nothing) and whether it is playing.</summary>
     public event Action<TrackInfo?, bool, string>? Changed;
@@ -62,19 +70,21 @@ public sealed class MediaWatcher : IDisposable
         _ = RefreshAsync();
     }
 
-    /// <summary>Where the song is and how long it lasts, or null if the player doesn't say or can't jump to a point.</summary>
-    public (TimeSpan Position, TimeSpan End)? Position()
+    /// <summary>
+    /// Which song it is, where it is and how long it lasts, or null if the player doesn't say or can't jump to a point.
+    /// </summary>
+    internal (Song Song, TimeSpan Position, TimeSpan End)? Position()
     {
         try
         {
-            if (_session is not { } session || session.GetPlaybackInfo() is not { } info || !info.Controls.IsPlaybackPositionEnabled) return null;
+            if (_song is not { } song || song.Session is not { } session || !ReferenceEquals(session, _session) || session.GetPlaybackInfo() is not { } info || !info.Controls.IsPlaybackPositionEnabled) return null;
             var line = session.GetTimelineProperties();
             if (line is null || line.EndTime <= TimeSpan.Zero) return null;
             // Players say it now and then, not all the time.
             var since = DateTimeOffset.Now - line.LastUpdatedTime;
             var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             var now = playing && since > TimeSpan.Zero && since < line.EndTime ? line.Position + since : line.Position;
-            return (now < line.EndTime ? now : line.EndTime, line.EndTime);
+            return (song, now < line.EndTime ? now : line.EndTime, line.EndTime);
         }
         catch (Exception)
         {
@@ -82,10 +92,19 @@ public sealed class MediaWatcher : IDisposable
         }
     }
 
-    public async Task<bool> JumpAsync(TimeSpan position)
+    /// <summary>
+    /// Asks the player to go to a moment of the song. Null, without asking, if that isn't the last song that a player said it
+    /// has: this thread knows before the rest of the app. The player gets the order before this returns.
+    /// </summary>
+    internal Task<bool>? JumpAsync(Song song, TimeSpan position)
     {
-        try { return _session is { } session && await session.TryChangePlaybackPositionAsync(position.Ticks); }
-        catch (Exception) { return false; }
+        return ReferenceEquals(song, _song) && ReferenceEquals(song.Session, _session) ? Jump() : null;
+
+        async Task<bool> Jump()
+        {
+            try { return await song.Session.TryChangePlaybackPositionAsync(position.Ticks); }
+            catch (Exception) { return false; }
+        }
     }
 
     private static bool IsSpotify(GlobalSystemMediaTransportControlsSession s) =>
@@ -101,6 +120,7 @@ public sealed class MediaWatcher : IDisposable
             var session = _session;
             if (session is null)
             {
+                _song = null;
                 Changed?.Invoke(null, false, "");
                 LoadCover(null);
                 return;
@@ -111,6 +131,8 @@ public sealed class MediaWatcher : IDisposable
                           GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             var app = IsSpotify(session) ? "Spotify" : FriendlyAppName(session.SourceAppUserModelId);
             var track = props is null ? null : new TrackInfo(props.Title ?? "", props.Artist ?? "", props.AlbumTitle ?? "");
+            if (track is null or { IsEmpty: true }) _song = null;
+            else if (_song?.Is(session, track) != true) _song = new Song(session, track);
             Changed?.Invoke(track is { IsEmpty: false } ? track : null, playing, app);
             LoadCover(track is { IsEmpty: false } ? props?.Thumbnail : null);
         }

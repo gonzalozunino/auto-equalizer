@@ -65,9 +65,9 @@ public class EditorCompareTests(WpfThread wpf)
     private static void Output(AutoEqController controller, string name) =>
         controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), name, OutputStatus.Registered));
 
-    private static void Play(AutoEqController controller, string title, bool playing)
+    private static void Play(AutoEqController controller, string title, bool playing, string artist = "The Night Trams")
     {
-        var track = new TrackInfo(title, "The Night Trams", "");
+        var track = new TrackInfo(title, artist, "");
         controller.OnMediaChangedForTesting(track, playing, "Spotify");
         controller.CompleteGenreLookup(track, new GenreResult(Genre.Rock, [new GenreTag("Rock")]));
     }
@@ -200,6 +200,25 @@ public class EditorCompareTests(WpfThread wpf)
         await Click(sides.BetterA);
         Assert.Equal("You picked your changes.", sides.ResultText.Text);
         Assert.Equal(ControlAppearance.Primary, window.EditorSaveButton.Appearance);
+    });
+
+    [Fact]
+    public Task Another_artist_with_the_same_title_is_another_song() => Run(async (_, controller, window) =>
+    {
+        await Edit(window);
+        await Move(window, 0, 8);
+        await Click(window.CompareButton);
+        var sides = window.DraftSides!;
+        sides.BlindToggle.IsChecked = true;
+        await Wait(window, 4);
+        await Wait(window, 2.3);
+        Assert.True(sides.BetterA.IsEnabled);
+        Play(controller, "Paper Lanterns", true, "Somebody Else");
+        Assert.False(sides.BetterA.IsEnabled); // At once: the player isn't waiting for its next turn.
+        await Wait(window, 0.8);
+        Assert.False(sides.BetterA.IsEnabled);
+        Assert.True(window.ComparingDraft!.Player.Heard(true) < TimeSpan.FromSeconds(1));
+        Assert.True(window.ComparingDraft.Player.Heard(false) < TimeSpan.FromSeconds(1));
     });
 
     [Fact]

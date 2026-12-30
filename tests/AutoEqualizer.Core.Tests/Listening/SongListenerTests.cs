@@ -41,6 +41,43 @@ public class SongListenerTests
         return listener;
     }
 
+    /// <summary>The two versions of each of My Sound's first rounds, the strongest contrasts in the app.</summary>
+    public static TheoryData<double[], double> FirstRounds()
+    {
+        var data = new TheoryData<double[], double>();
+        foreach (var probe in new double[][] { [5.4, 6, 6, 3, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 4, 6, 4, 2, 0], [0, 0, 0, 0, 0, 0, 0, 3, 6, 5.1] })
+            foreach (var tilt in new[] { -9.0, 0, 9 }) data.Add(probe, tilt);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(FirstRounds))]
+    public void Tells_how_loud_a_change_is_in_the_last_four_seconds(double[] probe, double tilt)
+    {
+        // Bass-heavy, typical and bright music, with the equalizer applied to the sound itself and measured as BS.1770 says.
+        double Song(double hz) => -tilt * Math.Log2(Math.Clamp(hz, 60, 8000) / 700) / 3.5;
+        EqPreset more = EqPreset.Create(Genre.Flat, probe), less = EqPreset.Create(Genre.Flat, [.. probe.Select(p => -p)]);
+        double Real(EqPreset preset) => Hear(Music(5, f => Song(f) + ParametricEq.BandsDb(preset, f), gain: 0.02)).Loudness();
+        var recent = Hear(Music(5, Song, gain: 0.02)).Recent()!;
+        Assert.Equal(Real(more) - Real(less), more.LoudnessWith(null, recent) - less.LoudnessWith(null, recent), 0.5);
+    }
+
+    [Fact]
+    public void Remembers_only_the_last_four_seconds()
+    {
+        var bassy = Music(4.2, f => f < 200 ? 12 : 0);
+        var listener = Hear(Music(3.8));
+        Assert.Null(listener.Recent());
+        for (var i = 0; i < 2; i++) listener.Push(bassy);
+        var expected = Hear(bassy).Recent()!;
+        Assert.All(listener.Recent()!.Zip(expected), pair => Assert.Equal(pair.First, pair.Second, 0.2));
+        listener.Break();
+        Assert.Null(listener.Recent());
+        Assert.True(listener.Seconds > 11); // The totals stay.
+        listener.Push(new float[SongListener.Rate * 2 * 5]);
+        Assert.Null(listener.Recent()); // Silence has no tone.
+    }
+
     [Fact]
     public void Typical_music_reads_as_balanced()
     {
