@@ -114,7 +114,30 @@ public sealed partial class AutoEqController
 
     public bool RestartHeadphoneTest(HeadphoneSetting candidate) => SaveBlind(() => _blind.Restart(TestOf(candidate)));
 
-    // ---------- Both ----------
+    // ---------- The preset editor ----------
+
+    /// <summary>
+    /// Plays the preset being edited or what it was before, at the same loudness. Everything else about this output, such as My
+    /// Sound, is on both. False if it couldn't.
+    /// </summary>
+    public bool CompareDraft(IReadOnlyList<double> original, IReadOnlyList<double> edited, bool after)
+    {
+        if (!CanCalibrate || _state.PreviewGains is null) return false;
+        BeginComparing();
+        var filters = WithHeadphones(null);
+        (EqPreset Bands, ParametricEq?, double) Side(IReadOnlyList<double> gains)
+        {
+            // The draft already has what was learned, and the editor leaves the session out.
+            var bands = new EqPreset(_state.Genre, _profiles.Stack(new EqPreset(_state.Genre, gains), _boost, false, null)[^1].After);
+            return (bands, filters, bands.PreampWith(filters));
+        }
+        var (was, now) = (Side(original), Side(edited));
+        if (!PlayMatched(after ? now : was, after ? was : now, "Preset editor")) return false;
+        _state.AppliedGains = Shown(now.Bands); // The screen shows the preset being edited, whichever plays.
+        return true;
+    }
+
+    // ---------- All ----------
 
     private bool _repeating, _playsSample;
 

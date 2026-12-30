@@ -116,7 +116,7 @@ something than most, and the preset adds more of it, the app offers to take part
 
 `ComparisonPlayer` plays the two sides of a comparison. It has no screen and doesn't know what is compared: it gets a function
 that plays A or B, and says which one plays, how far it got and whether the user may answer. `ComparisonView` draws it.
-`BlindTestWindow`, Sound Assistant and [My Sound](personalization.md) use both. The preset editor still has its own code.
+`BlindTestWindow`, Sound Assistant, [My Sound](personalization.md) and the preset editor use both.
 
 - **The same four seconds.** Each side starts them again. In a song, `SongPassage` asks the player to jump back, through the Windows
   media session, so nothing is recorded. On one PC with Spotify, seven jumps landed within 10 ms and were heard 0.2 s after the
@@ -136,7 +136,7 @@ that plays A or B, and says which one plays, how far it got and whether the user
 ### Quick comparison
 
 `QuickCompare` is for a change the user is about to use, in Sound Assistant's suggestions, in its answers
-about a song and in the result of My Sound, where the sounds are called Original and My Sound.
+about a song, in the result of My Sound, where the sounds are called Original and My Sound, and in the preset editor.
 
 - **With the names in view** there's no vote. Using it is the decision. It starts by itself with After if music plays.
   In silence, a suggestion waits until the user presses a side, and then plays My Sound's four seconds.
@@ -144,6 +144,10 @@ about a song and in the result of My Sound, where the sounds are called Original
   user picked what they had or can't tell, the button that uses the change stops standing out.
 - **One vote isn't proof.** Guessing picks the new sound half of the time that a side is chosen. So the vote isn't saved, isn't
   counted in the tests below and teaches My Sound nothing.
+- **In the preset editor** it's optional: the bands are heard live, louder or quieter as they come, and Compare plays Saved and
+  Your changes at the same loudness. A new preset is compared with Before, the preset it started from.
+  A line on each band shows the other value. Moving a band goes on with the comparison: it plays the changes, or the same letter
+  in Blind mode so the round doesn't give it away. With no changes left it waits. Saving, deleting, another output or a call ends it.
 - **It stops** while the microphone listens and once a change for a song is used or undone. The song then goes on.
 
 ### Blind test
