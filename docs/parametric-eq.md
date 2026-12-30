@@ -1,7 +1,7 @@
 # Parametric filters
 
-`AutoEqualizer.Core.Parametric` describes exact filters that can play on top of a preset's ten bands. The app doesn't use
-it yet: every preset file stays the same.
+`AutoEqualizer.Core.Parametric` describes exact filters that play on top of a preset's ten bands. The app uses it for
+two things, in one chain: the correction of the headphones and the changes that Sound Assistant makes to one song.
 
 | Type | Equalizer APO | Meaning of the frequency |
 | --- | --- | --- |
@@ -32,6 +32,17 @@ Below 44.1 kHz, as in Bluetooth calls, the curve isn't checked.
 
 This covers any single tone. A full-scale recording has many at once, and filters also shift their phase, so its peaks can
 end up a little above the curve. The 1 dB margin is there for that, not a guarantee.
+
+## Headphones
+
+`AutoEqualizer.Core.Headphones` has the corrections, one per model, from OPRA (CC BY-SA 4.0). `tools/make_headphones.py` writes the
+list. AutoEq's correction comes first, and among its measurements the order is oratory1990, Rtings, crinacle and the rest.
+
+- An output's name must be a whole model name to match. A similar model can sound very different.
+- The filters are saved with the output, so a new list never changes how it sounds.
+- They go under everything: they aren't a layer of the preset, and the A/B button and calls leave them out.
+- My Sound keeps which correction it was calibrated with, and waits while another one, or none, is in use.
+- What the filters add doesn't depend on the preset, so a chain works out its own curve once and a glide only adds the bands.
 
 ## Checks
 

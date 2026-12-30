@@ -45,6 +45,12 @@ clipboard, only when you press it.
 
 Saving a suggested preset stores its name and equalizer settings.
 
+## Headphones
+
+The list of headphone corrections comes with the app. AutoEqualizer compares it, on this computer, with the name Windows gives
+your output, and what you type in the search isn't sent. The correction you use, its filters and amount, are saved on this computer for
+that output, and so is **Not now**. Nothing is sent. The link to OPRA opens a web page only when you press it.
+
 ## Listening to your music
 
 This is off by default. If you turn on **Listen to your music**, AutoEqualizer measures what the music app is playing, to
@@ -76,6 +82,7 @@ Everything AutoEqualizer stores stays in `%AppData%\AutoEqualizer` on your PC an
 - `settings.json`: your preferences.
 - `sound-profiles/`: saved My Sound corrections, intensity and on/off state, one file per Windows playback endpoint
   identified by its local GUID. Calibration does not record audio or store individual votes.
+- `headphones/`: the correction you use on each output, its filters and amount, or that you pressed **Not now**. One file per playback endpoint.
 - `learned-preferences/`: up to 12 recent band changes per genre, scope choices and dismissals
   per playback endpoint. This excludes preset names, song titles and assistant text. Turning learning
   off, recalibrating or removing a calibration keeps this data. With a profile active, use
