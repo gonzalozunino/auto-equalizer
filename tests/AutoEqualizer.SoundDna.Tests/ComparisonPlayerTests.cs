@@ -73,6 +73,30 @@ public class ComparisonPlayerTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task A_change_goes_on_from_the_same_moment() => Run(true, player =>
+    {
+        player.Listen(true);
+        Wait(player, 4.2);
+        Wait(player, 3.2);
+        Assert.True(player.CanAnswer);
+        player.Refresh();
+        Assert.Equal([true, false, false], _played);
+        Assert.Equal(2, _opened[0].Passage.Restarts); // It doesn't start over.
+        Assert.Equal(0.75, player.Progress, 2);
+        Assert.False(player.CanAnswer);
+        Wait(player, 1);
+        Assert.Equal(1, player.Heard(false).TotalSeconds, 1); // Only what was heard since.
+        Wait(player, 4.2);
+        Assert.False(player.CanAnswer);
+        Wait(player, 2.2);
+        Assert.True(player.CanAnswer);
+        _canPlay = false;
+        player.Refresh();
+        Assert.True(player.Failed);
+        Assert.Null(player.Playing);
+    });
+
+    [Fact]
     public Task Needs_two_seconds_of_each() => Run(true, player =>
     {
         player.Listen(true);

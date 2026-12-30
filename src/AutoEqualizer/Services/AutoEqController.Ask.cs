@@ -71,12 +71,12 @@ public sealed partial class AutoEqController
     {
         if (!CanCalibrate || answer.Kind != SongAnswerKind.Ready || !IsCurrent(answer)) return false;
         BeginComparing();
-        var (play, other) = after ? (filters, (IReadOnlyList<PeqFilter>)[]) : ([], filters);
-        var all = answer.All(play);
-        // Only the louder side goes down, and neither goes over what played before any change.
-        double Loudness(IReadOnlyList<PeqFilter> side) => answer.Sound.LoudnessWith(answer.All(side)) + answer.Preamp(side);
-        var cut = answer.Sound.PreampWith(all) - answer.Preamp(play) + Math.Max(0, Loudness(play) - Loudness(other));
-        return _apo.Apply(answer.Sound, "Sound assistant", cut, all);
+        (EqPreset, ParametricEq?, double) Side(bool changed)
+        {
+            IReadOnlyList<PeqFilter> change = changed ? filters : [];
+            return (answer.Sound, answer.All(change), answer.Preamp(change));
+        }
+        return PlayMatched(Side(after), Side(!after), "Sound assistant");
     }
 
     /// <summary>Uses the filters for this song, now and the next time it plays. Without filters, it takes them back.</summary>

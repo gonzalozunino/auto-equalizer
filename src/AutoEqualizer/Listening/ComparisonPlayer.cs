@@ -43,13 +43,14 @@ public sealed class ComparisonPlayer : IDisposable
     private string? _heardMusic; // What played when the passage was opened.
     private bool _opened, _live, _disposed;
     private TimeSpan _since, _delay, _heardA, _heardB;
+    private TimeSpan _from; // What was heard of this side before the last change doesn't count.
     private TimeSpan? _check, _openFrom;
 
     /// <param name="needsMusic">There's nothing to compare while no song plays.</param>
     /// <param name="music">Which song plays, or null if none does.</param>
     /// <param name="open">Finds four seconds of the playing music (true) or of the app's own sample. Null if it can't.</param>
     /// <param name="active">A comparison starts or stops playing.</param>
-    internal ComparisonPlayer(bool needsMusic, Func<string?> music, Func<bool, IPassage?> open, Action<bool> active)
+    public ComparisonPlayer(bool needsMusic, Func<string?> music, Func<bool, IPassage?> open, Action<bool> active)
     {
         (_needsMusic, _music, _open, _active) = (needsMusic, music, open, active);
         _timer.Tick += (_, _) => Tick();
@@ -76,6 +77,9 @@ public sealed class ComparisonPlayer : IDisposable
     /// <summary>Both sides play the same four seconds. Otherwise the music just goes on.</summary>
     public bool SameSample => _passage is not null && !_live;
 
+    /// <summary>It hasn't looked for a passage yet, but it will repeat one if it can.</summary>
+    public bool WillRepeat => !_opened && !_live;
+
     /// <summary>The user can choose that: the player can jump back. With no music there's only the app's sample.</summary>
     public bool CanChooseSample => _passage is not null && _heardMusic is not null;
 
@@ -84,7 +88,10 @@ public sealed class ComparisonPlayer : IDisposable
 
     public bool CanAnswer => Heard(true) >= Least && Heard(false) >= Least;
 
-    public TimeSpan Heard(bool a) => (a ? _heardA : _heardB) + (Playing == a ? Spent : TimeSpan.Zero);
+    public TimeSpan Heard(bool a) => (a ? _heardA : _heardB) + (Playing == a ? Spent - _from : TimeSpan.Zero);
+
+    /// <summary>With nothing playing, both sides play the app's own sample.</summary>
+    public bool UsesSample => !_needsMusic && _music() is null;
 
     private TimeSpan Spent
     {
@@ -113,6 +120,19 @@ public sealed class ComparisonPlayer : IDisposable
     {
         if (Playing is not null) Auto = false;
         Switch(a);
+    }
+
+    /// <summary>What is compared changed. The side that plays goes on with it, and both must be heard again before answering.</summary>
+    public void Refresh()
+    {
+        if (_play is null) return;
+        _heardA = _heardB = TimeSpan.Zero;
+        if (Playing is { } a)
+        {
+            _from = Spent;
+            if (!_play(a)) (Playing, Failed) = (null, true);
+        }
+        Changed?.Invoke();
     }
 
     public void SetAuto(bool on)
@@ -221,9 +241,9 @@ public sealed class ComparisonPlayer : IDisposable
 
     private void Silence()
     {
-        if (Playing == true) _heardA += Spent;
-        else if (Playing == false) _heardB += Spent;
-        Playing = null;
+        if (Playing == true) _heardA += Spent - _from;
+        else if (Playing == false) _heardB += Spent - _from;
+        (Playing, _from) = (null, TimeSpan.Zero);
     }
 
     public void Dispose()

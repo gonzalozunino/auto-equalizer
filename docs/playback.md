@@ -44,8 +44,7 @@ Combined suggestions are limited to ±2 dB per band, scaled by intensity, then c
 The assistant graph and Before use the current output including My Sound and low-volume boost,
 without any existing session. They follow the song, its preset and what was changed for it. The filters made for a song
 play on both sides, but this graph only draws the ten bands. After applies the suggestion last, just as live sessions do.
-The louder preview receives extra attenuation according to the app's loudness
-estimate. A saved preset stores only the new base gains. No personal offsets are baked into the preset.
+Both play [at the same loudness](#comparing-two-sounds). A saved preset stores only the new base gains. No personal offsets are baked into the preset.
 
 ## Session
 
@@ -116,8 +115,8 @@ something than most, and the preset adds more of it, the app offers to take part
 ### Comparing two sounds
 
 `ComparisonPlayer` plays the two sides of a comparison. It has no screen and doesn't know what is compared: it gets a function
-that plays A or B, and says which one plays, how far it got and whether the user may answer. `BlindTestWindow` only draws it.
-The headphone correction and easing use it now. The other comparisons in the app still have their own code.
+that plays A or B, and says which one plays, how far it got and whether the user may answer. `ComparisonView` draws it.
+`BlindTestWindow` and Sound Assistant use both. My Sound and the preset editor still have their own code.
 
 - **The same four seconds.** Each side starts them again. In a song, `SongPassage` asks the player to jump back, through the Windows
   media session, so nothing is recorded. On one PC with Spotify, seven jumps landed within 10 ms and were heard 0.2 s after the
@@ -125,12 +124,25 @@ The headphone correction and easing use it now. The other comparisons in the app
   headphone test uses My Sound's four seconds (`SamplePassage`), with Equalizer APO applying both sides.
 - **Changing sides.** By itself every four seconds, or by hand. A song that starts during a test isn't repeated until the user
   presses A or B.
+- **A change while it plays,** like another intensity, goes on from the same moment. Both sides must be heard again to answer.
 - **Before answering,** each side must be heard for two seconds. The wait for the player to jump doesn't count.
 - **Loudness.** Both sides play as loud as the quieter one, estimated from the bands measured in that song, so extra bass counts
   for more in a song with a lot of bass. Without a measurement it uses typical music. The match is calculated, not measured at
   the ear. No side plays over the preamp it has outside the test, so it doesn't clip.
 - **The ear** stops while a passage repeats, because it would count as the song.
 - **Closing** the window, another output or a call puts back what was playing.
+
+### Quick comparison
+
+`QuickCompare` is for a change the user is about to use, in Sound Assistant's suggestions and in its answers about a song.
+
+- **With the names in view** there's no vote. Using it is the decision. It starts by itself with After if music plays.
+  In silence, a suggestion waits until the user presses a side, and then plays My Sound's four seconds.
+- **Blind mode** starts off. It hides the names behind A and B, drawn for each round, and shows them after one vote. If the
+  user picked what they had or can't tell, the button that uses the change stops standing out.
+- **One vote isn't proof.** Guessing picks the new sound half of the time that a side is chosen. So the vote isn't saved, isn't
+  counted in the tests below and teaches My Sound nothing.
+- **It stops** while the microphone listens and once a change for a song is used or undone. The song then goes on.
 
 ### Blind test
 

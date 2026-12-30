@@ -3,6 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:controls="clr-namespace:AutoEqualizer.Controls"
+    xmlns:listening="clr-namespace:AutoEqualizer.Listening"
     Title="Sound Assistant" Width="698" SizeToContent="Height" ResizeMode="NoResize"
     WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
     WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
@@ -144,7 +145,7 @@
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
                             <StackPanel>
-                                <Grid MinHeight="50">
+                                <Grid x:Name="Words" MinHeight="50">
                                     <TextBlock x:Name="Hint" FontSize="17" Foreground="#A5A5B2" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
                                     <TextBox x:Name="Request" Padding="0" MaxLength="200" MaxHeight="75" TextWrapping="Wrap" AcceptsReturn="False" FontSize="17"
                                              Foreground="#F3F3F5" CaretBrush="#F3F3F5" SelectionBrush="#8C8CFF" FocusVisualStyle="{x:Null}"
@@ -216,32 +217,35 @@
 
                     <!-- The suggestion -->
                     <StackPanel x:Name="Found" Visibility="Collapsed">
-                        <TextBlock x:Name="Summary" Foreground="#C9C9FF" FontSize="18" FontWeight="SemiBold" Margin="0,18,0,0" TextWrapping="Wrap"
-                                   AutomationProperties.LiveSetting="Polite" />
-                        <Border Background="#26262F" Padding="12" CornerRadius="10" Margin="0,10,0,0">
+                        <Border Background="#26262F" Padding="14,12,14,10" CornerRadius="10" Margin="0,16,0,0">
                             <StackPanel>
-                                <TextBlock x:Name="CurveNote" FontSize="14" Foreground="#C8C8D2" TextTrimming="CharacterEllipsis" />
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,3,0,0">
+                                        <Line X2="22" Y1="1" Y2="1" Stroke="#C1BECD" StrokeThickness="2" StrokeDashArray="3 1.5" VerticalAlignment="Center" />
+                                        <TextBlock Text="Now" FontSize="13" Foreground="#C8C8D2" Margin="7,0,15,0" />
+                                        <Line X2="22" Y1="1.5" Y2="1.5" Stroke="#8C8CFF" StrokeThickness="3" VerticalAlignment="Center" />
+                                        <TextBlock Text="With the change" FontSize="13" Foreground="#C8C8D2" Margin="7,0,0,0" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="Summary" Foreground="#C9C9FF" FontSize="15.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </DockPanel>
                                 <controls:EqVisualizer x:Name="Curve" Height="148" Margin="0,8,0,0" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <TextBlock Text="Intensity" FontSize="14" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="Percent" DockPanel.Dock="Right" Width="44" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" />
+                                    <Slider x:Name="Strength" Minimum="0" Maximum="100" Value="100" Margin="14,0,0,0" VerticalAlignment="Center"
+                                            IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="Suggestion intensity"
+                                            ValueChanged="OnStrength" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
-                        <DockPanel Margin="0,12,0,0">
-                            <TextBlock Text="Intensity" FontSize="14.5" VerticalAlignment="Center" />
-                            <TextBlock x:Name="Percent" DockPanel.Dock="Right" Width="48" FontSize="14.5" TextAlignment="Right" VerticalAlignment="Center" />
-                            <Slider x:Name="Strength" Minimum="0" Maximum="100" Value="100" Margin="16,0,0,0"
-                                    IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="Suggestion intensity"
-                                    ValueChanged="OnStrength" />
+                        <listening:ComparisonView x:Name="Sides" Margin="0,12,0,0" />
+                        <DockPanel Margin="0,16,0,0">
+                            <ui:Button x:Name="UseButton" DockPanel.Dock="Right" Margin="10,0,0,0" Appearance="Primary" Content="Use for this session" Click="OnUse" />
+                            <ui:Button x:Name="PresetButton" DockPanel.Dock="Right" Margin="16,0,0,0" Content="Edit as new preset" Click="OnPreset" />
+                            <TextBlock x:Name="Lasting" FontSize="13.5" Foreground="#C8C8D2" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       Text="On top of every preset, until you end it or 30 minutes without music." />
                         </DockPanel>
-                        <DockPanel Margin="0,10,0,0">
-                            <ui:Button x:Name="Before" Content="Before" Click="OnBefore" />
-                            <ui:Button x:Name="After" Content="After" Margin="8,0,12,0" Click="OnAfter" />
-                            <TextBlock x:Name="Notice" FontSize="13.5" VerticalAlignment="Center" Foreground="#C8C8D2" TextWrapping="Wrap" />
-                        </DockPanel>
-                        <TextBlock x:Name="Lasting" FontSize="13.5" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,16,0,14"
-                                   Text="Auto keeps changing the genre, and this stays on top. It lasts until you end it, or 30 minutes without music." />
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <ui:Button x:Name="PresetButton" Content="Edit as new preset" Click="OnPreset" />
-                            <ui:Button x:Name="UseButton" Margin="10,0,0,0" Appearance="Primary" Content="Use for this session" Click="OnUse" />
-                        </StackPanel>
                     </StackPanel>
 
                     <!-- A question about the song that can't be answered yet -->
@@ -277,20 +281,17 @@
                                         </StackPanel>
                                         <TextBlock x:Name="Plan" FontSize="15" FontWeight="SemiBold" Foreground="#C9C9FF" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
-                                    <controls:FilterCurve x:Name="SongCurve" Height="146" Margin="0,8,0,0" />
+                                    <controls:FilterCurve x:Name="SongCurve" Height="112" Margin="0,8,0,0" />
+                                    <DockPanel Margin="0,8,0,0">
+                                        <TextBlock Text="Intensity" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="SongPercent" DockPanel.Dock="Right" Width="44" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" />
+                                        <Slider x:Name="SongStrength" Minimum="0" Maximum="100" Value="100" Margin="14,0,0,0" VerticalAlignment="Center"
+                                                IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="Intensity of the change" ValueChanged="OnSongStrength" />
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
-                            <DockPanel Margin="0,12,0,0">
-                                <ui:Button x:Name="SongBefore" Content="Before" Click="OnBefore" />
-                                <ui:Button x:Name="SongAfter" Content="After" Margin="8,0,12,0" Click="OnAfter" />
-                                <TextBlock x:Name="SongPercent" DockPanel.Dock="Right" Width="44" FontSize="14" TextAlignment="Right" VerticalAlignment="Center" />
-                                <Slider x:Name="SongStrength" DockPanel.Dock="Right" Width="140" Minimum="0" Maximum="100" Value="100" Margin="12,0,0,0" VerticalAlignment="Center"
-                                        IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" AutomationProperties.Name="Intensity of the change" ValueChanged="OnSongStrength" />
-                                <TextBlock DockPanel.Dock="Right" Text="Intensity" FontSize="14" VerticalAlignment="Center" />
-                                <TextBlock x:Name="SongNotice" Text="Same loudness" FontSize="13" VerticalAlignment="Center" Foreground="#B4B4C0" TextWrapping="Wrap"
-                                           AutomationProperties.LiveSetting="Polite" />
-                            </DockPanel>
-                            <Border BorderBrush="#34323D" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,12,0,0">
+                            <listening:ComparisonView x:Name="SongSides" Margin="0,12,0,0" />
+                            <Border BorderBrush="#34323D" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,10,0,0">
                                 <StackPanel>
                                     <Button x:Name="FiltersToggle" Height="28" HorizontalAlignment="Left" Foreground="#B9B9FF" Cursor="Hand" Click="OnFilters"
                                             AutomationProperties.Name="{Binding Text, ElementName=FiltersToggleText}">
@@ -328,7 +329,7 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
-                            <DockPanel Margin="0,12,0,0">
+                            <DockPanel Margin="0,8,0,0">
                                 <ui:Button x:Name="KeepButton" DockPanel.Dock="Right" Margin="14,0,0,0" Appearance="Primary" Content="Use for this song" Click="OnKeep" />
                                 <TextBlock x:Name="KeepText" FontSize="13.5" Foreground="#C8C8D2" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                             </DockPanel>

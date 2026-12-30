@@ -500,6 +500,7 @@ public partial class MainWindow : FluentWindow
             Track = _state.HasTrack ? _state.TrackTitle : null,
             Basis = _controller.SessionBasis(),
             Session = _state.Session,
+            Player = _controller.Compare,
             Compare = (suggested, after) => _controller.CompareSuggestion(host!.Basis, suggested, after),
             EndCompare = _controller.EndSuggestion,
             SetListening = _controller.SetListening,
@@ -509,6 +510,7 @@ public partial class MainWindow : FluentWindow
             host.Update(_state.GenreName, _state.HasTrack ? _state.TrackTitle : null, _controller.SessionBasis());
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
+            if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) host.OnMusicChanged();
             if (args.PropertyName == nameof(AppState.Output) ||
                 (args.PropertyName == nameof(AppState.InCall) && _state.InCall)) dialog.Close();
             else if (args.PropertyName is nameof(AppState.Ear) or nameof(AppState.Fit) or nameof(AppState.TrackTitle) or nameof(AppState.HasTrack)

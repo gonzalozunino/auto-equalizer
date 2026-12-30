@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -8,7 +7,6 @@ using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
-using Button = System.Windows.Controls.Button;
 
 namespace AutoEqualizer.Blind;
 
@@ -33,7 +31,7 @@ public partial class BlindTestWindow
     private string? _problem;
     private BlindAnswer? _justSaved;
     private string _savedFor = "";
-    private bool _answering, _syncing, _closed;
+    private bool _answering, _closed;
 
     /// <param name="headphones">The correction to test, or null to test easing the preset.</param>
     public BlindTestWindow(AppState state, AutoEqController controller, HeadphoneSetting? headphones = null)
@@ -41,6 +39,10 @@ public partial class BlindTestWindow
         (_state, _controller, _headphones) = (state, controller, headphones);
         _player = controller.Compare(needsMusic: headphones is null);
         InitializeComponent();
+        Sides.Voting = true;
+        Sides.Hint = Hint;
+        Sides.Voted += Answer;
+        Sides.Use(_player);
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
         Body.SizeChanged += (_, e) => Body.Clip = new RectangleGeometry(new Rect(e.NewSize), Frame.CornerRadius.TopLeft, Frame.CornerRadius.TopLeft);
         SizeChanged += (_, _) =>
@@ -129,30 +131,11 @@ public partial class BlindTestWindow
         ShowDots(Dots, test.Done + 1);
         SetText(Counter, $"{(TestsHeadphones ? "Round" : "Song")} {test.Done + 1} · We’ll stop when your preference is clear.");
         SetText(About, _player.SameSample ? "Same sample · Matched loudness" : "Matched loudness");
-        SideA.IsEnabled = SideB.IsEnabled = AutoToggle.IsEnabled = !_player.Paused;
-        SampleToggle.IsEnabled = !_player.Paused && _player.CanChooseSample;
-        ShowSide(SideA, WordA, true);
-        ShowSide(SideB, WordB, false);
-        Bar.ScaleX = _player.Progress;
-        SetText(Time, $"0:{Math.Floor(_player.Progress * ComparisonPlayer.Length.TotalSeconds):00} / 0:{ComparisonPlayer.Length.TotalSeconds:00}");
-        _syncing = true;
-        AutoToggle.IsChecked = _player.Auto;
-        SampleToggle.IsChecked = _player.SameSample;
-        _syncing = false;
-        BetterA.IsEnabled = Same.IsEnabled = BetterB.IsEnabled = _player.CanAnswer;
-        SetText(Tip, _problem ?? (_player.Failed ? "Couldn’t play it. Check the output in Settings."
-            : _player.Paused ? "The music is paused. Play it to listen."
-            : !_player.CanAnswer ? "Listen to each one for at least two seconds to answer."
-            : "If you can’t tell, say so. You’ll see the result at the end."));
+        Sides.Draw();
     }
 
-    private void ShowSide(Button button, TextBlock word, bool a)
-    {
-        var playing = _player.Playing == a;
-        button.Tag = playing ? "On" : null;
-        SetText(word, playing ? "Playing" : _player.Heard(a) > TimeSpan.Zero ? "Listen again" : "Listen");
-        AutomationProperties.SetItemStatus(button, playing ? "Playing" : "");
-    }
+    private string Hint() => _problem ?? (_player.CanAnswer ? "If you can’t tell, say so. You’ll see the result at the end."
+        : "Listen to each one for at least two seconds to answer.");
 
     /// <summary>Six rounds decide, or up to ten if they don't.</summary>
     private static void ShowDots(System.Windows.Controls.Panel dots, int filled)
@@ -175,26 +158,9 @@ public partial class BlindTestWindow
         if (block.Text != text) block.Text = text;
     }
 
-    private void OnA(object sender, RoutedEventArgs e) => _player.Listen(true);
-    private void OnB(object sender, RoutedEventArgs e) => _player.Listen(false);
-
-    private void OnAuto(object sender, RoutedEventArgs e)
-    {
-        if (!_syncing) _player.SetAuto(AutoToggle.IsChecked == true);
-    }
-
-    private void OnSample(object sender, RoutedEventArgs e)
-    {
-        if (!_syncing) _player.SetSameSample(SampleToggle.IsChecked == true);
-    }
-
-    private void OnBetterA(object sender, RoutedEventArgs e) => Answer(true);
-    private void OnBetterB(object sender, RoutedEventArgs e) => Answer(false);
-    private void OnSame(object sender, RoutedEventArgs e) => Answer(null);
-
     private void Answer(bool? a)
     {
-        if (_round is null || !_player.CanAnswer) return;
+        if (_round is null) return;
         var answer = _round.Answer(a);
         _answering = true; // The answer changes what the song has, and that isn't another round.
         bool saved;
@@ -211,7 +177,7 @@ public partial class BlindTestWindow
         else EndRound();
         Refresh(play: true);
         (_justSaved, _savedFor) = (answer, Playing);
-        if (_round is not null) SideA.Focus();
+        if (_round is not null) Sides.SideA.Focus();
         else if (Test.IsOver) FirstButton.Focus();
         else ShowWait(Test);
     }

@@ -292,7 +292,7 @@ public sealed partial class AutoEqController : IDisposable
         var (play, other) = after ? (changed, original) : (original, changed);
         // Both sides are as quiet as the eased sound that was playing, so only the tone changes.
         var (heldBack, filters) = ReferenceEquals(basis, _heldBack.Basis) ? (_heldBack.Cut, _heldBack.Filters) : (0, WithHeadphones(null));
-        return _apo.Apply(play, "Sound assistant", play.MatchCut(other, filters) + heldBack, filters);
+        return PlayMatched((play, filters, play.PreampWith(filters) - heldBack), (other, filters, other.PreampWith(filters) - heldBack), "Sound assistant");
     }
 
     private void BeginComparing()

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Parametric;
+using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
 
 namespace AutoEqualizer.SoundDna;
@@ -12,6 +13,7 @@ namespace AutoEqualizer.SoundDna;
 /// <summary>The answers about the playing song: what makes it sound that way, and a change for that song only.</summary>
 public partial class AssistantWindow
 {
+    private QuickCompare? _songQuick;
     private SongAnswer? _answer;
     private string _asked = "";
     private int _level;
@@ -38,6 +40,11 @@ public partial class AssistantWindow
     private void StartSong()
     {
         if (_host.Song is not { } song) return;
+        _songQuick = new QuickCompare(SongSides, _host.Player(true), change => song.Compare(_answer!, Filters, change), _host.EndCompare);
+        _songQuick.Changed += () =>
+        {
+            if (_answer?.Report is not null && ShowsFix) ShowUse();
+        };
         song.Changed += OnSongChanged;
         Closed += (_, _) => song.Changed -= OnSongChanged;
         TuneButton.Visibility = Shown(song.CanTune);
@@ -232,9 +239,10 @@ public partial class AssistantWindow
         }
         Plan.Text = report.Plan;
         CopyButton.Content = "Copy for Equalizer APO";
-        _after = true;
         ShowFix();
-        _preview.RunNow();
+        _preview.Cancel();
+        _quick.End(restore: false);
+        _songQuick!.Begin();
     }
 
     private static readonly Brush Soft = Frozen(0xC8, 0xC8, 0xD2);
@@ -304,7 +312,7 @@ public partial class AssistantWindow
         var other = _answer!.Songs is { } genre ? $"Other {genre} songs" : "Other songs";
         KeepText.Text = kept ? _keptText : $"Only for this song. {other} keep the preset as it is.";
         KeepButton.Content = kept ? "Undo" : "Use for this song";
-        KeepButton.Appearance = kept ? Wpf.Ui.Controls.ControlAppearance.Secondary : Wpf.Ui.Controls.ControlAppearance.Primary;
+        KeepButton.Appearance = kept ? Wpf.Ui.Controls.ControlAppearance.Secondary : Suggests(_songQuick!);
         KeepButton.IsEnabled = !IsListening && (kept || Changes.Count > 0);
     }
 
@@ -314,15 +322,6 @@ public partial class AssistantWindow
         CopyButton.Content = "Copy for Equalizer APO";
         ShowFix();
         _preview.Request();
-    }
-
-    private void PreviewSong()
-    {
-        if (!ShowsFix) return;
-        _comparing = true;
-        SongNotice.Text = _host.Song!.Compare(_answer!, Filters, _after) ? "Same loudness" : "Preview unavailable. Check the output in Settings.";
-        SongBefore.Appearance = _after ? Wpf.Ui.Controls.ControlAppearance.Secondary : Wpf.Ui.Controls.ControlAppearance.Primary;
-        SongAfter.Appearance = _after ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
     }
 
     private void OnTryLess(object sender, RoutedEventArgs e) => TryLess(_answer!.Topic switch
@@ -383,9 +382,8 @@ public partial class AssistantWindow
         _used = undo ? null : filters;
         _keptText = KeptText(result == KeepResult.Remembered);
         ShowUse();
-        // What was just chosen is what should be heard.
-        _after = !undo;
-        _preview.RunNow();
+        _preview.Cancel();
+        _songQuick!.Rest(); // It was decided, so the song goes on with what was chosen.
     }
 
     private static Visibility Shown(bool show) => show ? Visibility.Visible : Visibility.Collapsed;

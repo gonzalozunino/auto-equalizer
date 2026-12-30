@@ -116,10 +116,10 @@ public class BlindTestTests(WpfThread wpf)
     /// <summary>Listens to A and then to B, enough to answer.</summary>
     private async Task Hear(BlindTestWindow dialog, Action? atA = null, Action? atB = null)
     {
-        await Click(dialog.SideA);
+        await Click(dialog.Sides.SideA);
         await Wait(dialog, 2.3);
         atA?.Invoke();
-        await Click(dialog.SideB);
+        await Click(dialog.Sides.SideB);
         await Wait(dialog, 2.3);
         atB?.Invoke();
     }
@@ -190,32 +190,32 @@ public class BlindTestTests(WpfThread wpf)
             Assert.Equal(6, dialog.Dots.Children.Count);
             Assert.Equal([true], _opened);
             Assert.False(_listening); // The same four seconds aren't the song.
-            Assert.Equal("Playing", dialog.WordA.Text); // It starts by itself.
+            Assert.Equal("Playing", dialog.Sides.WordA.Text); // It starts by itself.
             await Wait(dialog, 3);
             var a = (Written, Preamp);
-            Assert.False(dialog.Same.IsEnabled); // Both first.
+            Assert.False(dialog.Sides.Same.IsEnabled); // Both first.
             await Wait(dialog, 1.3);
-            Assert.Equal("Playing", dialog.WordB.Text); // And changes by itself.
+            Assert.Equal("Playing", dialog.Sides.WordB.Text); // And changes by itself.
             var b = (Written, Preamp);
             await Wait(dialog, 2);
-            Assert.False(dialog.Same.IsEnabled);
+            Assert.False(dialog.Sides.Same.IsEnabled);
             await Wait(dialog, 0.3);
-            Assert.True(dialog.Same.IsEnabled);
+            Assert.True(dialog.Sides.Same.IsEnabled);
             Assert.NotEqual(a.Written, b.Written);
             Assert.Contains("Blind test", a.Written);
             Assert.Contains("Blind test", b.Written);
             Assert.True(Math.Max(a.Preamp, b.Preamp) <= before + 0.05, "No side plays louder than the song did.");
-            Assert.Equal("Listen again", dialog.WordA.Text);
-            await Click(dialog.SideA);
+            Assert.Equal("Listen again", dialog.Sides.WordA.Text);
+            await Click(dialog.Sides.SideA);
             Assert.Equal(a.Written, Written);
-            Assert.False(dialog.AutoToggle.IsChecked); // The user took over.
+            Assert.False(dialog.Sides.AutoToggle.IsChecked); // The user took over.
             await Wait(dialog, 5);
-            Assert.Equal("Playing", dialog.WordA.Text);
-            dialog.SampleToggle.IsChecked = false;
+            Assert.Equal("Playing", dialog.Sides.WordA.Text);
+            dialog.Sides.SampleToggle.IsChecked = false;
             await TestDialog.Idle();
             Assert.Equal("Matched loudness", dialog.About.Text);
 
-            await Click(dialog.BetterA);
+            await Click(dialog.Sides.BetterA);
             Assert.Equal("Saved", dialog.WaitTitle.Text);
             Assert.StartsWith("1 song done", dialog.WaitCounter.Text);
             Assert.StartsWith("What you picked stays on", dialog.WaitText.Text);
@@ -259,7 +259,7 @@ public class BlindTestTests(WpfThread wpf)
                 double a = 0, b = 0;
                 await Hear(dialog, () => a = Bands()[0], () => b = Bands()[0]);
                 changeIsA = a < b;
-                await Click(changeIsA ? dialog.BetterA : dialog.BetterB);
+                await Click(changeIsA ? dialog.Sides.BetterA : dialog.Sides.BetterB);
             }
 
             Assert.StartsWith("Song 9 ·", dialog.Counter.Text);
@@ -276,13 +276,13 @@ public class BlindTestTests(WpfThread wpf)
             Assert.Equal("Play another song to go on", dialog.WaitTitle.Text); // The pick was for the other song.
             await Play(controller, "One");
             Assert.True(dialog.RoundPanel.IsVisible);
-            Assert.Equal("Listen", dialog.WordA.Text); // Nobody asked to hear this song over and over.
-            await Click(dialog.SideA);
+            Assert.Equal("Listen", dialog.Sides.WordA.Text); // Nobody asked to hear this song over and over.
+            await Click(dialog.Sides.SideA);
             await Play(controller, "Flat song"); // The song ended before the answer.
             Assert.True(dialog.WaitPanel.IsVisible);
             Assert.DoesNotContain("Blind test", Written);
             await Play(controller, "One");
-            Assert.False(dialog.Same.IsEnabled); // It starts over.
+            Assert.False(dialog.Sides.Same.IsEnabled); // It starts over.
             await Round();
 
             Assert.True(dialog.ResultPanel.IsVisible);
@@ -359,7 +359,7 @@ public class BlindTestTests(WpfThread wpf)
             {
                 await Play(controller, $"Song {i}", Bassy);
                 await Hear(dialog);
-                await Click(dialog.Same);
+                await Click(dialog.Sides.Same);
             }
             Assert.Equal("You can’t hear a clear difference", dialog.ResultTitle.Text);
         });
@@ -380,10 +380,10 @@ public class BlindTestTests(WpfThread wpf)
             Assert.True(dialog.RoundPanel.IsVisible);
             controller.OnMediaChangedForTesting(new TrackInfo("Paper Lanterns", "The Night Trams", ""), false, "Spotify");
             await Wait(dialog, 0.3);
-            Assert.True(dialog.SideA.IsEnabled); // Some players stop for a moment when they jump.
+            Assert.True(dialog.Sides.SideA.IsEnabled); // Some players stop for a moment when they jump.
             await Wait(dialog, 0.5);
-            Assert.False(dialog.SideA.IsEnabled);
-            Assert.StartsWith("The music is paused", dialog.Tip.Text);
+            Assert.False(dialog.Sides.SideA.IsEnabled);
+            Assert.StartsWith("The music is paused", dialog.Sides.Tip.Text);
             controller.PickGenre(Genre.Jazz);
             await TestDialog.Idle();
             Assert.StartsWith("Auto by genre is off", dialog.WaitText.Text);
@@ -404,11 +404,11 @@ public class BlindTestTests(WpfThread wpf)
         {
             await Hear(dialog);
             Directory.CreateDirectory(TestsFile); // Something is in the way.
-            await Click(dialog.BetterA);
-            Assert.StartsWith("Couldn’t save", dialog.Tip.Text);
+            await Click(dialog.Sides.BetterA);
+            Assert.StartsWith("Couldn’t save", dialog.Sides.Tip.Text);
             Assert.True(dialog.RoundPanel.IsVisible);
             Directory.Delete(TestsFile);
-            await Click(dialog.BetterA);
+            await Click(dialog.Sides.BetterA);
             Assert.Equal(1, state.EasingTest.Done);
         });
     });
@@ -422,16 +422,16 @@ public class BlindTestTests(WpfThread wpf)
             await Open<BlindTestWindow>(headphones, () => Follow(headphones.BlindLink), async dialog =>
             {
                 Assert.Equal([false], _opened); // Nothing plays, so the app's own sample does.
-                Assert.False(dialog.SampleToggle.IsEnabled);
+                Assert.False(dialog.Sides.SampleToggle.IsEnabled);
                 for (var i = 1; i <= 2; i++)
                 {
                     Assert.StartsWith($"Round {i} ·", dialog.Counter.Text);
-                    Assert.Equal("Playing", dialog.WordA.Text);
+                    Assert.Equal("Playing", dialog.Sides.WordA.Text);
                     var (a, b) = (0, 0);
                     await Hear(dialog, () => a = Filters, () => b = Filters);
                     Assert.NotEqual(a > 0, b > 0);
-                    await Click(dialog.Same);
-                    Assert.False(dialog.Same.IsEnabled);
+                    await Click(dialog.Sides.Same);
+                    Assert.False(dialog.Sides.Same.IsEnabled);
                 }
             });
             Assert.Equal(", 2 rounds done", headphones.BlindDone.Text);
@@ -456,7 +456,7 @@ public class BlindTestTests(WpfThread wpf)
                     {
                         var a = 0;
                         await Hear(dialog, () => a = Filters);
-                        await Click(a > 0 == correction ? dialog.BetterA : dialog.BetterB);
+                        await Click(a > 0 == correction ? dialog.Sides.BetterA : dialog.Sides.BetterB);
                     }
                     Assert.True(dialog.ResultPanel.IsVisible);
                     await end(dialog);
@@ -490,7 +490,7 @@ public class BlindTestTests(WpfThread wpf)
         await Open<HeadphonesWindow>(window, () => TestDialog.Invoke(window.HeadphonesHear), async headphones =>
             await Open<BlindTestWindow>(headphones, () => Follow(headphones.BlindLink), async dialog =>
             {
-                await Click(dialog.SideA);
+                await Click(dialog.Sides.SideA);
                 controller.SelectOutputForTesting(Speakers);
                 await TestDialog.Idle();
                 Assert.False(dialog.IsVisible);

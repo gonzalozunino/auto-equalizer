@@ -37,6 +37,7 @@ another number of runs. The project isn't in `AutoEqualizer.sln`, so it must be 
 | --- | --- |
 | `ComparisonPlayerTests` | The same four seconds on both sides, changing by itself or by hand, two seconds of each, players that can't jump, pauses and new songs |
 | `BlindTestTests` | A round for a song and for headphones, the hidden pick, song and output changes, the result, easing by itself and its Undo, failed saves |
+| `AssistantTests` | Words and voice, Before and After taking turns, Blind mode with one vote, another intensity, silence, the microphone during a comparison |
 | `RoundTests` | 12 rounds, votes locked until both versions played, failed audition and retry, double clicks, clicks while the host is busy |
 | `ResultTests` | Neutral and non-neutral profiles, Before and After, failed preview and retry, slider limit of ten previews a second and its final value |
 | `SaveTests` | Saving right after dragging, After failing at 81%, save errors that outlive previews, retries, double clicks |

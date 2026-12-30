@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
 
 namespace AutoEqualizer.SoundDna;
@@ -27,12 +28,11 @@ public partial class AssistantWindow
     private readonly AssistantHost _host;
     private readonly VoiceInput _voice;
     private readonly PreviewThrottle _preview;
+    private readonly QuickCompare _quick;
     private readonly DispatcherTimer _hints;
     private int _hint;
     private SoundSuggestion? _suggestion;
     private string _answered = ""; // The words the suggestion is for.
-    private bool _after;
-    private bool _comparing;
     private bool _closed;
     private int _revision;
 
@@ -42,8 +42,15 @@ public partial class AssistantWindow
     {
         _host = host;
         _voice = voice;
-        _preview = new PreviewThrottle(Preview);
         InitializeComponent();
+        _preview = new PreviewThrottle(() =>
+        {
+            if (!_closed && !IsListening) Comparing?.Adjust();
+        });
+        _quick = new QuickCompare(Sides, host.Player(false), change => _host.Compare(UpdateCurve(), change), _host.EndCompare);
+        _quick.Changed += () => UseButton.Appearance = Suggests(_quick);
+        host.MusicChanged += OnMusicChanged;
+        Closed += (_, _) => host.MusicChanged -= OnMusicChanged;
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
         ShowBasis();
         host.Changed += OnBasisChanged;
@@ -197,7 +204,8 @@ public partial class AssistantWindow
     private void Show(FrameworkElement view)
     {
         foreach (var panel in new FrameworkElement[] { Start, Found, Waiting, Answer }) panel.Visibility = Shown(panel == view);
-        Heading.Visibility = Shown(view == Start || view == Found);
+        Heading.Visibility = Shown(view == Start);
+        Words.MinHeight = view == Start ? 50 : 25; // The answer needs the room.
         ShowContext();
     }
 
@@ -208,14 +216,13 @@ public partial class AssistantWindow
         _answered = Phrase;
         ShowMessage(null);
         Summary.Text = suggestion.Description;
-        Heading.FontSize = 20;
-        Heading.Margin = new Thickness(0, 0, 0, 12);
         Show(Found);
         UseButton.Content = _host.Session == null ? "Use for this session" : "Update session";
         RefreshSend();
         UpdateCurve();
-        _after = true;
-        _preview.RunNow();
+        _preview.Cancel();
+        _songQuick?.End(restore: false);
+        _quick.Begin();
     }
 
     private void Clear()
@@ -230,17 +237,28 @@ public partial class AssistantWindow
         RefreshSend();
     }
 
+    /// <summary>The comparison on screen, or null.</summary>
+    internal QuickCompare? Comparing => _answer is not null ? ShowsFix ? _songQuick : null : _suggestion is not null ? _quick : null;
+
+    /// <summary>The button that uses it stands out, unless the user preferred the other one without knowing which it was.</summary>
+    private static Wpf.Ui.Controls.ControlAppearance Suggests(QuickCompare quick) =>
+        quick.Favors ? Wpf.Ui.Controls.ControlAppearance.Primary : Wpf.Ui.Controls.ControlAppearance.Secondary;
+
     private void EndCompare()
     {
-        if (!_comparing) return;
-        _comparing = false;
-        _host.EndCompare();
+        _quick.End();
+        _songQuick?.End();
+    }
+
+    private void OnMusicChanged()
+    {
+        _quick.MusicChanged();
+        _songQuick?.MusicChanged();
     }
 
     private void ShowBasis()
     {
         Curve.Gains = _host.Basis;
-        CurveNote.Text = $"Now on {_host.Preset}. Dashed is without the session.";
         ShowContext();
     }
 
@@ -250,7 +268,7 @@ public partial class AssistantWindow
         ShowBasis();
         if (_suggestion == null) return;
         UpdateCurve();
-        if (_comparing) _preview.Request(); // Nothing of the previous song may stay.
+        _quick.Refresh(); // Nothing of the previous song may stay.
     }
 
     private double[] UpdateCurve()
@@ -266,20 +284,6 @@ public partial class AssistantWindow
         if (_suggestion == null) return;
         UpdateCurve();
         _preview.Request();
-    }
-
-    private void OnBefore(object sender, RoutedEventArgs e) { _after = false; _preview.RunNow(); }
-    private void OnAfter(object sender, RoutedEventArgs e) { _after = true; _preview.RunNow(); }
-
-    private void Preview()
-    {
-        if (_closed || IsListening) return;
-        if (_answer != null) PreviewSong();
-        if (_suggestion == null) return;
-        _comparing = true;
-        Notice.Text = _host.Compare(UpdateCurve(), _after)
-            ? $"Hearing {_host.Preset} {(_after ? "with" : "without")} the session"
-            : "Preview unavailable. Check the output in Settings.";
     }
 
     private void OnUse(object sender, RoutedEventArgs e) => Finish(asPreset: false);
@@ -323,7 +327,9 @@ public partial class AssistantWindow
         if (_turn != turn) return;
         _turn = null;
         _host.SetListening(false);
-        if (!_closed) ShowQuiet();
+        if (_closed) return;
+        ShowQuiet();
+        Comparing?.Rest();
     }
 
     private async Task ListenAsync()
@@ -333,7 +339,7 @@ public partial class AssistantWindow
         var before = Request.Text;
         ShowMessage(null);
         _preview.Cancel();
-        EndCompare();
+        Comparing?.Hold();
         _host.SetListening(true);
         ShowListening("Listening. Music is turned down for a moment");
         var problem = "";
@@ -446,8 +452,8 @@ public partial class AssistantWindow
 
     private void EnableAnswers(bool on)
     {
-        PresetButton.IsEnabled = UseButton.IsEnabled = Before.IsEnabled = After.IsEnabled = SongBefore.IsEnabled = SongAfter.IsEnabled =
-            SongStrength.IsEnabled = TryLessButton.IsEnabled = TuneButton.IsEnabled = on;
+        PresetButton.IsEnabled = UseButton.IsEnabled = Sides.IsEnabled = SongSides.IsEnabled = Strength.IsEnabled = SongStrength.IsEnabled =
+            TryLessButton.IsEnabled = TuneButton.IsEnabled = on;
         if (_answer?.Report is not null && ShowsFix) ShowUse();
     }
 
@@ -494,6 +500,8 @@ public partial class AssistantWindow
         _hints.Stop();
         _preview.Cancel();
         StopListening(discard: true);
+        _quick.Dispose();
+        _songQuick?.Dispose();
         // Waits for a reading in progress, so not here.
         _ = Task.Run(_voice.Dispose);
         base.OnClosed(e);
