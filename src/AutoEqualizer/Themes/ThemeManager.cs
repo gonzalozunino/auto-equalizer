@@ -59,7 +59,10 @@ public static class ThemeManager
         if (app is null) return;
         EnsureLiveDictionary(app);
         if (!_liveTokens!.Contains("AeBgBrush"))
+        {
             Populate(_liveTokens, Current);
+            SyncWpfUiAccent(app, Current);
+        }
     }
 
     /// <summary>Resolves and applies the requested V4.1 theme, polarity, album tint, and motion settings.</summary>
@@ -98,6 +101,7 @@ public static class ThemeManager
             SyncWpfUiTheme(app, isDark);
             EnsureLiveDictionary(app);
             Populate(_liveTokens!, palette);
+            SyncWpfUiAccent(app, palette);
         }
 
         Changed?.Invoke(null, EventArgs.Empty);
@@ -178,6 +182,8 @@ public static class ThemeManager
         StopWatchingSystemPreferences();
         SystemIsDark = ReadWindowsAppsUseDarkTheme;
         SystemAnimationsEnabled = () => SystemParameters.ClientAreaAnimation;
+        if (_liveTokens is not null && Application.Current is { } app)
+            app.Resources.MergedDictionaries.Remove(_liveTokens);
         _lastWpfUiDark = null;
         _liveTokens = null;
         _theme = VisualTheme.Graphite;
@@ -220,6 +226,90 @@ public static class ThemeManager
             if (existing is not null) existing.Theme = target;
             _lastWpfUiDark = isDark;
         }
+    }
+
+    private static void SyncWpfUiAccent(Application app, ThemePalette palette)
+    {
+        if (SystemParameters.HighContrast) return;
+        var (hover, pressed) = AccentStates(palette);
+        var accent = ToMediaColor(palette.Accent);
+        try
+        {
+            ApplicationAccentColorManager.Apply(accent, accent, ToMediaColor(hover), ToMediaColor(pressed));
+        }
+        catch (Exception)
+        {
+            // Minimal test hosts still receive all accent brushes below and through _liveTokens.
+        }
+
+        // ApplicationAccentColorManager writes direct keys into Application.Resources (which override
+        // MergedDictionaries) and picks foregrounds via HSV brightness rather than WCAG luminance.
+        // Overwrite those direct keys with our WCAG-verified Accent / OnAccent pair.
+        ApplyWpfUiAccentResources(app.Resources, palette);
+    }
+
+    private static (RgbColor Hover, RgbColor Pressed) AccentStates(ThemePalette p)
+    {
+        var (l, c, h) = Oklch.FromRgb(p.Accent);
+        bool darkOnAccent = ColorContrast.RelativeLuminance(p.OnAccent) < 0.2;
+        double hoverL = darkOnAccent ? Math.Min(0.92, l + 0.04) : Math.Max(0.18, l - 0.04);
+        double pressL = darkOnAccent ? Math.Min(0.95, l + 0.08) : Math.Max(0.14, l - 0.08);
+        var hover = Oklch.ToRgb(hoverL, c, h);
+        var pressed = Oklch.ToRgb(pressL, c, h);
+        if (ColorContrast.Ratio(p.OnAccent, hover) < 4.5) hover = p.Accent;
+        if (ColorContrast.Ratio(p.OnAccent, pressed) < 4.5) pressed = p.Accent;
+        return (hover, pressed);
+    }
+
+    private static void ApplyWpfUiAccentResources(ResourceDictionary target, ThemePalette p)
+    {
+        var (hoverRgb, pressedRgb) = AccentStates(p);
+        var accentColor = ToMediaColor(p.Accent);
+        var hoverColor = ToMediaColor(hoverRgb);
+        var pressedColor = ToMediaColor(pressedRgb);
+        var onAccentColor = ToMediaColor(p.OnAccent);
+        var accent = FrozenBrush(p.Accent);
+        var accentHover = FrozenBrush(hoverRgb);
+        var accentPressed = FrozenBrush(pressedRgb);
+        var onAccent = FrozenBrush(p.OnAccent);
+
+        target["SystemAccentColor"] = accentColor;
+        target["SystemAccentColorPrimary"] = accentColor;
+        target["SystemAccentColorSecondary"] = accentColor;
+        target["SystemAccentColorTertiary"] = hoverColor;
+        target["SystemAccentBrush"] = accent;
+        target["SystemFillColorAttentionBrush"] = accent;
+
+        target["AccentFillColorDefault"] = accentColor;
+        target["AccentFillColorSecondary"] = hoverColor;
+        target["AccentFillColorTertiary"] = pressedColor;
+        target["AccentFillColorDefaultBrush"] = accent;
+        target["AccentFillColorSecondaryBrush"] = accentHover;
+        target["AccentFillColorTertiaryBrush"] = accentPressed;
+        target["AccentFillColorSelectedTextBackgroundBrush"] = accent;
+
+        target["AccentTextFillColorPrimaryBrush"] = accent;
+        target["AccentTextFillColorSecondaryBrush"] = accentHover;
+        target["AccentTextFillColorTertiaryBrush"] = accentPressed;
+
+        target["TextOnAccentFillColorPrimary"] = onAccentColor;
+        target["TextOnAccentFillColorSecondary"] = onAccentColor;
+        target["TextOnAccentFillColorPrimaryBrush"] = onAccent;
+        target["TextOnAccentFillColorSecondaryBrush"] = onAccent;
+
+        target["AccentButtonBackground"] = accent;
+        target["AccentButtonBackgroundPointerOver"] = accentHover;
+        target["AccentButtonBackgroundPressed"] = accentPressed;
+        target["AccentButtonForeground"] = onAccent;
+        target["AccentButtonForegroundPointerOver"] = onAccent;
+        target["AccentButtonForegroundPressed"] = onAccent;
+
+        target["ToggleSwitchFillOn"] = accent;
+        target["ToggleSwitchFillOnPointerOver"] = accentHover;
+        target["ToggleSwitchFillOnPressed"] = accentPressed;
+        target["ToggleSwitchKnobFillOn"] = onAccent;
+        target["ToggleSwitchKnobFillOnPointerOver"] = onAccent;
+        target["ToggleSwitchKnobFillOnPressed"] = onAccent;
     }
 
     private static bool HasMatchingWpfUiTheme(Application app, bool isDark)
@@ -321,6 +411,10 @@ public static class ThemeManager
         dict["Hint"] = muted;
         dict["Amber"] = warnInk;
         dict["EqGradient"] = curveGradient;
+
+        // Keep WPF-UI primary buttons, switches, and accent text aligned with our WCAG-verified accent/on-accent pair.
+        if (!SystemParameters.HighContrast)
+            ApplyWpfUiAccentResources(dict, p);
     }
 
     private static bool SafeSystemAnimationsEnabled()

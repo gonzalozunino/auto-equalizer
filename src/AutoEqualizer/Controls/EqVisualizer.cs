@@ -126,10 +126,11 @@ public sealed class EqVisualizer : FrameworkElement
         _display.CopyTo(_fromDisplay, 0);
         _before.CopyTo(_fromBefore, 0);
         _moveStart = null;
-        _moveTime = Why.WhyPanel.Animates() && ThemeManager.CurrentMotion.AllowsCurveTransitions && IsLoaded ? time : TimeSpan.Zero;
+        _moveTime = Why.WhyPanel.Animates() && ThemeManager.CurrentMotion.AllowsCurveTransitions && CanAnimate ? time : TimeSpan.Zero;
         if (_moveTime > TimeSpan.Zero)
         {
             _animating = true;
+            _lastFrame = TimeSpan.Zero;
             CompositionTarget.Rendering += OnFrame;
         }
         else Move(1);
@@ -149,6 +150,8 @@ public sealed class EqVisualizer : FrameworkElement
     /// <summary>Shows two curves with their values, without the live animation.</summary>
     private bool Compares => _outputGains != null || _change != null;
 
+    private bool CanAnimate => IsLoaded && IsVisible && _hostWindow?.WindowState != WindowState.Minimized;
+
     private Window? _hostWindow;
 
     public EqVisualizer()
@@ -156,19 +159,18 @@ public sealed class EqVisualizer : FrameworkElement
         RebuildVisuals();
         IsVisibleChanged += (_, _) =>
         {
-            if (!IsVisible) StopAnimation();
+            if (!IsVisible) PauseAndSettle();
             else EnsureAnimation();
         };
         Unloaded += (_, _) =>
         {
-            StopAnimation();
+            PauseAndSettle();
             DetachHostWindow();
             if (_themeSubscribed)
             {
                 _themeSubscribed = false;
                 ThemeManager.Changed -= OnThemeChanged;
             }
-            if (_change != null) Move(1); // Don't stay halfway.
         };
         Loaded += (_, _) =>
         {
@@ -212,23 +214,41 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void OnHostWindowStateChanged(object? sender, EventArgs e)
     {
-        if (_hostWindow?.WindowState == WindowState.Minimized) StopAnimation();
+        if (_hostWindow?.WindowState == WindowState.Minimized) PauseAndSettle();
         else EnsureAnimation();
+    }
+
+    private void PauseAndSettle()
+    {
+        StopAnimation();
+        if (_change != null)
+        {
+            Move(1);
+        }
+        else if (_outputGains is { } output)
+        {
+            for (var i = 0; i < _display.Length; i++)
+                _display[i] = i < output.Count ? output[i] : 0;
+        }
+        else if (!IsSettled())
+        {
+            Array.Copy(_target, _display, _display.Length);
+        }
+        InvalidateVisual();
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
     {
         RebuildVisuals();
-        if (!ThemeManager.CurrentMotion.AllowsLiveVisualizer && !ThemeManager.CurrentMotion.AllowsCurveTransitions)
+        if (!CanAnimate || !ThemeManager.CurrentMotion.AllowsCurveTransitions)
+        {
+            PauseAndSettle();
+        }
+        else if (!ThemeManager.CurrentMotion.AllowsLiveVisualizer && !Compares && IsSettled())
         {
             StopAnimation();
-            if (!Compares) Array.Copy(_target, _display, _display.Length);
         }
-        else if (!ThemeManager.CurrentMotion.AllowsLiveVisualizer && IsSettled())
-        {
-            StopAnimation();
-        }
-        else
+        else if (_change == null)
         {
             EnsureAnimation();
         }
@@ -319,6 +339,9 @@ public sealed class EqVisualizer : FrameworkElement
     /// <summary>Exposed for UI tests verifying zero idle GPU callbacks under Reduced/Off motion.</summary>
     internal bool IsAnimatingForTesting => _animating;
 
+    /// <summary>Exposed for UI tests verifying transitions settle to their target instead of freezing.</summary>
+    internal double[] DisplayGainsForTesting => [.. _display];
+
     private bool IsSettled()
     {
         for (var i = 0; i < _display.Length; i++)
@@ -344,9 +367,19 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void EnsureAnimation()
     {
-        if (!IsLoaded || !IsVisible || Compares || _hostWindow?.WindowState == WindowState.Minimized)
+        if (!IsLoaded)
         {
             StopAnimation();
+            return;
+        }
+        if (!IsVisible || _hostWindow?.WindowState == WindowState.Minimized)
+        {
+            PauseAndSettle();
+            return;
+        }
+        if (Compares)
+        {
+            if (_change == null) StopAnimation();
             return;
         }
         bool liveWobble = IsLive && ThemeManager.CurrentMotion.AllowsLiveVisualizer;
@@ -373,6 +406,11 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void OnFrame(object? sender, EventArgs e)
     {
+        if (!CanAnimate)
+        {
+            PauseAndSettle();
+            return;
+        }
         var now = ((RenderingEventArgs)e).RenderingTime;
         var dt = _lastFrame == TimeSpan.Zero ? 1 / 60.0 : Math.Min((now - _lastFrame).TotalSeconds, 0.1);
         if (now == _lastFrame) return;

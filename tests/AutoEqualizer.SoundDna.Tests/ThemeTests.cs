@@ -4,10 +4,14 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using AutoEqualizer.Controls;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Themes;
 using AutoEqualizer.Services;
 using AutoEqualizer.Themes;
+using Wpf.Ui.Controls;
+using Button = System.Windows.Controls.Button;
+using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace AutoEqualizer.SoundDna.Tests;
 
@@ -263,6 +267,277 @@ public class ThemeTests(WpfThread wpf)
         Assert.True(graySeed.Value.IsNeutral);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public Task Primary_buttons_meet_wcag_aa_contrast_across_all_light_and_dark_themes() => wpf.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ae-theme-contrast-");
+        try
+        {
+            var state = new AppState
+            {
+                HasTrack = true,
+                TrackTitle = "Paper Lanterns",
+                Artist = "The Night Trams",
+                Genre = Genre.Rock,
+                CoverSeed = new AlbumColorSeed(38, 0.14, IsNeutral: false),
+                Appearance = AppearanceMode.Dark,
+                Theme = VisualTheme.Graphite,
+            };
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName);
+            controller.Apo.UseConfigDirForTesting(folder.FullName);
+            var window = new MainWindow(state, controller) { Width = 800, Height = 800, AllowClose = true, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                await TestDialog.Idle();
+
+                var cases = new (VisualTheme Theme, AppearanceMode Appearance, bool AlbumTint)[]
+                {
+                    (VisualTheme.Graphite, AppearanceMode.Light, false),
+                    (VisualTheme.WarmSilver, AppearanceMode.Light, false),
+                    (VisualTheme.Pressing, AppearanceMode.Light, false),
+                    (VisualTheme.Graphite, AppearanceMode.Light, true),
+                    (VisualTheme.Graphite, AppearanceMode.Dark, false),
+                    (VisualTheme.WarmSilver, AppearanceMode.Dark, false),
+                    (VisualTheme.Pressing, AppearanceMode.Dark, false),
+                };
+
+                foreach (var (theme, appearance, albumTint) in cases)
+                {
+                    state.Theme = theme;
+                    state.Appearance = appearance;
+                    state.AlbumTint = albumTint;
+                    await TestDialog.Idle();
+
+                    var bgBase = ResolveColor("AeBgBrush");
+                    AssertBrushPairContrast(ResolveBrush("AccentButtonForeground"), ResolveBrush("AccentButtonBackground"), bgBase, $"{theme}/{appearance}/AlbumTint={albumTint} AccentButton");
+                    AssertBrushPairContrast(ResolveBrush("AccentButtonForegroundPointerOver"), ResolveBrush("AccentButtonBackgroundPointerOver"), bgBase, $"{theme}/{appearance}/AlbumTint={albumTint} AccentButtonHover");
+                    AssertBrushPairContrast(ResolveBrush("AccentButtonForegroundPressed"), ResolveBrush("AccentButtonBackgroundPressed"), bgBase, $"{theme}/{appearance}/AlbumTint={albumTint} AccentButtonPressed");
+                    AssertBrushPairContrast(ResolveBrush("TextOnAccentFillColorPrimaryBrush"), ResolveBrush("AccentFillColorDefaultBrush"), bgBase, $"{theme}/{appearance}/AlbumTint={albumTint} AccentFillDefault");
+
+                    foreach (var button in new Wpf.Ui.Controls.Button[] { window.CalibrateButton, window.EditorSaveButton, window.ApoActionButton, window.HeadphonesHear })
+                    {
+                        AssertBrushPairContrast(button.Foreground, button.Background, bgBase, $"{theme}/{appearance} {button.Name}");
+                    }
+                }
+            }
+            finally { window.Close(); }
+        }
+        finally { folder.Delete(true); }
+    });
+
+    [Fact]
+    public Task Secondary_windows_preserve_contrast_in_light_mode() => wpf.Run(async () =>
+    {
+        ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Light, albumTint: false, MotionMode.Reduced);
+        var lightBg = Color.FromRgb(0xF3, 0xF6, 0xFA);
+
+        // My Sound window (Intro + Round 1 with ComparisonView) must adopt the Light palette instead of keeping dark-mode hint text.
+        await TestDialog.Show(async dialog =>
+        {
+            var winBg = Assert.IsType<SolidColorBrush>(dialog.Window.Background).Color;
+            Assert.Equal(lightBg, winBg);
+            AssertVisibleTextContrast(dialog.Window, winBg, "SoundDna Intro (Light)");
+            AssertBrushPairContrast(dialog.Window.StartButton.Foreground, dialog.Window.StartButton.Background, winBg, "SoundDna StartButton (Light)");
+
+            TestDialog.Invoke(dialog.Window.StartButton);
+            await TestDialog.Idle();
+            AssertVisibleTextContrast(dialog.Window, winBg, "SoundDna Round 1 (Light)");
+        });
+
+        // Overlay window hosts EqVisualizer and must adopt Light surface and ink too.
+        var state = new AppState { HasTrack = true, TrackTitle = "Paper Lanterns", Genre = Genre.Rock };
+        var overlay = new OverlayWindow(state) { ShowInTaskbar = false };
+        try
+        {
+            overlay.Show();
+            await TestDialog.Idle();
+            var surface = ResolveColor("AeSurfaceBrush");
+            AssertVisibleTextContrast(overlay, surface, "OverlayWindow (Light)");
+        }
+        finally { overlay.Close(); }
+    });
+
+    [Fact]
+    public Task EqVisualizer_settles_to_target_when_minimized_mid_transition() => wpf.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ae-theme-minimize-");
+        var previousAnimates = Why.WhyPanel.Animates;
+        try
+        {
+            ThemeManager.SystemAnimationsEnabled = () => true;
+            Why.WhyPanel.Animates = () => true;
+
+            var state = new AppState
+            {
+                HasTrack = true,
+                IsPlaying = false,
+                Genre = Genre.Flat,
+                Appearance = AppearanceMode.Dark,
+                Motion = MotionMode.Full,
+            };
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName);
+            controller.Apo.UseConfigDirForTesting(folder.FullName);
+            var window = new MainWindow(state, controller) { Width = 800, Height = 800, AllowClose = true, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                await TestDialog.Idle();
+
+                double[] zeros = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                double[] sixes = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6];
+
+                // 1. Normal Gains transition minimized mid-flight must detach and settle to +6 dB (not stay frozen halfway).
+                window.MainEq.Gains = sixes;
+                Assert.True(window.MainEq.IsAnimatingForTesting);
+                await Task.Delay(50);
+
+                window.WindowState = WindowState.Minimized;
+                await TestDialog.Idle();
+                Assert.False(window.MainEq.IsAnimatingForTesting);
+                Assert.All(window.MainEq.DisplayGainsForTesting, g => Assert.InRange(g, 5.99, 6.01));
+
+                window.WindowState = WindowState.Normal;
+                await TestDialog.Idle();
+                Assert.All(window.MainEq.DisplayGainsForTesting, g => Assert.InRange(g, 5.99, 6.01));
+
+                // 2. Explain transition minimized mid-flight must also settle to +6 dB and remain settled after restore.
+                window.MainEq.Explain(new EqVisualizer.Change(zeros, sixes, ShowChange: false, Range: 12), TimeSpan.FromMilliseconds(500), grow: true);
+                Assert.True(window.MainEq.IsAnimatingForTesting);
+                await Task.Delay(50);
+
+                window.WindowState = WindowState.Minimized;
+                await TestDialog.Idle();
+                Assert.False(window.MainEq.IsAnimatingForTesting);
+                Assert.All(window.MainEq.DisplayGainsForTesting, g => Assert.InRange(g, 5.99, 6.01));
+
+                window.WindowState = WindowState.Normal;
+                await TestDialog.Idle();
+                Assert.False(window.MainEq.IsAnimatingForTesting);
+                Assert.All(window.MainEq.DisplayGainsForTesting, g => Assert.InRange(g, 5.99, 6.01));
+
+                // 3. Starting Explain while already minimized must never attach a rendering loop and must settle immediately.
+                window.WindowState = WindowState.Minimized;
+                await TestDialog.Idle();
+                double[] threes = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3];
+                window.MainEq.Explain(new EqVisualizer.Change(zeros, threes, ShowChange: false, Range: 12), TimeSpan.FromMilliseconds(500), grow: true);
+                Assert.False(window.MainEq.IsAnimatingForTesting);
+                Assert.All(window.MainEq.DisplayGainsForTesting, g => Assert.InRange(g, 2.99, 3.01));
+            }
+            finally { window.Close(); }
+        }
+        finally
+        {
+            Why.WhyPanel.Animates = previousAnimates;
+            folder.Delete(true);
+        }
+    });
+
+    [Fact]
+    public Task ThemeManager_ResetForTesting_does_not_accumulate_merged_dictionaries() => wpf.Run(() =>
+    {
+        int baseline = Application.Current.Resources.MergedDictionaries.Count;
+        for (int i = 0; i < 10; i++)
+        {
+            ThemeManager.ResetForTesting();
+            var theme = (VisualTheme)(i % 3);
+            var appearance = i % 2 == 0 ? AppearanceMode.Light : AppearanceMode.Dark;
+            ThemeManager.Apply(theme, appearance, albumTint: false, MotionMode.Full);
+        }
+
+        Assert.Equal(baseline, Application.Current.Resources.MergedDictionaries.Count);
+        return Task.CompletedTask;
+    });
+
+    private static Brush ResolveBrush(string key) => Assert.IsAssignableFrom<Brush>(Application.Current.TryFindResource(key));
+
+    private static Color ResolveColor(string key) => Assert.IsType<SolidColorBrush>(Application.Current.TryFindResource(key)).Color;
+
+    private static void AssertVisibleTextContrast(DependencyObject root, Color windowBg, string context)
+    {
+        int checkedBlocks = 0;
+        foreach (var tb in Descendants<TextBlock>(root))
+        {
+            if (!tb.IsVisible || !tb.IsEnabled || string.IsNullOrWhiteSpace(tb.Text)) continue;
+            if (EffectiveOpacity(tb) < 0.9) continue;
+            if (tb.Foreground is not SolidColorBrush fgBrush) continue;
+            var bg = EffectiveBackground(tb, windowBg);
+            var fg = Composite(fgBrush.Color, bg);
+            double ratio = Contrast(fg, bg);
+            Assert.True(ratio >= 4.5, $"{context}: TextBlock '{tb.Name}' (\"{tb.Text}\") contrast {ratio:F2}:1 (< 4.5:1) fg={fg} bg={bg}");
+            checkedBlocks++;
+        }
+        Assert.True(checkedBlocks > 0, $"{context}: expected at least one visible TextBlock.");
+    }
+
+    private static void AssertBrushPairContrast(Brush fgBrush, Brush bgBrush, Color backdrop, string context)
+    {
+        var bgColor = bgBrush is SolidColorBrush bgSolid ? Composite(bgSolid.Color, backdrop) : backdrop;
+        var fgColor = fgBrush is SolidColorBrush fgSolid ? Composite(fgSolid.Color, bgColor) : throw new Xunit.Sdk.XunitException($"{context}: foreground is not a SolidColorBrush.");
+        double ratio = Contrast(fgColor, bgColor);
+        Assert.True(ratio >= 4.5, $"{context}: contrast {ratio:F2}:1 (< 4.5:1) fg={fgColor} bg={bgColor}");
+    }
+
+    private static double EffectiveOpacity(DependencyObject node)
+    {
+        double opacity = 1.0;
+        for (DependencyObject? cur = node; cur is not null; cur = VisualTreeHelper.GetParent(cur))
+        {
+            if (cur is UIElement el)
+            {
+                if (!el.IsEnabled) return 0;
+                opacity *= el.Opacity;
+            }
+        }
+        return opacity;
+    }
+
+    private static Color EffectiveBackground(DependencyObject node, Color fallback)
+    {
+        var layers = new Stack<Color>();
+        for (DependencyObject? cur = VisualTreeHelper.GetParent(node); cur is not null; cur = VisualTreeHelper.GetParent(cur))
+        {
+            Brush? brush = cur switch
+            {
+                Border b => b.Background,
+                Panel p => p.Background,
+                Control c => c.Background,
+                _ => null,
+            };
+            if (brush is SolidColorBrush solid && solid.Color.A > 0)
+                layers.Push(solid.Color);
+        }
+
+        Color current = fallback;
+        while (layers.Count > 0)
+            current = Composite(layers.Pop(), current);
+        return current;
+    }
+
+    private static Color Composite(Color top, Color bottom)
+    {
+        if (top.A == 255) return top;
+        double a = top.A / 255.0;
+        return Color.FromRgb(
+            (byte)Math.Round(top.R * a + bottom.R * (1 - a)),
+            (byte)Math.Round(top.G * a + bottom.G * (1 - a)),
+            (byte)Math.Round(top.B * a + bottom.B * (1 - a)));
+    }
+
+    private static double Contrast(Color a, Color b) =>
+        ColorContrast.Ratio(new RgbColor(a.R, a.G, a.B), new RgbColor(b.R, b.G, b.B));
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) yield return match;
+            foreach (var nested in Descendants<T>(child)) yield return nested;
+        }
+    }
 
     private static void SelectComboByTag(ComboBox combo, string tag)
     {

@@ -245,7 +245,7 @@ public partial class AssistantWindow
         _songQuick!.Begin();
     }
 
-    private static readonly Brush Soft = Frozen(0xC8, 0xC8, 0xD2);
+    private static Brush Soft => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
 
     private static TextBlock Cell(string text, int column, double size, Brush? color = null, bool bold = false, bool right = false)
     {
@@ -288,7 +288,7 @@ public partial class AssistantWindow
         ShowUse();
     }
 
-    private static readonly Brush Line = Frozen(0x34, 0x32, 0x3D);
+    private static Brush Line => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Line);
     private static readonly GridLength[] FilterColumns = [new(1, GridUnitType.Star), new(70), new(90), new(80), new(50)];
 
     private static string Db(double db) => (Math.Round(db, 1) + 0.0).ToString("+0.0;−0.0;0.0", CultureInfo.InvariantCulture);

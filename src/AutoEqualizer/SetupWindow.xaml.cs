@@ -7,6 +7,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
 using AutoEqualizer.Services;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer;
 
@@ -28,6 +29,7 @@ public partial class SetupWindow
     {
         _controller = controller;
         _settings = settings;
+        ThemeManager.EnsureResources();
         InitializeComponent();
 
         // While waiting for the APO installer, look again every couple of seconds.
@@ -37,9 +39,16 @@ public partial class SetupWindow
             _controller.CheckApo();
             Refresh();
         }, Dispatcher);
-        Closed += (_, _) => _poll.Stop();
+        ThemeManager.Changed += OnThemeChanged;
+        Closed += (_, _) =>
+        {
+            _poll.Stop();
+            ThemeManager.Changed -= OnThemeChanged;
+        };
         Refresh();
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => Refresh();
 
     public static ApoSetupStep CurrentStep(AutoEqController controller) => controller.Apo.SetupStep;
 
@@ -69,24 +78,27 @@ public partial class SetupWindow
     {
         var isDone = _step > step;
         var isCurrent = _step == step;
+        var p = ThemeManager.Current;
+        var muted = ThemeManager.FrozenBrush(p.Muted);
 
         var mark = new Border
         {
             Width = 30, Height = 30, CornerRadius = new CornerRadius(15), VerticalAlignment = VerticalAlignment.Top,
-            Background = Brush(isDone ? "#2E7D4F" : isCurrent ? "#6B6BFF" : "#33333D"),
+            Background = isDone ? Brush("#1F6E43") : isCurrent ? ThemeManager.FrozenBrush(p.Accent) : ThemeManager.FrozenBrush(p.TrackBg),
             Child = new TextBlock
             {
                 Text = isDone ? "✓" : ((int)step + 1).ToString(), FontWeight = FontWeights.Bold, FontSize = 14,
-                Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = isDone ? Brushes.White : isCurrent ? ThemeManager.FrozenBrush(p.OnAccent) : ThemeManager.FrozenBrush(p.Ink),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             },
         };
 
         var body = new StackPanel { Margin = new Thickness(16, 0, 0, 0) };
-        body.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold });
+        body.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = ThemeManager.FrozenBrush(p.Ink) });
         body.Children.Add(new TextBlock
         {
             Text = text, FontSize = 13, LineHeight = 20, Margin = new Thickness(0, 4, 0, 0),
-            TextWrapping = TextWrapping.Wrap, Foreground = Brush("#A9A9B6"),
+            TextWrapping = TextWrapping.Wrap, Foreground = muted,
         });
 
         if (isCurrent)
@@ -98,7 +110,7 @@ public partial class SetupWindow
             if (step == ApoSetupStep.Install) row.Children.Add(Spinner());
             row.Children.Add(new TextBlock
             {
-                Text = note, FontSize = 12.5, Foreground = Brush("#C4C4CF"), VerticalAlignment = VerticalAlignment.Center,
+                Text = note, FontSize = 12.5, Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(step == ApoSetupStep.Install ? 8 : 14, 0, 0, 0),
             });
             body.Children.Add(row);
@@ -115,9 +127,9 @@ public partial class SetupWindow
         {
             Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(18, 16, 18, 16), CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(1),
-            Background = Brush(isCurrent ? "#26262F" : "#202027"),
-            BorderBrush = Brush(isCurrent ? "#5A5AA0" : "#2C2C36"),
-            Opacity = isDone || isCurrent ? 1 : 0.55,
+            Background = ThemeManager.FrozenBrush(isCurrent ? p.Elevated : p.Surface),
+            BorderBrush = ThemeManager.FrozenBrush(isCurrent ? p.AccentBorder : p.Line),
+            Opacity = isDone || isCurrent ? 1 : 0.65,
             Child = grid,
         });
     }
@@ -128,12 +140,13 @@ public partial class SetupWindow
         {
             Width = 12, Height = 12, StrokeThickness = 2, Margin = new Thickness(14, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            Stroke = new LinearGradientBrush(Color.FromRgb(0x8C, 0x8C, 0xFF), Colors.Transparent, 90),
+            Stroke = new LinearGradientBrush(ThemeManager.ToMediaColor(ThemeManager.Current.Accent), Colors.Transparent, 90),
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new RotateTransform(),
         };
-        arc.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
-            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever });
+        if (ThemeManager.CurrentMotion.AllowsCurveTransitions)
+            arc.RenderTransform.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever });
         return arc;
     }
 

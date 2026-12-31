@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using AutoEqualizer.Services;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer;
 
@@ -21,6 +22,7 @@ public partial class OverlayWindow : Window
         _state = state;
         _setBypass = setBypass;
         DataContext = state;
+        ThemeManager.EnsureResources();
         InitializeComponent();
 
         foreach (var level in OpacityLevels)

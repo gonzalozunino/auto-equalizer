@@ -7,6 +7,7 @@ using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Blind;
 
@@ -20,7 +21,10 @@ public partial class BlindTestWindow
     private const double Edge = 24;
     private const int MostSongs = 3;
 
-    private static readonly Brush Quiet = Frozen(0xB4, 0xB4, 0xC0), Full = Frozen(0x8C, 0x8C, 0xFF), Line = Frozen(0x3A, 0x39, 0x45), Hollow = Frozen(0x77, 0x75, 0x8A);
+    private static Brush Quiet => ThemeManager.FrozenBrush(ThemeManager.Current.Muted);
+    private static Brush Full => ThemeManager.FrozenBrush(ThemeManager.Current.Accent);
+    private static Brush Line => ThemeManager.FrozenBrush(ThemeManager.Current.Line);
+    private static Brush Hollow => ThemeManager.FrozenBrush(ThemeManager.Current.LineStrong);
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
@@ -38,6 +42,7 @@ public partial class BlindTestWindow
     {
         (_state, _controller, _headphones) = (state, controller, headphones);
         _player = controller.Compare(needsMusic: headphones is null);
+        ThemeManager.EnsureResources();
         InitializeComponent();
         Sides.Voting = true;
         Sides.Hint = Hint;
@@ -55,8 +60,17 @@ public partial class BlindTestWindow
             if (!TestsHeadphones) _controller.SetTestingEasing(true);
             _state.PropertyChanged += OnStateChanged;
             _player.Changed += ShowRound;
+            ThemeManager.Changed += OnThemeChanged;
             Refresh(play: true);
         };
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        Dots.Tag = null;
+        WaitDots.Tag = null;
+        Refresh(play: false);
     }
 
     /// <summary>Which letter has the change in the next rounds. For tests.</summary>
@@ -294,16 +308,10 @@ public partial class BlindTestWindow
         _closed = true;
         _state.PropertyChanged -= OnStateChanged;
         _player.Changed -= ShowRound;
+        ThemeManager.Changed -= OnThemeChanged;
         _player.Dispose();
         _controller.EndSuggestion();
         if (!TestsHeadphones) _controller.SetTestingEasing(false);
         base.OnClosed(e);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

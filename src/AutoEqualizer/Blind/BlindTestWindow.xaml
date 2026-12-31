@@ -4,27 +4,30 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:listening="clr-namespace:AutoEqualizer.Listening"
     Title="Blind test" Width="722" SizeToContent="Height" ResizeMode="NoResize"
-    WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource AeInkBrush}"
     WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <!-- The window draws its own shape and shadow, like Sound Assistant. The margin leaves room for the shadow. -->
     <Grid Margin="24">
-        <Border CornerRadius="10" Background="#1D1B24">
+        <Border CornerRadius="10" Background="{DynamicResource AeBgBrush}">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.55" />
+                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.45" />
             </Border.Effect>
         </Border>
         <DockPanel x:Name="Body">
             <Grid DockPanel.Dock="Top" Height="40" Background="Transparent" MouseLeftButtonDown="OnDrag">
-                <TextBlock Text="Blind test" FontSize="12" Margin="24,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Text="Blind test" FontSize="12" Foreground="{DynamicResource AeMutedBrush}" Margin="24,0,0,0" VerticalAlignment="Center" />
                 <Button x:Name="CloseButton" Width="46" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top" IsTabStop="False"
                         AutomationProperties.Name="Close" ToolTip="Close" Click="OnClose">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" Background="Transparent">
-                                <Path Data="M0.5,0.5 L10.5,10.5 M10.5,0.5 L0.5,10.5" Stroke="White" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Path x:Name="CloseIcon" Data="M0.5,0.5 L10.5,10.5 M10.5,0.5 L0.5,10.5" Stroke="{DynamicResource AeInkBrush}" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#C42B1C" /></Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#C42B1C" />
+                                    <Setter TargetName="CloseIcon" Property="Stroke" Value="White" />
+                                </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
@@ -34,38 +37,38 @@
                 <Grid Margin="24,4,24,24">
                     <!-- A round -->
                     <StackPanel x:Name="RoundPanel">
-                        <TextBlock Text="Finding your preferred sound" FontSize="22" FontWeight="SemiBold" />
-                        <TextBlock x:Name="Subject" FontSize="14" Foreground="#B4B4C0" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                        <TextBlock x:Name="About" FontSize="14" Foreground="#B4B4C0" Margin="0,2,0,0" />
+                        <TextBlock Text="Finding your preferred sound" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource AeInkBrush}" />
+                        <TextBlock x:Name="Subject" FontSize="14" Foreground="{DynamicResource AeMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        <TextBlock x:Name="About" FontSize="14" Foreground="{DynamicResource AeMutedBrush}" Margin="0,2,0,0" />
                         <DockPanel Margin="0,14,0,0">
                             <StackPanel x:Name="Dots" Orientation="Horizontal" VerticalAlignment="Center" />
-                            <TextBlock x:Name="Counter" FontSize="14" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="8,0,0,0" AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="Counter" FontSize="14" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" Margin="8,0,0,0" AutomationProperties.LiveSetting="Polite" />
                         </DockPanel>
                         <listening:ComparisonView x:Name="Sides" Large="True" Margin="0,15,0,0" />
                     </StackPanel>
 
                     <!-- Between songs -->
                     <StackPanel x:Name="WaitPanel" Visibility="Collapsed">
-                        <TextBlock x:Name="WaitTitle" FontSize="22" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="WaitTitle" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource AeInkBrush}" AutomationProperties.LiveSetting="Polite" />
                         <DockPanel Margin="0,14,0,0">
                             <StackPanel x:Name="WaitDots" Orientation="Horizontal" VerticalAlignment="Center" />
-                            <TextBlock x:Name="WaitCounter" FontSize="14" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="8,0,0,0" />
+                            <TextBlock x:Name="WaitCounter" FontSize="14" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" Margin="8,0,0,0" />
                         </DockPanel>
-                        <TextBlock x:Name="WaitText" FontSize="14.5" LineHeight="21" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,16,0,0" />
+                        <TextBlock x:Name="WaitText" FontSize="14.5" LineHeight="21" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" Margin="0,16,0,0" />
                         <StackPanel x:Name="Suggested" Margin="0,18,0,0">
-                            <TextBlock Text="Songs you’ve played that work" FontSize="14" FontWeight="SemiBold" Foreground="#C9C9FF" />
-                            <Border Background="#26262F" CornerRadius="10" Padding="16,4" Margin="0,8,0,0">
+                            <TextBlock Text="Songs you’ve played that work" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AeAccentBrush}" />
+                            <Border Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="10" Padding="16,4" Margin="0,8,0,0">
                                 <StackPanel x:Name="Songs" />
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="Close it any time. It continues where you left it." FontSize="13.5" Foreground="#B4B4C0" TextWrapping="Wrap" Margin="0,18,0,0" />
+                        <TextBlock Text="Close it any time. It continues where you left it." FontSize="13.5" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" Margin="0,18,0,0" />
                     </StackPanel>
 
                     <!-- The result -->
                     <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
-                        <TextBlock x:Name="ResultTitle" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock x:Name="Odds" FontSize="14.5" LineHeight="21" TextWrapping="Wrap" Margin="0,14,0,0" />
-                        <TextBlock x:Name="Means" FontSize="14.5" LineHeight="21" Foreground="#C8C8D2" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock x:Name="ResultTitle" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource AeInkBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="Odds" FontSize="14.5" LineHeight="21" Foreground="{DynamicResource AeInkBrush}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                        <TextBlock x:Name="Means" FontSize="14.5" LineHeight="21" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
                             <ui:Button x:Name="SecondButton" Click="OnSecond" />
                             <ui:Button x:Name="FirstButton" Appearance="Primary" Margin="10,0,0,0" Click="OnFirst" />
@@ -74,6 +77,6 @@
                 </Grid>
             </ScrollViewer>
         </DockPanel>
-        <Border x:Name="Frame" CornerRadius="10" BorderThickness="1" BorderBrush="#47454F" IsHitTestVisible="False" />
+        <Border x:Name="Frame" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource AeLineStrongBrush}" IsHitTestVisible="False" />
     </Grid>
 </Window>

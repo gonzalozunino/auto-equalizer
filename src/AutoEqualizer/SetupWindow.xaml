@@ -6,20 +6,22 @@
                  Width="720" SizeToContent="Height" ResizeMode="CanMinimize"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
-                 WindowBackdropType="Mica"
+                 WindowBackdropType="None"
                  WindowCornerPreference="Round"
+                 Background="{DynamicResource AeBgBrush}"
+                 Foreground="{DynamicResource AeInkBrush}"
                  Icon="pack://application:,,,/Assets/app.ico">
     <StackPanel>
-        <ui:TitleBar Title="AutoEqualizer" ShowMaximize="False">
+        <ui:TitleBar Title="AutoEqualizer" ShowMaximize="False" ButtonsForeground="{DynamicResource AeInkBrush}">
             <ui:TitleBar.Icon>
                 <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
         <StackPanel Margin="40,10,40,24">
-            <TextBlock Text="One step before the music" FontSize="24" FontWeight="Bold" />
-            <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="14" LineHeight="21" Foreground="#A9A9B6">
-                AutoEqualizer shapes your sound through <Run Text="Equalizer APO" FontWeight="SemiBold" Foreground="#DCDCE2" />,
+            <TextBlock Text="One step before the music" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AeInkBrush}" />
+            <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" FontSize="14" LineHeight="21" Foreground="{DynamicResource AeMutedBrush}">
+                AutoEqualizer shapes your sound through <Run Text="Equalizer APO" FontWeight="SemiBold" Foreground="{DynamicResource AeInkBrush}" />,
                 a free, open-source system equalizer. Windows doesn't let Store apps install it for you,
                 so it takes a minute to set up once.
             </TextBlock>
@@ -32,7 +34,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="Footer" VerticalAlignment="Center" FontSize="12.5" Foreground="#A9A9B6" TextWrapping="Wrap" />
+                <TextBlock x:Name="Footer" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" />
                 <ui:Button x:Name="SkipButton" Grid.Column="1" Margin="12,0,0,0" Click="OnSkip" />
             </Grid>
         </StackPanel>

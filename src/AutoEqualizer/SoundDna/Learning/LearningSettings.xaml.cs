@@ -23,16 +23,32 @@ public partial class LearningSettings
     public static readonly DependencyProperty IsNarrowProperty = DependencyProperty.Register(nameof(IsNarrow), typeof(bool),
         typeof(LearningSettings), new PropertyMetadata(false));
 
-    private static readonly Brush Normal = Frozen(Color.FromRgb(0xC8, 0xC8, 0xD2));
-    private static readonly Brush Amber = Frozen(Color.FromRgb(0xFF, 0xCF, 0x7A));
+    private static Brush Normal => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush Amber => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.WarnInk);
+    private bool _subscribedTheme;
 
     public LearningSettings()
     {
         InitializeComponent();
         PreviewKeyDown += IgnoreHeldEnter;
         SizeChanged += (_, _) => IsNarrow = ActualWidth < WideWidth;
+        Loaded += (_, _) =>
+        {
+            if (_subscribedTheme) return;
+            _subscribedTheme = true;
+            Themes.ThemeManager.Changed += OnThemeChanged;
+            Refresh();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (!_subscribedTheme) return;
+            _subscribedTheme = false;
+            Themes.ThemeManager.Changed -= OnThemeChanged;
+        };
         Refresh();
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => Refresh();
 
     public LearningModel? Model
     {
@@ -153,13 +169,6 @@ public partial class LearningSettings
     private void OnRetry(object sender, RoutedEventArgs e) => Model?.Retry();
 
     private void OnUndo(object sender, RoutedEventArgs e) => Model?.Undo();
-
-    private static Brush Frozen(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
 }
 
 /// <summary>What one row shows. Two rows can be about the same genre and region, one for each direction.</summary>

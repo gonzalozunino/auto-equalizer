@@ -26,7 +26,9 @@ public partial class HeadphonesWindow
     private const int MostResults = 40;
     private const string OpraPage = "https://github.com/opra-project/OPRA";
 
-    private static readonly Brush Soft = Frozen(0xC8, 0xC8, 0xD2), Quiet = Frozen(0xB4, 0xB4, 0xC0), Lilac = Frozen(0xC9, 0xC9, 0xFF);
+    private static Brush Soft => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush Quiet => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush Lilac => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
@@ -45,6 +47,7 @@ public partial class HeadphonesWindow
     {
         (_state, _controller, _match, _output) = (state, controller, match, state.Output.EndpointId);
         _preview = new PreviewThrottle(Preview);
+        Themes.ThemeManager.EnsureResources();
         InitializeComponent();
         _save = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => SaveAmount(), Dispatcher) { IsEnabled = false };
         MaxHeight = SystemParameters.WorkArea.Height + 2 * Edge;
@@ -343,12 +346,5 @@ public partial class HeadphonesWindow
         _preview.Cancel();
         if (_correction is not null) SaveAmount();
         base.OnClosed(e);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

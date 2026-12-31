@@ -21,9 +21,13 @@ public partial class AssistantWindow
     private const string SongHint = "More bass, or why does this sound boomy?";
     private readonly string[] _hintTexts = Hints;
 
-    private static readonly Brush Lit = Frozen(0x4C, 0xC2, 0xFF), LitInk = Frozen(0x0B, 0x0B, 0x10),
-        Unlit = Frozen(0x3A, 0x38, 0x43), UnlitInk = Frozen(0xB4, 0xB4, 0xC0), Listening = Frozen(0xB9, 0xB9, 0xFF),
-        Quiet = Frozen(0xB4, 0xB4, 0xC0), Bright = Frozen(0xEC, 0xEB, 0xFF);
+    private static Brush Lit => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
+    private static Brush LitInk => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.OnAccent);
+    private static Brush Unlit => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Elevated);
+    private static Brush UnlitInk => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush Listening => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
+    private static Brush Quiet => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush Bright => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Ink);
 
     private readonly AssistantHost _host;
     private readonly VoiceInput _voice;
@@ -42,6 +46,7 @@ public partial class AssistantWindow
     {
         _host = host;
         _voice = voice;
+        Themes.ThemeManager.EnsureResources();
         InitializeComponent();
         _preview = new PreviewThrottle(() =>
         {
@@ -109,13 +114,6 @@ public partial class AssistantWindow
 
     private void OnDrag(object sender, MouseButtonEventArgs e) => DragMove();
     private void OnClose(object sender, RoutedEventArgs e) => Close();
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
 
     // ---------- Words ----------
 

@@ -25,7 +25,9 @@ public partial class SoundDnaWindow
 {
     private static readonly QuickWords Words = new("Original", "My Sound",
         "You picked the original. Lower the intensity, or discard it.", "You picked My Sound.");
-    private static readonly Brush Done = Frozen(0x8C, 0x8C, 0xFF), Now = Frozen(0xB9, 0xB9, 0xFF), Ahead = Frozen(0x3A, 0x39, 0x45);
+    private static Brush Done => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
+    private static Brush Now => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Secondary);
+    private static Brush Ahead => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.TrackBg);
 
     private readonly string _output;
     private readonly Func<EqPreset, EqPreset, bool> _audition;
@@ -58,6 +60,7 @@ public partial class SoundDnaWindow
         Func<(string Title, string Artist)?> song)
     {
         (_output, _audition, _compare, _save, _open, _song) = (outputName, audition, compare, save, player, song);
+        Themes.ThemeManager.EnsureResources();
         InitializeComponent();
         _preview = new PreviewThrottle(PlayIntensity);
 
@@ -295,13 +298,6 @@ public partial class SoundDnaWindow
         ErrorText.Text = message;
         ErrorPanel.Visibility = Visibility.Visible;
         Announce(ErrorText);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 
     /// <summary>Tells screen readers that a live text changed; WPF doesn't do it by itself.</summary>
