@@ -543,19 +543,22 @@ public class GlideBypassVoiceTests(WpfThread wpf)
             window.Show();
             await TestDialog.Idle();
             Assert.True(window.BypassButton.IsEnabled);
+            Assert.Equal("EQ", window.BypassActiveState);
             state.PreviewGains = new double[10];
             Assert.False(window.BypassButton.IsEnabled);
             Assert.Equal("Finish editing the preset to compare", window.BypassButton.ToolTip);
             state.PreviewGains = null;
             Assert.True(window.BypassButton.IsEnabled);
             Assert.True(controller.SetBypass(true));
-            Assert.Equal("Original", window.BypassButtonText.Text);
+            Assert.Equal("Original", window.BypassActiveState);
             StartCall(controller);
             Assert.False(window.BypassButton.IsEnabled);
-            Assert.Equal("A/B", window.BypassButtonText.Text);
+            Assert.Equal("EQ", window.BypassActiveState);
+            Assert.Equal(System.Windows.Visibility.Visible, window.BypassCallOutline.Visibility);
             EndCall(controller);
             Assert.True(window.BypassButton.IsEnabled);
-            Assert.Equal("Original", window.BypassButtonText.Text);
+            Assert.Equal("Original", window.BypassActiveState);
+            Assert.Equal(System.Windows.Visibility.Collapsed, window.BypassCallOutline.Visibility);
         }
         finally { window.Close(); }
     });

@@ -11,6 +11,9 @@ using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Controls;
 
+/// <summary>Which layer of a dual-curve EQ graph is isolated non-destructively.</summary>
+public enum EqCurveLayer { None, Applied, Preset }
+
 /// <summary>
 /// Draws a 10-band EQ as bars plus a smooth curve, and animates between presets.
 /// Respects <see cref="ThemeManager.Current"/> colors and <see cref="ThemeManager.CurrentMotion"/>.
@@ -18,6 +21,7 @@ namespace AutoEqualizer.Controls;
 public sealed class EqVisualizer : FrameworkElement
 {
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
+    private static readonly Typeface BoldLabelFace = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
     internal static Brush CurveBrush => MakeCurveBrush(ThemeManager.Current);
 
@@ -32,7 +36,10 @@ public sealed class EqVisualizer : FrameworkElement
     private Pen _zeroPen = null!;
     private Pen _gridPen = null!;
     private Pen _presetPen = null!;
+    private Pen _presetHighlightPen = null!;
+    private Pen _ghostPen = null!;
     private Brush _labelBrush = Brushes.Transparent;
+    private Brush _zeroLabelBrush = Brushes.Transparent;
     private Brush _zoneBrush = Brushes.Transparent;
     private Brush _dotFill = Brushes.Transparent;
     private Pen _dotStroke = null!;
@@ -266,7 +273,10 @@ public sealed class EqVisualizer : FrameworkElement
         _zeroPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.GridMajor), 1) { DashStyle = new DashStyle([4, 4], 0) });
         _gridPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.GridMinor), 1));
         _presetPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.Muted), 2) { DashStyle = new DashStyle([3, 2], 0) });
+        _presetHighlightPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.Ink), 2.6) { DashStyle = new DashStyle([3, 2], 0), LineJoin = PenLineJoin.Round });
+        _ghostPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.Secondary), 2.2) { DashStyle = new DashStyle([4, 3], 0), LineJoin = PenLineJoin.Round });
         _labelBrush = ThemeManager.FrozenBrush(p.Muted);
+        _zeroLabelBrush = ThemeManager.FrozenBrush(p.Ink);
         _zoneBrush = ThemeManager.FrozenBrush(p.AccentSoft);
         _dotFill = ThemeManager.FrozenBrush(p.Surface);
         _dotStroke = Freeze(new Pen(ThemeManager.FrozenBrush(p.Accent), 2));
@@ -334,6 +344,62 @@ public sealed class EqVisualizer : FrameworkElement
     {
         get => (bool)GetValue(IsLiveProperty);
         set => SetValue(IsLiveProperty, value);
+    }
+
+    public static readonly DependencyProperty IsolatedLayerProperty = DependencyProperty.Register(
+        nameof(IsolatedLayer), typeof(EqCurveLayer), typeof(EqVisualizer),
+        new FrameworkPropertyMetadata(EqCurveLayer.None, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Temporarily isolates one layer of a dual-curve graph without changing playback.</summary>
+    public EqCurveLayer IsolatedLayer
+    {
+        get => (EqCurveLayer)GetValue(IsolatedLayerProperty);
+        set => SetValue(IsolatedLayerProperty, value);
+    }
+
+    private bool _hoverExpandedRange;
+
+    internal double DisplayRange => CurrentDisplayRange();
+    internal Rect PlotBounds => Plot();
+    internal Rect? LastGhostBounds { get; private set; }
+
+    public static readonly DependencyProperty HoverGainsProperty = DependencyProperty.Register(
+        nameof(HoverGains), typeof(IReadOnlyList<double>), typeof(EqVisualizer),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+            (d, _) => ((EqVisualizer)d).OnHoverGainsChanged()));
+
+    /// <summary>Optional ghost preview curve shown while hovering or focusing another preset card.</summary>
+    public IReadOnlyList<double>? HoverGains
+    {
+        get => (IReadOnlyList<double>?)GetValue(HoverGainsProperty);
+        set => SetValue(HoverGainsProperty, value);
+    }
+
+    private void OnHoverGainsChanged()
+    {
+        if (HoverGains is null || HoverGains.Count < EqBands.Count)
+        {
+            _hoverExpandedRange = false;
+            LastGhostBounds = null;
+        }
+        else if (HoverGains.Any(v => Math.Abs(v) > 6))
+        {
+            _hoverExpandedRange = true;
+        }
+    }
+
+    private double CurrentDisplayRange()
+    {
+        if (_change != null) return _change.Range;
+        var ghost = HoverGains;
+        double maxHover = ghost is { Count: > 0 } ? ghost.Max(Math.Abs) : 0;
+        bool fitsSix = Compares
+            && !_hoverExpandedRange
+            && maxHover <= 6
+            && _target.All(v => Math.Abs(v) <= 6)
+            && _display.All(v => Math.Abs(v) <= 6);
+        if (fitsSix) return 6;
+        return Math.Max(EqPreset.MaxGain, Math.Ceiling(maxHover));
     }
 
     /// <summary>Exposed for UI tests verifying zero idle GPU callbacks under Reduced/Off motion.</summary>
@@ -466,8 +532,7 @@ public sealed class EqVisualizer : FrameworkElement
         var song = _change is { IsSong: true };
         var labelSize = compare && plot.Width < 395 ? 11 : big ? 16 : 14;
         var zeroY = plot.Top + plot.Height / 2;
-        var range = _change != null ? _change.Range : compare && _target.All(v => Math.Abs(v) <= 6) && _display.All(v => Math.Abs(v) <= 6)
-            ? 6 : EqPreset.MaxGain;
+        var range = CurrentDisplayRange();
         double Y(double gain) => zeroY - gain / range * (plot.Height / 2);
 
         // Where a frequency falls: the bands are an octave apart, each in the middle of its slot.
@@ -486,7 +551,7 @@ public sealed class EqVisualizer : FrameworkElement
             if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
         }
         dc.DrawLine(_zeroPen, new Point(plot.Left, zeroY), new Point(plot.Right, zeroY));
-        if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
+        if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - labelSize * 0.7), dpi, TextAlignment.Left, labelSize, _zeroLabelBrush, bold: true);
 
         // Bars
         var n = EqBands.Count;
@@ -522,36 +587,74 @@ public sealed class EqVisualizer : FrameworkElement
             foreach (var zone in SongZone.All)
                 DrawText(dc, zone.Name, new Point((X(zone.From) + X(zone.To)) / 2, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
 
-        if (compare)
+        var isolated = compare ? IsolatedLayer : EqCurveLayer.None;
+
+        // Clip curve strokes and spline inflections to the plot region so previews never overlap legends or axis labels.
+        var clipTop = Math.Max(0, plot.Top - 5);
+        var curveClipRect = new Rect(
+            Math.Max(0, plot.Left - 5),
+            clipTop,
+            Math.Max(1, Math.Min(w - Math.Max(0, plot.Left - 5), plot.Width + 10)),
+            Math.Max(1, Math.Min(h - clipTop, plot.Height + 10)));
+        dc.PushClip(new RectangleGeometry(curveClipRect));
+        try
         {
-            var from = points.Select((pt, i) => new Point(pt.X, Y(dashed[i]))).ToArray();
-            if (_change != null)
+            if (compare)
             {
-                dc.PushOpacity(0.22);
-                dc.DrawGeometry(_curveBrush, null, MiniCurve.Between(points, from));
+                var from = points.Select((pt, i) => new Point(pt.X, Y(dashed[i]))).ToArray();
+                if (_change != null)
+                {
+                    dc.PushOpacity(isolated == EqCurveLayer.None ? 0.22 : 0.08);
+                    dc.DrawGeometry(_curveBrush, null, MiniCurve.Between(points, from));
+                    dc.Pop();
+                }
+                if (isolated == EqCurveLayer.Applied) dc.PushOpacity(0.20);
+                dc.DrawGeometry(null, isolated == EqCurveLayer.Preset ? _presetHighlightPen : _presetPen, MiniCurve.Smooth(from));
+                if (isolated == EqCurveLayer.Applied) dc.Pop();
+            }
+            if (_change == null && HoverGains is { } ghost && ghost.Count >= n)
+            {
+                var ghostPts = new Point[n];
+                for (var i = 0; i < n; i++) ghostPts[i] = new Point(points[i].X, Y(ghost[i]));
+                var ghostGeometry = MiniCurve.Smooth(ghostPts);
+                var ghostBounds = ghostGeometry.Bounds;
+                ghostBounds.Intersect(curveClipRect);
+                LastGhostBounds = ghostBounds;
+                dc.PushOpacity(p.IsDark ? 0.72 : 0.80);
+                dc.DrawGeometry(null, _ghostPen, ghostGeometry);
                 dc.Pop();
             }
-            dc.DrawGeometry(null, _presetPen, MiniCurve.Smooth(from));
+            else
+            {
+                LastGhostBounds = null;
+            }
+
+            if (_change is { IsEmpty: true }) return;
+            var curve = MiniCurve.Smooth(points);
+
+            if (isolated == EqCurveLayer.Preset) dc.PushOpacity(0.20);
+            dc.PushOpacity(p.IsDark ? 0.18 : 0.12);
+            dc.DrawGeometry(null, big ? _bigGlowPen : _glowPen, curve);
+            dc.Pop();
+            dc.DrawGeometry(null, big ? _bigCurvePen : _curvePen, curve);
+
+            var dot = big ? 4.5 : 3.2;
+            for (var i = 0; i < n; i++)
+            {
+                var radius = i == _band ? dot + 2.5 : dot;
+                dc.DrawEllipse(_dotFill, _dotStroke, points[i], radius, radius);
+            }
+            if (isolated == EqCurveLayer.Preset) dc.Pop();
         }
-        if (_change is { IsEmpty: true }) return;
-        var curve = MiniCurve.Smooth(points);
-
-        dc.PushOpacity(p.IsDark ? 0.18 : 0.12);
-        dc.DrawGeometry(null, big ? _bigGlowPen : _glowPen, curve);
-        dc.Pop();
-        dc.DrawGeometry(null, big ? _bigCurvePen : _curvePen, curve);
-
-        var dot = big ? 4.5 : 3.2;
-        for (var i = 0; i < n; i++)
+        finally
         {
-            var radius = i == _band ? dot + 2.5 : dot;
-            dc.DrawEllipse(_dotFill, _dotStroke, points[i], radius, radius);
+            dc.Pop();
         }
     }
 
-    private void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size, Brush? brush = null)
+    private void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size, Brush? brush = null, bool bold = false)
     {
-        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, brush ?? _labelBrush, dpi)
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bold ? BoldLabelFace : LabelFace, size, brush ?? _labelBrush, dpi)
         {
             TextAlignment = align,
         };
