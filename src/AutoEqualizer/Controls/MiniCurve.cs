@@ -91,7 +91,7 @@ public sealed class MiniCurve : FrameworkElement
         dc.Pop();
     }
 
-    /// <summary>Catmull-Rom spline through the points, as Bezier segments.</summary>
+    /// <summary>Shape-preserving cubic interpolation through the exact band centers.</summary>
     internal static StreamGeometry Smooth(Point[] p)
     {
         var g = new StreamGeometry();
@@ -125,8 +125,15 @@ public sealed class MiniCurve : FrameworkElement
         for (var i = 0; i < p.Length - 1; i++)
         {
             Point a = p[Math.Max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.Min(p.Length - 1, i + 2)];
-            ctx.BezierTo(new Point(b.X + (c.X - a.X) / 6, b.Y + (c.Y - a.Y) / 6),
-                new Point(c.X - (d.X - b.X) / 6, c.Y - (d.Y - b.Y) / 6), c, true, true);
+            static double Slope(Point l, Point m, Point r)
+            {
+                if (m.X == l.X || r.X == m.X) return 0;
+                double u = (m.Y - l.Y) / (m.X - l.X), v = (r.Y - m.Y) / (r.X - m.X);
+                return u * v <= 0 ? 0 : 2 * u * v / (u + v);
+            }
+            double dx = (c.X - b.X) / 3;
+            ctx.BezierTo(new Point(b.X + dx, b.Y + dx * Slope(a, b, c)),
+                new Point(c.X - dx, c.Y - dx * Slope(b, c, d)), c, true, true);
         }
     }
 }

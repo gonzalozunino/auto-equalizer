@@ -93,6 +93,30 @@ public sealed class MediaWatcher : IDisposable
     }
 
     /// <summary>
+    /// Read-only playback progress for display in Lounge Mode, or null if the player does not report a valid timeline.
+    /// Does not require seek permission.
+    /// </summary>
+    internal (TimeSpan Position, TimeSpan Duration)? Timeline()
+    {
+        try
+        {
+            if (_song is not { } song || song.Session is not { } session || !ReferenceEquals(session, _session)) return null;
+            var line = session.GetTimelineProperties();
+            if (line is null || line.EndTime <= TimeSpan.Zero) return null;
+            var info = session.GetPlaybackInfo();
+            var playing = info?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var since = DateTimeOffset.Now - line.LastUpdatedTime;
+            var raw = playing && since > TimeSpan.Zero && since < line.EndTime ? line.Position + since : line.Position;
+            var clamped = raw < TimeSpan.Zero ? TimeSpan.Zero : raw > line.EndTime ? line.EndTime : raw;
+            return (clamped, line.EndTime);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Asks the player to go to a moment of the song. Null, without asking, if that isn't the last song that a player said it
     /// has: this thread knows before the rest of the app. The player gets the order before this returns.
     /// </summary>

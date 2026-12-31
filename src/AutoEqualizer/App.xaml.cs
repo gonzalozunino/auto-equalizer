@@ -29,6 +29,7 @@ public partial class App : Application
     private GlobalHotkeys? _hotkeys;
     private QuickVoiceController? _quickVoice;
     private MenuItem? _trayBypassItem;
+    private MenuItem? _trayLoungeItem;
     private MenuItem? _trayOverlayItem;
     private MenuItem? _trayClickThroughItem;
     private bool _exiting;
@@ -51,6 +52,7 @@ public partial class App : Application
         {
             AutoMode = _settings.AutoMode,
             OnlineLookup = _settings.EffectiveOnlineLookup,
+            LoungeMode = _settings.LoungeMode,
             OverlayOpacity = _settings.OverlayOpacity,
             LowVolumeBoost = _settings.LowVolumeBoost,
             ShowDnaComparison = _settings.ShowDnaComparison,
@@ -148,6 +150,17 @@ public partial class App : Application
                 _trayBypassItem.IsChecked = _state.Bypassed;
         };
 
+        _trayLoungeItem = new MenuItem { Header = "Lounge mode", IsCheckable = true, IsChecked = _state.LoungeMode };
+        _trayLoungeItem.Click += (_, _) =>
+        {
+            _state.LoungeMode = _trayLoungeItem.IsChecked;
+            if (_state.LoungeMode)
+            {
+                if (_state.OverlayVisible) _state.OverlayVisible = false;
+                else ShowMain();
+            }
+        };
+
         _trayOverlayItem = new MenuItem { Header = "Overlay mode", IsCheckable = true };
         _trayOverlayItem.Click += (_, _) => _state.OverlayVisible = _trayOverlayItem.IsChecked;
 
@@ -164,6 +177,7 @@ public partial class App : Application
         menu.Items.Add(open);
         menu.Items.Add(new Separator());
         menu.Items.Add(_trayBypassItem);
+        menu.Items.Add(_trayLoungeItem);
         menu.Items.Add(_trayOverlayItem);
         menu.Items.Add(_trayClickThroughItem);
         menu.Items.Add(new Separator());
@@ -199,6 +213,10 @@ public partial class App : Application
             case nameof(AppState.CanBypass):
                 if (_trayBypassItem is not null) _trayBypassItem.IsEnabled = _state.CanBypass;
                 return;
+            case nameof(AppState.LoungeMode):
+                if (_trayLoungeItem is not null) _trayLoungeItem.IsChecked = _state.LoungeMode;
+                _settings.LoungeMode = _state.LoungeMode;
+                break;
             case nameof(AppState.OverlayVisible):
                 // Overlay mode swaps the full window for the small panel, and back.
                 if (_state.OverlayVisible)

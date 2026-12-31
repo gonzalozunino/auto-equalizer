@@ -81,11 +81,15 @@ public partial class MainWindow
     private void OnReplayTour(object sender, RoutedEventArgs e) => StartTour(Intro);
     private void OnReplayNews(object sender, RoutedEventArgs e) => StartTour(_news[^1].TaggedSteps.ToArray());
 
+    private bool _returnToLounge;
+
     private void StartTour(Step[] steps)
     {
         if (_tourSteps.Length != 0 || _isEditorOpen) return;
         _previousFocus = Keyboard.FocusedElement;
         _returnToSettings = SettingsPanel.IsVisible;
+        _returnToLounge = _state.LoungeMode;
+        if (_returnToLounge) _state.LoungeMode = false;
         _originalScroll = SettingsScroll.VerticalOffset;
         _originalCategory = _lastCategory;
         _originalSearch = SettingsSearch.Text;
@@ -175,7 +179,7 @@ public partial class MainWindow
                 Tour.MenuAnchor = GenrePill;
                 anchor = menu;
                 break;
-            case Stop.Presets: anchor = PresetGrid; break;
+            case Stop.Presets: anchor = PresetCatalog.IsVisible ? PresetGrid : FavoriteStrip; break;
             case Stop.Assistant: anchor = AssistantButton; break;
             case Stop.Session:
             case Stop.Profile:
@@ -212,6 +216,7 @@ public partial class MainWindow
         RestoreMenu();
         CloseWhy();
         CloseSettings();
+        if (_returnToLounge && IsVisible) _state.LoungeMode = true;
         if (_returnToSettings && IsVisible)
         {
             SettingsNav.SelectedIndex = _originalCategory;

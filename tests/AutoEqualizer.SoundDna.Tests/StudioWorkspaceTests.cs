@@ -103,6 +103,71 @@ public class StudioWorkspaceTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task Presets_reflow_without_moving_the_graph_in_a_small_window() => Run(async (_, _, window, _) =>
+    {
+        var height = window.MainEq.ActualHeight;
+        TestDialog.Invoke(window.CatalogToggle);
+        await TestDialog.Idle();
+        Assert.Equal(height, window.MainEq.ActualHeight, 1);
+        Assert.True(window.BrowsePanel.ScrollableHeight > 0);
+        window.Width = 1640;
+        window.Height = 850;
+        await TestDialog.Idle();
+        Assert.True(window.PresetSplitter.IsVisible);
+        var splitter = (System.Windows.Automation.Provider.ITransformProvider)
+            new System.Windows.Automation.Peers.GridSplitterAutomationPeer(window.PresetSplitter);
+        double narrowCard = 0;
+        foreach (var (width, columns) in new[] { (100, 1), (380, 2), (450, 2), (870, 2), (270, 1) })
+        {
+            splitter.Move(window.SideColumn.ActualWidth - width, 0);
+            await TestDialog.Idle();
+            Assert.Equal(columns, window.PresetGrid.Columns);
+            Assert.Equal(columns, window.CustomGrid.Columns);
+            if (columns == 1) Assert.Equal(window.SideColumn.MinWidth, window.SideColumn.ActualWidth, 0);
+            var card = TestDialog.Descendants(window.PresetGrid).OfType<Button>().First();
+            if (columns == 1) Assert.Equal(144, card.ActualHeight, 0);
+            else
+            {
+                // Two cards fill the column, or grow until two rows fill its height.
+                double across = 2 * card.ActualWidth + card.Margin.Right;
+                double down = window.CatalogHeader.ActualHeight + 14 + 2 * (card.ActualHeight + 10);
+                Assert.True(across <= window.BrowsePanel.ActualWidth - 12);
+                Assert.True(card.ActualHeight < 145 || down <= window.BrowsePanel.ActualHeight + 1);
+                Assert.True(across >= window.BrowsePanel.ActualWidth - 36 || down >= window.BrowsePanel.ActualHeight - 4);
+            }
+            if (width == 870)
+            {
+                // The divider stops at half and half, or a little before in a narrow window to keep the EQ readable.
+                double body = window.Body.ActualWidth;
+                double half = Math.Min(body / 2, body - 480);
+                Assert.InRange(window.SideColumn.ActualWidth, half - 5, half + 1);
+                Assert.True(card.ActualHeight > narrowCard + 10);
+            }
+            if (width == 380) narrowCard = card.ActualHeight;
+            Assert.Equal(card.ActualHeight, card.ActualWidth, 0);
+            Assert.True(window.MainEq.ActualWidth > 400);
+            Assert.Equal(10, window.EqCard.Margin.Right);
+            for (int view = 0; view < 2; view++)
+            {
+                Rect HeaderBounds(FrameworkElement element) =>
+                    element.TransformToAncestor(window.CatalogHeader).TransformBounds(new Rect(element.RenderSize));
+                var title = HeaderBounds(window.BrowseHeading);
+                var toggle = HeaderBounds(window.CatalogToggle);
+                var create = HeaderBounds(window.QuickNewPreset);
+                Assert.False(title.IntersectsWith(toggle));
+                Assert.False(title.IntersectsWith(create));
+                Assert.False(create.IntersectsWith(toggle));
+                Assert.True(title.Right + 8 <= create.Left);
+                Assert.True(create.Right + 6 <= toggle.Left);
+                Assert.True(Math.Abs(title.Top + title.Height / 2 - toggle.Top - toggle.Height / 2) <= 2);
+                Assert.True(toggle.Right <= window.CatalogHeader.ActualWidth + 1);
+                TestDialog.Invoke(window.CatalogToggle);
+                await TestDialog.Idle();
+            }
+        }
+    });
+
+    [Fact]
     public Task Default_compact_and_wide_layouts_fit_and_adapt_metrics() => Run(async (_, _, window, _) =>
     {
         // Default 800x700 window fits BrowsePanel and StatusLine cleanly without clipping or scrolling.
@@ -121,9 +186,15 @@ public class StudioWorkspaceTests(WpfThread wpf)
         window.UpdateLayout();
         Assert.Equal(64.0, (double)window.Resources["CoverSize"]);
         Assert.Equal(58.0, (double)window.Resources["TileHeight"]);
-        Assert.Equal(18.5, window.TrackTitleText.FontSize);
+        Assert.Equal(19, window.TrackTitleText.FontSize);
+        Assert.Equal(4, window.FavoriteStrip.Children.Count);
         Assert.Equal(0, window.SideColumn.Width.Value);
         AssertBrowseFits(window, "compact 680x640");
+
+        // Title bar order: Overlay, Lounge, Settings.
+        double Left(FrameworkElement element) => element.TransformToAncestor(window.StudioToolbar).Transform(new Point()).X;
+        Assert.True(Left(window.OverlayModeButton) < Left(window.LoungeButton));
+        Assert.True(Left(window.LoungeButton) < Left(window.SettingsButton));
 
         // Wide 1366x728 layout switches to two-column split with larger tiles (deterministic even on 1024x768 CI displays).
         window.ApplyLayoutMode(1366, 728, 1.0);
@@ -131,7 +202,10 @@ public class StudioWorkspaceTests(WpfThread wpf)
         window.UpdateLayout();
         Assert.True(window.SideColumn.Width.Value > 0);
         Assert.Equal(2, window.PresetGrid.Columns);
-        Assert.Equal(112.0, (double)window.Resources["TileHeight"]);
+        Assert.True((double)window.Resources["TileHeight"] >= 144.0);
+        Assert.Equal(10, window.NowPlayingCard.Padding.Left);
+        Assert.Equal(10, window.NowPlayingCard.Padding.Right);
+        Assert.Equal(10, window.StatusLine.Margin.Left);
         Assert.Equal(82.0, (double)window.Resources["CoverSize"]);
     });
 
@@ -454,9 +528,9 @@ public class StudioWorkspaceTests(WpfThread wpf)
     });
 
     [Fact]
-    public Task Hover_preview_adapts_scale_clips_to_plot_and_never_changes_audio() => Run(async (state, controller, window, folder) =>
+    public Task Hover_preview_keeps_studio_scale_clips_to_plot_and_never_changes_audio() => Run(async (state, controller, window, folder) =>
     {
-        // Use a gentle ±6 dB active preset with My Sound comparison so EqVisualizer selects the ±6 dB scale.
+        // Use a gentle ±6 dB active preset with My Sound comparison to verify Studio keeps the ±12 dB scale.
         var gentle = new CustomPreset("Gentle", [1, 1.5, 0.5, 0, -0.5, 0, 0.5, 1, 1.5, 1]);
         var extremeHigh = new CustomPreset("Extreme High", [12, 12, 10, 6, 0, 0, 4, 8, 12, 12]);
         var extremeLow = new CustomPreset("Extreme Low", [-12, -12, -10, -6, 0, 0, -4, -8, -12, -12]);
@@ -479,7 +553,7 @@ public class StudioWorkspaceTests(WpfThread wpf)
         var apoBefore = File.Exists(apoPath) ? File.ReadAllText(apoPath) : "";
         var gainsBefore = state.Gains.ToArray();
 
-        Assert.Equal(6.0, window.MainEq.DisplayRange);
+        Assert.Equal(12.0, window.MainEq.DisplayRange);
 
         var highBtn = FindPresetTile(window.CustomGrid, "Extreme High");
         var lowBtn = FindPresetTile(window.CustomGrid, "Extreme Low");
@@ -502,7 +576,7 @@ public class StudioWorkspaceTests(WpfThread wpf)
             await TestDialog.Idle();
             window.UpdateLayout();
 
-            // +12 dB hover preview expands shared scale to ±12 dB and stays strictly inside plot bounds.
+            // +12 dB hover preview keeps the shared ±12 dB scale and stays strictly inside plot bounds.
             highBtn.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
             await TestDialog.Idle();
             Assert.Equal(12.0, window.MainEq.DisplayRange);
@@ -520,12 +594,12 @@ public class StudioWorkspaceTests(WpfThread wpf)
             Assert.Equal(12.0, window.MainEq.DisplayRange);
             AssertGhostContained(window.MainEq, $"alternating normal preview ({appearance}, {w}x{h})");
 
-            // Leaving hover restores the normal ±6 dB scale and clears ghost bounds.
+            // Leaving hover keeps the ±12 dB scale and clears ghost bounds.
             normalBtn.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
             await TestDialog.Idle();
             Assert.Null(window.MainEq.HoverGains);
             Assert.Null(window.MainEq.LastGhostBounds);
-            Assert.Equal(6.0, window.MainEq.DisplayRange);
+            Assert.Equal(12.0, window.MainEq.DisplayRange);
         }
 
         // Keyboard focus preview & focus loss also expand and restore cleanly.
@@ -537,7 +611,7 @@ public class StudioWorkspaceTests(WpfThread wpf)
         highBtn.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, highBtn, null) { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
         await TestDialog.Idle();
         Assert.Null(window.MainEq.HoverGains);
-        Assert.Equal(6.0, window.MainEq.DisplayRange);
+        Assert.Equal(12.0, window.MainEq.DisplayRange);
 
         // Hover and keyboard previews are strictly visual-only: APO config and applied gains never change.
         Assert.Equal(gainsBefore, state.Gains);
@@ -789,10 +863,11 @@ public class StudioWorkspaceTests(WpfThread wpf)
         if (requireNoScroll)
             Assert.True(window.BrowsePanel.ScrollableHeight < 1, $"{context}: expected zero scroll, got {window.BrowsePanel.ScrollableHeight:F1}.");
         else
-            window.BrowsePanel.ScrollToBottom();
+            window.BrowsePanel.ScrollToTop();
         window.UpdateLayout();
 
-        var newPreset = FindButtonByAutomationName(window.CustomGrid, "New preset");
+        var newPreset = TestDialog.Descendants(window.BrowsePanel).OfType<Button>()
+            .Single(b => b.IsVisible && AutomationProperties.GetName(b) == "New preset");
         var bounds = newPreset.TransformToAncestor(window.BrowsePanel).TransformBounds(new Rect(newPreset.RenderSize));
         Assert.True(bounds.Top >= -1, $"{context}: New preset top {bounds.Top:F1} is clipped above BrowsePanel.");
         Assert.True(bounds.Bottom <= window.BrowsePanel.ViewportHeight + 1,

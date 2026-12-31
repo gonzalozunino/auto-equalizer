@@ -390,6 +390,7 @@ public sealed class EqVisualizer : FrameworkElement
 
     private double CurrentDisplayRange()
     {
+        if (StudioScale) return EqPreset.MaxGain;
         if (_change != null) return _change.Range;
         var ghost = HoverGains;
         double maxHover = ghost is { Count: > 0 } ? ghost.Max(Math.Abs) : 0;
@@ -502,8 +503,105 @@ public sealed class EqVisualizer : FrameworkElement
         }
 
         _phase += dt;
+        if (Ribbon || StudioScale) UpdateLevels(dt);
         InvalidateVisual();
         if (settled && !(IsLive && ThemeManager.CurrentMotion.AllowsLiveVisualizer)) StopAnimation();
+    }
+
+    // Studio keeps five scale marks even when the comparison toolbar is open.
+    public bool StudioScale { get; set; }
+    public bool Ribbon { get; set; }
+
+    private readonly double[] _levels = new double[SongListener.SpectrumCount];
+    private IReadOnlyList<double>? _lastPower;
+    private double _age;
+    private bool Playing => IsLive && !Compares && ThemeManager.CurrentMotion.AllowsLiveVisualizer;
+
+    private void UpdateLevels(double dt)
+    {
+        var power = DataContext is Services.AppState { ListenToSongs: true, InCall: false } state
+            ? state.SpectrumSource?.LatestPower : null;
+        _age = ReferenceEquals(power, _lastPower) ? _age + dt : 0;
+        _lastPower = power;
+        for (int i = 0; i < _levels.Length; i++)
+        {
+            // Relative display energy, independent of the EQ gain axis.
+            double target = power == null || _age > .22 ? 0 :
+                Math.Clamp((10 * Math.Log10(Math.Max(1e-12, power[i])) + 8) / 68, 0, 1);
+            var k = 1 - Math.Exp(-dt * (target > _levels[i] ? 34 : 10));
+            _levels[i] += (target - _levels[i]) * k;
+        }
+    }
+
+    private static readonly double[] Edges = Enumerable.Range(0, SongListener.SpectrumCount + 1)
+        .Select(SongListener.SpectrumEdgeHz).ToArray();
+    private static readonly int[] NodeBins = EqBands.Frequencies.Select(f =>
+        Array.FindLastIndex(Edges, hz => hz <= f)).ToArray();
+    private static readonly double[] Positions = Edges.Select(hz => Math.Log2(hz / 22.097) / 10).ToArray();
+
+    private void DrawLevels(DrawingContext dc, Point[] points, double bottom, double height)
+    {
+        if (!Playing) return;
+        int offset = Ribbon ? 1 : 0;
+        double slot = points[offset + 1].X - points[offset].X;
+        double left = points[offset].X - slot / 2;
+        for (int i = 0; i < _levels.Length; i++)
+        {
+            var level = _levels[i];
+            var size = level * height * .78;
+            if (size < 1) continue;
+            double step = (Positions[i + 1] - Positions[i]) * slot * EqBands.Count;
+            double x = left + Positions[i] * slot * EqBands.Count;
+            dc.PushOpacity(.24 + .38 * level);
+            dc.DrawRoundedRectangle(_barBrushes[(int)(Positions[i] * EqBands.Count)], null,
+                new Rect(x + step * .17, bottom - size, step * .66, size), step * .3, step * .3);
+            dc.Pop();
+        }
+    }
+
+    private void LightNodes(DrawingContext dc, Point[] points)
+    {
+        for (int i = 0; i < EqBands.Count; i++)
+        {
+            var point = points[i + (Ribbon ? 1 : 0)];
+            if (Playing)
+            {
+                double distance = (_phase * 3.5 - i + 20) % 10;
+                double glow = _lastPower == null ? Math.Exp(-Math.Pow(Math.Min(distance, 10 - distance), 2)) :
+                    _levels[NodeBins[i]];
+                double radius = 4 + glow * (ActualHeight < 90 ? 3 : 8);
+                dc.PushOpacity(.34 * glow);
+                dc.DrawEllipse(_barBrushes[i], null, point, radius, radius);
+                dc.Pop();
+            }
+            if (Ribbon)
+            {
+                double dot = ActualHeight < 90 ? 1.7 : 3;
+                dc.DrawEllipse(_dotFill, _dotStroke, point, dot, dot);
+            }
+        }
+    }
+
+    private void DrawRibbon(DrawingContext dc, double width, double height)
+    {
+        var mid = height * 0.5;
+        var range = EqPreset.MaxGain;
+        var pts = new Point[EqBands.Count + 2];
+        for (var i = 0; i < EqBands.Count; i++)
+        {
+            var x = (i + .5) * width / EqBands.Count;
+            pts[i + 1] = new Point(x, mid - _display[i] * height * 0.42 / range);
+        }
+        pts[0] = new Point(0, pts[1].Y);
+        pts[^1] = new Point(width, pts[^2].Y);
+        DrawLevels(dc, pts, height - 2, height);
+        dc.DrawLine(_zeroPen, new Point(0, mid), new Point(width, mid));
+        var floor = pts.Select(pt => new Point(pt.X, mid)).ToArray();
+        dc.PushOpacity(0.18);
+        dc.DrawGeometry(_curveBrush, null, MiniCurve.Between(pts, floor));
+        dc.Pop();
+        dc.DrawGeometry(null, _curvePen, MiniCurve.Smooth(pts));
+        LightNodes(dc, pts);
     }
 
     private Rect Plot()
@@ -511,6 +609,7 @@ public sealed class EqVisualizer : FrameworkElement
         var big = ActualHeight >= 400;
         var left = ShowLabels ? (big ? 60.0 : 50.0) : 4;
         var bottom = ShowLabels ? (big ? 34.0 : 30.0) : 4;
+        if (StudioScale && ShowLabels && !big) bottom = 23;
         if (Compares && _change is not { IsSong: true } && ActualHeight >= 104) bottom += 20;
         return new Rect(left, 6, Math.Max(1, ActualWidth - left - 6), Math.Max(1, ActualHeight - bottom - 12));
     }
@@ -520,6 +619,12 @@ public sealed class EqVisualizer : FrameworkElement
         var w = ActualWidth;
         var h = ActualHeight;
         if (w < 20 || h < 20) return;
+
+        if (Ribbon)
+        {
+            DrawRibbon(dc, w, h);
+            return;
+        }
 
         var p = ThemeManager.Current;
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
@@ -531,6 +636,9 @@ public sealed class EqVisualizer : FrameworkElement
         var plot = Plot();
         var song = _change is { IsSong: true };
         var labelSize = compare && plot.Width < 395 ? 11 : big ? 16 : 14;
+        var scaleSize = StudioScale ? Math.Min(labelSize, Math.Max(11, plot.Height / 4.8)) : labelSize;
+        var scaleOffset = scaleSize * (StudioScale ? 0.65 : 0.7);
+        var labelY = plot.Bottom + (StudioScale ? 4 : 8);
         var zeroY = plot.Top + plot.Height / 2;
         var range = CurrentDisplayRange();
         double Y(double gain) => zeroY - gain / range * (plot.Height / 2);
@@ -546,12 +654,12 @@ public sealed class EqVisualizer : FrameworkElement
         // Grid
         foreach (var g in new[] { -range, -range / 2, range / 2, range })
         {
-            if (plot.Height < 85 && Math.Abs(g) < range) continue;
+            if (!StudioScale && plot.Height < 85 && Math.Abs(g) < range) continue;
             dc.DrawLine(_gridPen, new Point(plot.Left, Y(g)), new Point(plot.Right, Y(g)));
-            if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
+            if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - scaleOffset), dpi, TextAlignment.Left, scaleSize);
         }
         dc.DrawLine(_zeroPen, new Point(plot.Left, zeroY), new Point(plot.Right, zeroY));
-        if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - labelSize * 0.7), dpi, TextAlignment.Left, labelSize, _zeroLabelBrush, bold: true);
+        if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - scaleOffset), dpi, TextAlignment.Left, scaleSize, _zeroLabelBrush, bold: true);
 
         // Bars
         var n = EqBands.Count;
@@ -559,7 +667,7 @@ public sealed class EqVisualizer : FrameworkElement
         // Bars stop growing past 64 px, so a maximized window shows an EQ, not ten blocks.
         var barW = Math.Clamp(slot * 0.44, 3, 64);
         var points = new Point[n];
-        bool liveWobble = IsLive && !compare && ThemeManager.CurrentMotion.AllowsLiveVisualizer;
+        bool liveWobble = IsLive && !StudioScale && !compare && ThemeManager.CurrentMotion.AllowsLiveVisualizer;
         for (var i = 0; i < n; i++)
         {
             var wobble = liveWobble ? 0.55 * Math.Sin(_phase * (2.1 + i * 0.37) + i * 1.3) : 0;
@@ -569,24 +677,25 @@ public sealed class EqVisualizer : FrameworkElement
             points[i] = new Point(cx, y);
             var top = Math.Min(y, zeroY);
             var height = Math.Max(2, Math.Abs(y - zeroY));
-            if (!compare)
+            if (!compare && !StudioScale)
                 dc.DrawRoundedRectangle(_barBrushes[i], null, new Rect(cx - barW / 2, top, barW, height), barW / 3, barW / 3);
             if (compare && i == _band)
                 dc.DrawLine(_presetPen, new Point(cx, plot.Top), new Point(cx, plot.Bottom));
             if (labels && !song)
-                DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
+                DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, labelY), dpi, TextAlignment.Center, labelSize);
             if (compare && !song && h >= 104)
                 DrawText(dc, Db(_change is { ShowChange: true } ? _change.After[i] - _change.Before[i] : _change?.After[i] ?? gain),
-                    new Point(cx, plot.Bottom + 28), dpi, TextAlignment.Center, labelSize,
+                    new Point(cx, labelY + 20), dpi, TextAlignment.Center, labelSize,
                     Freeze(new SolidColorBrush(ColorAt(i / (double)(n - 1), p))));
         }
         if (labels && h >= 104 && _change is { ShowChange: true })
-            DrawText(dc, "Change", new Point(2, plot.Bottom + 28), dpi, TextAlignment.Left, Math.Min(labelSize, 14));
+            DrawText(dc, "Change", new Point(2, labelY + 20), dpi, TextAlignment.Left, Math.Min(labelSize, 14));
 
         if (labels && song)
             foreach (var zone in SongZone.All)
-                DrawText(dc, zone.Name, new Point((X(zone.From) + X(zone.To)) / 2, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
+                DrawText(dc, zone.Name, new Point((X(zone.From) + X(zone.To)) / 2, labelY), dpi, TextAlignment.Center, labelSize);
 
+        if (StudioScale && !compare) DrawLevels(dc, points, plot.Bottom, plot.Height);
         var isolated = compare ? IsolatedLayer : EqCurveLayer.None;
 
         // Clip curve strokes and spline inflections to the plot region so previews never overlap legends or axis labels.
@@ -630,6 +739,12 @@ public sealed class EqVisualizer : FrameworkElement
             }
 
             if (_change is { IsEmpty: true }) return;
+            if (StudioScale && _change == null && isolated != EqCurveLayer.Preset)
+            {
+                dc.PushOpacity(p.IsDark ? 0.19 : 0.12);
+                dc.DrawGeometry(_curveBrush, null, MiniCurve.Between(points, points.Select(pt => new Point(pt.X, zeroY)).ToArray()));
+                dc.Pop();
+            }
             var curve = MiniCurve.Smooth(points);
 
             if (isolated == EqCurveLayer.Preset) dc.PushOpacity(0.20);
@@ -638,6 +753,7 @@ public sealed class EqVisualizer : FrameworkElement
             dc.Pop();
             dc.DrawGeometry(null, big ? _bigCurvePen : _curvePen, curve);
 
+            if (StudioScale && !compare) LightNodes(dc, points);
             var dot = big ? 4.5 : 3.2;
             for (var i = 0; i < n; i++)
             {

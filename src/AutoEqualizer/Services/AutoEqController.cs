@@ -242,6 +242,11 @@ public sealed partial class AutoEqController : IDisposable
     internal bool WatchingOutputForTesting { set => _watchingOutput = value; }
     internal void SelectOutputForTesting(OutputDevice device, bool resetVolume = false) => SelectOutput(device, resetVolume);
     internal void OnMediaChangedForTesting(TrackInfo? track, bool playing, string app) => OnMediaChanged(track, playing, app);
+    internal Func<(TimeSpan Position, TimeSpan Duration)?>? TimelineForTesting { get; set; }
+
+    /// <summary>Current playback position and duration for read-only display in Lounge Mode, or null when unavailable.</summary>
+    internal (TimeSpan Position, TimeSpan Duration)? ReadTimeline() =>
+        TimelineForTesting is not null ? TimelineForTesting() : _media.Timeline();
 
     private bool _selectingOutput;
     public LearningModel Learning => _profiles.Learning;
@@ -603,6 +608,7 @@ public sealed partial class AutoEqController : IDisposable
         var prevPlayer = _player;
         if (_player != app) _state.PlayerOnDefaultOutput = false;
         _player = app;
+        _state.MeterPlayer = app;
         if (track?.CacheKey != _currentKey) Learning.Hide();
         if (_state.Adaptive && (track?.CacheKey != _currentKey || !playing)) ResetAdaptive();
         _state.IsPlaying = playing;
@@ -619,6 +625,7 @@ public sealed partial class AutoEqController : IDisposable
             ClearUndo();
             _state.TrackTitle = "Nothing playing";
             _state.Artist = "Play a song in Spotify";
+            _state.Album = "";
             RefreshEar();
             SetGenreKnown(false);
             return;
@@ -646,6 +653,7 @@ public sealed partial class AutoEqController : IDisposable
         SyncAudioContext();
         _state.TrackTitle = track.Title;
         _state.Artist = app == "Spotify" ? track.Artist : $"{track.Artist}  ·  {app}";
+        _state.Album = track.Album;
         RefreshEar();
 
         StartLookup(track);

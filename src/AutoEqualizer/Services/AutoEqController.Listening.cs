@@ -68,6 +68,7 @@ public sealed partial class AutoEqController
         if (_ear != null || _song.IsDone || _state.Ear.Status is EarStatus.CantHear or EarStatus.Interrupted) return;
         _state.Ear = UnlessRead(EarStatus.Listening);
         var generation = ++_earGeneration;
+        _state.SpectrumSource = _song;
         _ear = EarForTesting(_player, _song,
             report => _ui.BeginInvoke(() =>
             {
@@ -128,6 +129,7 @@ public sealed partial class AutoEqController
 
     private void StopEar()
     {
+        _state.SpectrumSource = null;
         _earGeneration++;
         _ear?.Dispose();
         _ear = null;

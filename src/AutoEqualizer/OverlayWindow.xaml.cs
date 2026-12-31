@@ -84,6 +84,19 @@ public partial class OverlayWindow : Window
 
     private void OnExpand(object sender, RoutedEventArgs e) => _state.OverlayVisible = false;
 
+    private void OnLounge(object sender, RoutedEventArgs e)
+    {
+        _state.LoungeMode = true;
+        _state.OverlayVisible = false;
+    }
+
+    private void OnQuickBypass(object sender, RoutedEventArgs e)
+    {
+        if (!_state.CanBypass) return;
+        if (_setBypass != null) _setBypass(!_state.Bypassed);
+        else _state.Bypassed = !_state.Bypassed;
+    }
+
     private void OnBypass(object sender, RoutedEventArgs e)
     {
         if (_setBypass is not null)
