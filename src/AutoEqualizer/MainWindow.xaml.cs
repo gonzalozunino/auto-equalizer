@@ -567,7 +567,7 @@ public partial class MainWindow : FluentWindow
     {
         if (sender is not Button { Tag: string raw } || !double.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out var delta)) return;
         var slider = _sliders[_selectedBand].Slider;
-        slider.Value = Math.Clamp(Math.Round((slider.Value + delta) * 2) / 2, EqPreset.MinGain, EqPreset.MaxGain);
+        slider.Value = Math.Clamp(Math.Round(slider.Value + delta, 1), EqPreset.MinGain, EqPreset.MaxGain);
     }
 
     private void OnSelectedBandZero(object sender, RoutedEventArgs e) => _sliders[_selectedBand].Slider.Value = 0;
@@ -627,7 +627,7 @@ public partial class MainWindow : FluentWindow
     private void UpdateTrackHeight()
     {
         if (EditorPanel.Visibility != Visibility.Visible || EditorContent.DesiredSize.Height == 0) return;
-        var rest = EditorContent.DesiredSize.Height - SliderScale.Height; // Everything but the tracks.
+        var rest = EditorContent.DesiredSize.Height - SliderScale.DesiredSize.Height + SliderScale.Margin.Top + SliderScale.Margin.Bottom; // Everything but the tracks.
         double room;
         if (_isWide == true)
         {

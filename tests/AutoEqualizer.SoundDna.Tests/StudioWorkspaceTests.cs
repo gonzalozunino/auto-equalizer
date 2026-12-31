@@ -497,8 +497,8 @@ public class StudioWorkspaceTests(WpfThread wpf)
         {
             state.Appearance = appearance;
             state.Motion = motion;
-            if (w >= 1280) window.ApplyLayoutMode(w, h, 1.0);
-            else { window.Width = w; window.Height = h; }
+            window.Width = w;
+            window.Height = h;
             await TestDialog.Idle();
             window.UpdateLayout();
 
@@ -574,11 +574,18 @@ public class StudioWorkspaceTests(WpfThread wpf)
         TestDialog.Invoke(window.BandUpButton);
         await TestDialog.Idle();
         Assert.Equal(Visibility.Visible, window.EditorUnsavedBadge.Visibility);
+        Assert.Equal(4.7, state.PreviewGains![0], 3);
+        TestDialog.Invoke(window.BandDownButton);
+        await TestDialog.Idle();
+        Assert.Equal(customFractional, state.PreviewGains!);
+        Assert.Equal(Visibility.Collapsed, window.EditorUnsavedBadge.Visibility);
+        TestDialog.Invoke(window.BandUpButton);
+        await TestDialog.Idle();
 
         TestDialog.Invoke(window.EditorSaveButton);
         await TestDialog.Idle();
         var afterOneEdit = state.Customs.Single(c => c.Name == "Studio Detail").Gains;
-        Assert.Equal(4.5, afterOneEdit[0], 3);
+        Assert.Equal(4.7, afterOneEdit[0], 3);
         for (int i = 1; i < EqBands.Count; i++)
             Assert.Equal(customFractional[i], afterOneEdit[i], 3);
 
