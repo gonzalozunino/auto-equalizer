@@ -123,13 +123,29 @@ that plays A or B, and says which one plays, how far it got and whether the user
   order. If a player can't jump, the music goes on and the window doesn't say "Same sample". `SamplePassage` is
   the app's own four seconds, with Equalizer APO applying both sides: for My Sound if the user chooses it, and for the
   headphone test with nothing playing.
+- **One source.** The passage and what was heard belong to one song in one player, or to the sample. `AppState.MusicSource`
+  tells them apart by player, title, artist and album, and changes last, once per change. The moment something else plays,
+  answering is off, nothing more counts as heard and the player isn't asked to jump. After 0.7 s both sides start over with
+  the new source, which gets its own passage two seconds later, once its position can be trusted. If the same song comes back,
+  after a pause or because the player blinked when it jumped, it keeps what was heard. After a pause the side that was
+  playing starts by itself, and changing sides by itself stays on or off as it was.
+- **On this output.** With Spotify Connect the music can be on another device while Windows still says that it plays here and
+  can jump. So while something is compared, `OutputProbe.FindPlayback` looks twice a second at which apps have an active audio
+  stream on the output. It never looks at how loud they are: a silence in a song isn't another device. If the player has none,
+  the music counts as gone at once and, after the same 0.7 s, both sides lose what was heard, even if the same song comes back.
+  The usual sound returns and the window says where the music is. A comparison that can use the app's own sample goes on with
+  it. A player whose sound belongs to a process with another name can't be told apart, so it works as before, and in a browser
+  any tab that sounds counts as the music.
+- **Late answers.** A jump is only asked for if the player's last word is that it still has that song. If a refusal comes late,
+  it only affects its own passage. A sample that stops sounding doesn't count as heard.
 - **Changing sides.** By itself every four seconds, or by hand. A song that starts during a test isn't repeated until the user
   presses A or B.
 - **A change while it plays,** like another intensity, goes on from the same moment. Both sides must be heard again to answer.
 - **Before answering,** each side must be heard for two seconds. The wait for the player to jump doesn't count.
-- **Loudness.** Both sides play as loud as the quieter one, estimated from the bands measured in that song, so extra bass counts
-  for more in a song with a lot of bass. Without a measurement it uses typical music. The match is calculated, not measured at
-  the ear. No side plays over the preamp it has outside the test, so it doesn't clip.
+- **Loudness.** Both sides play as loud as the quieter one, estimated from what was measured in those four seconds or in that
+  song, so extra bass counts for more in music with a lot of bass. Without a measurement it uses typical music, which is much
+  less exact: see [loudness-matching.md](loudness-matching.md). The match is calculated, not measured at the ear. No side
+  plays over the preamp it has outside the test, so it doesn't clip.
 - **The ear** stops while a passage repeats, because it would count as the song.
 - **Closing** the window, another output or a call puts back what was playing.
 
@@ -170,7 +186,8 @@ The score stays hidden until the end. `BlindRules` decides when that is:
 - **Easing by itself.** Preferring the eased sound unlocks "Ease presets automatically", which stays off until the user turns it
   on. It uses the same rule and limits, says so in the song's view and can be undone for each song. An answer the user gave
   always wins. Any other result in a later test turns it off again.
-- **Headphones.** For one model and amount. It recommends the side that won and unlocks nothing.
+- **Headphones.** For one model and amount. If the preset under them changes, both sides must be heard again. It recommends the
+  side that won and unlocks nothing.
 - **Kept apart.** `blind-tests.json` has only these tests. My Sound's votes and the choices for one song have their own files.
 
 ### Asking about a song

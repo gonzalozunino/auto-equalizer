@@ -36,7 +36,7 @@ The controller suspends regular preset writes during the dialog and changes APO 
 sample. A successful config write cannot verify live APO processing.
 Original and My Sound use a snapshot of the base preset and boost at dialog entry. Original omits any personal
 profile. My Sound adds the candidate at the chosen intensity. Only the louder side gets extra attenuation, estimated from
-the bands measured in that song if there are any.
+what was measured in the passage or the song if there is anything. See [loudness-matching.md](loudness-matching.md).
 Closing restores the latest song's preset with the saved profile, even if the song changed during the dialog.
 
 Profiles live in `sound-profiles/<endpoint GUID>.json` under the app data directory. A successful save
@@ -147,7 +147,8 @@ version is A, B, B, A or the reverse, so always answering the same letter nearly
 
 **Loudness.** Pairs use the pre-amp of `EqPreset`, so A and B have the same estimated loudness. Gains are already in
 tenths of a dB, so `ApoConfig.RenderPreset` only rounds the pre-amp. This is the app's estimate for typical music. While they
-play, the louder one in the song that was measured is lowered too. Neither is a LUFS measurement, and the pre-amp margin is not an absolute guarantee against clipping.
+play, the louder one in the passage or the song that was measured is lowered too, which is much closer
+([measurements](loudness-matching.md)). Neither is a LUFS measurement, and the pre-amp margin is not an absolute guarantee against clipping.
 
 ## Results with simulated listeners
 

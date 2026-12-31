@@ -87,6 +87,7 @@ public partial class ComparisonView
         Votes.Visibility = Voting ? Visibility.Visible : Visibility.Collapsed;
         BetterA.IsEnabled = Same.IsEnabled = BetterB.IsEnabled = player.CanAnswer;
         Say(Tip, player.Failed ? "Couldn’t play it. Check the output in Settings."
+            : player.Paused && player.IsElsewhere ? "The music is playing on another device. Play it on this PC to compare."
             : player.Paused ? "The music is paused. Play it to listen." : Hint());
         Tip.Visibility = Tip.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }

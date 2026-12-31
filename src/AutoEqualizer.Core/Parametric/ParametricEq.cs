@@ -22,7 +22,7 @@ public sealed class ParametricEq
     private static readonly double[] Grid = [.. Enumerable.Range(-17 * 96, 30 * 96 + 1).Select(i => Math.Pow(2, i / 96.0))];
 
     /// <summary>Points per octave band for <see cref="LoudnessEffect"/>. The narrowest filter spans several.</summary>
-    private const int BandPoints = 96;
+    internal const int BandPoints = 96;
 
     /// <summary>What the filters add doesn't depend on the preset, and a glide asks for the peak at every step.</summary>
     private readonly Lazy<Curve[]> _curves;
@@ -143,8 +143,24 @@ public sealed class ParametricEq
         return 10 * Math.Log10(after / before);
     }
 
+    /// <summary>
+    /// How many dB a preset and the filters add to the loudness of music, given how much of its loudness is at each of
+    /// <see cref="LoudnessHz"/>, on any scale.
+    /// </summary>
+    internal static double LoudnessDb(EqPreset preset, ParametricEq? filters, double[] energy)
+    {
+        var curve = filters?._loudnessCurve.Value;
+        double before = 0, after = 0;
+        for (var i = 0; i < energy.Length; i++)
+        {
+            before += energy[i];
+            after += energy[i] * Math.Pow(10, BandsDb(preset, LoudnessPlaces[i]) / 10) * (curve?[i] ?? 1);
+        }
+        return 10 * Math.Log10(after / before);
+    }
+
     /// <summary>The frequencies for the loudness: <see cref="BandPoints"/> across each octave.</summary>
-    private static double LoudnessHz(int point) =>
+    internal static double LoudnessHz(int point) =>
         EqBands.Frequencies[point / BandPoints] * Math.Pow(2, (point % BandPoints + 0.5) / BandPoints - 0.5);
 
     private static readonly (int Band, double Part)[] LoudnessPlaces =

@@ -72,6 +72,7 @@ public class AssistantTests(WpfThread wpf)
 
     private sealed class Stage(FakeVoice voice, List<string> calls)
     {
+        public required AssistantHost Host { get; init; }
         public required AssistantWindow Window { get; init; }
         public FakeVoice Voice => voice;
         public List<string> Calls => calls;
@@ -131,7 +132,7 @@ public class AssistantTests(WpfThread wpf)
         Stage? stage = null;
         var voice = new FakeVoice();
         var calls = new List<string>();
-        var window = new AssistantWindow(new AssistantHost
+        var host = new AssistantHost
         {
             Preset = "Rock",
             Track = "Paper Lanterns",
@@ -143,8 +144,9 @@ public class AssistantTests(WpfThread wpf)
             Compare = (_, after) => { calls.Add(after ? "after" : "before"); return audible; },
             EndCompare = () => calls.Add("end"),
             SetListening = on => { if (stage!.Listening != on) calls.Add(on ? "down" : "up"); stage.Listening = on; },
-        }, voice);
-        stage = new Stage(voice, calls) { Window = window, Music = music };
+        };
+        var window = new AssistantWindow(host, voice);
+        stage = new Stage(voice, calls) { Window = window, Host = host, Music = music };
         Task? running = null;
         window.Loaded += (_, _) => running ??= Drive();
         stage.Closed = window.ShowDialog();
@@ -552,6 +554,42 @@ public class AssistantTests(WpfThread wpf)
             await s.Suggest("More bass");
             Assert.Equal(100, s.Find<Slider>("Strength").Value);
         }, usual: usual, genre: Genre.Pop);
+    });
+
+    [Fact]
+    public Task A_genre_change_keeps_the_active_session_intensity() => WithUsual(async usual =>
+    {
+        Learn(usual, "More bass", 80, Genre.Pop);
+        await Show(async s =>
+        {
+            await Task.Yield();
+            s.Host.Update("Pop", "New track", Rock, Genre.Pop);
+            Assert.Equal(90, s.Find<Slider>("Strength").Value);
+            Assert.Contains("80%", s.Said("UsualText"));
+        }, new SoundSession("More bass", SoundAssistant.Suggest("More bass")!, 0.9), usual: usual);
+    });
+
+    [Theory]
+    [InlineData(false, 80)]
+    [InlineData(true, 45)]
+    public Task A_genre_change_refreshes_the_usual_but_keeps_a_manual_choice(bool manual, int expected) => WithUsual(async usual =>
+    {
+        Learn(usual, "More bass", 60);
+        Learn(usual, "More bass", 80, Genre.Pop);
+        await Show(async s =>
+        {
+            await s.Suggest("More bass");
+            var slider = s.Find<Slider>("Strength");
+            Assert.Equal(60, slider.Value);
+            if (manual) slider.Value = 45;
+            s.Host.Update("Pop", "New track", Rock, Genre.Pop);
+            Assert.Equal(expected, slider.Value);
+            Assert.Contains("80%", s.Said("UsualText"));
+            Assert.Contains("in Pop", s.Said("UsualText"));
+            s.Host.Update("Jazz", "Another track", Rock, Genre.Jazz);
+            Assert.Equal(manual ? 45 : 100, slider.Value);
+            Assert.False(s.Shows("UsualLine"));
+        }, usual: usual);
     });
 
     [Theory]

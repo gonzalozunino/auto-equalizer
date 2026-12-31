@@ -267,6 +267,7 @@ public partial class AssistantWindow
         if (_closed) return;
         ShowBasis();
         if (_suggestion == null) return;
+        if (_usualGenre != _host.Genre) RefreshUsual(_suggestion);
         UpdateCurve();
         _quick.Refresh(); // Nothing of the previous song may stay.
     }

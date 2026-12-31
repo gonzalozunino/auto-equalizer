@@ -575,11 +575,11 @@ public partial class MainWindow : FluentWindow
             host.Update(_state.GenreName, _state.HasTrack ? _state.TrackTitle : null, _controller.SessionBasis(), _controller.GenreInUse);
         void OnOutputChanged(object? source, PropertyChangedEventArgs args)
         {
-            if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) host.OnMusicChanged();
+            if (args.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.MusicElsewhere)) host.OnMusicChanged();
             if (args.PropertyName == nameof(AppState.Output) ||
                 (args.PropertyName == nameof(AppState.InCall) && _state.InCall)) dialog.Close();
             else if (args.PropertyName is nameof(AppState.Ear) or nameof(AppState.Fit) or nameof(AppState.TrackTitle) or nameof(AppState.HasTrack)
-                     or nameof(AppState.GenreName) or nameof(AppState.IsPlaying)) song.OnChanged();
+                     or nameof(AppState.GenreName) or nameof(AppState.IsPlaying) or nameof(AppState.MusicSource)) song.OnChanged();
         }
         _controller.AssistantOpen = true;
         _state.PropertyChanged += OnOutputChanged;
@@ -1214,13 +1214,14 @@ public partial class MainWindow : FluentWindow
         if (_dnaChanges.Cancel()) ApplyDnaControls();
         _controller.RunCalibration(session =>
         {
+            using var watching = _controller.WatchPlayback(); // The first screen offers the song.
             var dialog = new SoundDnaWindow(_state.Output.Name, session.Audition, session.Compare, session.Save,
                 sample => _controller.Compare(needsMusic: true, sample),
-                () => _state is { HasTrack: true, IsPlaying: true } ? (_state.TrackTitle, _state.Artist) : null)
-                { Owner = this };
+                () => _state is { HasTrack: true, IsPlaying: true, MusicElsewhere: false } ? (_state.TrackTitle, _state.Artist) : null,
+                () => _state.MusicElsewhere) { Owner = this };
             void OnMusic(object? source, PropertyChangedEventArgs args)
             {
-                if (args.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) dialog.OnMusicChanged();
+                if (args.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.MusicElsewhere)) dialog.OnMusicChanged();
             }
             session.OutputChanged += dialog.Close;
             _state.PropertyChanged += OnMusic;

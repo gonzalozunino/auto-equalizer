@@ -22,7 +22,8 @@ sent anywhere.
 
 When a default output needs setup and Windows reports playback, AutoEqualizer compares the player
 name with active audio session process names on that output to decide whether to show a warning.
-This check stays on the PC, records no audio and saves no process names.
+While you compare two sounds, it also checks this way that the music plays on this PC and not on another device.
+These checks stay on the PC, record no audio and save no process names.
 
 ## Sound Assistant and the microphone
 
@@ -61,7 +62,8 @@ It pauses during calls, even if **Pause EQ during calls** is off. To notice them
 using a microphone or playing sound, as that option does, without listening to them. The start of a call in the browser
 that plays the music can be measured until that check. A call that you only listen to, without a microphone, isn't detected.
 
-Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent.
+Each piece of sound is added to a few totals and dropped at once. The audio is never saved or sent. How loud each of the ten
+equalizer bands was in the last four seconds is also kept in memory, as numbers, to match the volume of both sides of a comparison.
 
 While **Remember songs on this PC** is on, AutoEqualizer keeps the songs it heard for a minute or more: title, artist, album,
 those totals, the genre, whether you eased the preset and what you changed for that song with Sound Assistant. It keeps up to 2,000 and never sends them. Next time the song

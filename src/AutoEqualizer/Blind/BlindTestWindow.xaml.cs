@@ -35,6 +35,7 @@ public partial class BlindTestWindow
     private string? _problem;
     private BlindAnswer? _justSaved;
     private string _savedFor = "";
+    private double[] _basis = [];
     private bool _answering, _closed;
 
     /// <param name="headphones">The correction to test, or null to test easing the preset.</param>
@@ -61,6 +62,11 @@ public partial class BlindTestWindow
             _state.PropertyChanged += OnStateChanged;
             _player.Changed += ShowRound;
             ThemeManager.Changed += OnThemeChanged;
+            if (TestsHeadphones)
+            {
+                _basis = Basis;
+                _controller.LayersChanged += OnLayersChanged;
+            }
             Refresh(play: true);
         };
     }
@@ -83,9 +89,20 @@ public partial class BlindTestWindow
 
     private void OnStateChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.IsPlaying)) _player.MusicChanged();
-        if (e.PropertyName is nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.Fit)
+        if (e.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.MusicElsewhere)) _player.MusicChanged();
+        if (e.PropertyName is nameof(AppState.MusicSource) or nameof(AppState.TrackTitle) or nameof(AppState.HasTrack) or nameof(AppState.Fit)
             or nameof(AppState.Genre) or nameof(AppState.ActiveCustom) or nameof(AppState.AutoMode) or nameof(AppState.ListenToSongs)) Refresh(play: false);
+    }
+
+    private double[] Basis => [.. _controller.Layers()[^1].After];
+
+    /// <summary>The headphones are heard under the preset in use, so with another one both sides must be heard again.</summary>
+    private void OnLayersChanged(object? sender, EventArgs e)
+    {
+        var basis = Basis;
+        if (_closed || _basis.SequenceEqual(basis)) return;
+        _basis = basis;
+        _player.Refresh();
     }
 
     // ---------- What to show ----------
@@ -140,7 +157,7 @@ public partial class BlindTestWindow
     {
         if (_round is null) return;
         var test = Test;
-        Subject.Text = _headphones is { } setting ? $"Correction for {setting.Correction.Name}{(_state is { HasTrack: true, IsPlaying: true } ? $" · {_state.TrackTitle}" : "")}"
+        Subject.Text = _headphones is { } setting ? $"Correction for {setting.Correction.Name}{(_state is { HasTrack: true, IsPlaying: true, MusicElsewhere: false } ? $" · {_state.TrackTitle}" : "")}"
             : $"{_state.TrackTitle} · {_state.Artist}";
         ShowDots(Dots, test.Done + 1);
         SetText(Counter, $"{(TestsHeadphones ? "Round" : "Song")} {test.Done + 1} · We’ll stop when your preference is clear.");
@@ -309,6 +326,7 @@ public partial class BlindTestWindow
         _state.PropertyChanged -= OnStateChanged;
         _player.Changed -= ShowRound;
         ThemeManager.Changed -= OnThemeChanged;
+        _controller.LayersChanged -= OnLayersChanged;
         _player.Dispose();
         _controller.EndSuggestion();
         if (!TestsHeadphones) _controller.SetTestingEasing(false);

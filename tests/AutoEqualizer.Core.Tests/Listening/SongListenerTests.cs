@@ -41,6 +41,43 @@ public class SongListenerTests
         return listener;
     }
 
+    /// <summary>The two versions of each of My Sound's first rounds, the strongest contrasts in the app.</summary>
+    public static TheoryData<double[], double> FirstRounds()
+    {
+        var data = new TheoryData<double[], double>();
+        foreach (var probe in new double[][] { [5.4, 6, 6, 3, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 4, 6, 4, 2, 0], [0, 0, 0, 0, 0, 0, 0, 3, 6, 5.1] })
+            foreach (var tilt in new[] { -9.0, 0, 9 }) data.Add(probe, tilt);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(FirstRounds))]
+    public void Tells_how_loud_a_change_is_in_the_last_four_seconds(double[] probe, double tilt)
+    {
+        // Bass-heavy, typical and bright music, with the equalizer applied to the sound itself and measured as BS.1770 says.
+        double Song(double hz) => -tilt * Math.Log2(Math.Clamp(hz, 60, 8000) / 700) / 3.5;
+        EqPreset more = EqPreset.Create(Genre.Flat, probe), less = EqPreset.Create(Genre.Flat, [.. probe.Select(p => -p)]);
+        double Real(EqPreset preset) => Hear(Music(5, f => Song(f) + ParametricEq.BandsDb(preset, f), gain: 0.02)).Loudness();
+        var recent = Hear(Music(5, Song, gain: 0.02)).Recent()!;
+        Assert.Equal(Real(more) - Real(less), more.LoudnessWith(null, recent) - less.LoudnessWith(null, recent), 0.5);
+    }
+
+    [Fact]
+    public void Remembers_only_the_last_four_seconds()
+    {
+        var bassy = Music(4.2, f => f < 200 ? 12 : 0);
+        var listener = Hear(Music(3.8));
+        Assert.Null(listener.Recent());
+        for (var i = 0; i < 2; i++) listener.Push(bassy);
+        var expected = Hear(bassy).Recent()!;
+        Assert.All(listener.Recent()!.Zip(expected), pair => Assert.Equal(pair.First, pair.Second, 0.2));
+        listener.Break();
+        Assert.Null(listener.Recent());
+        Assert.True(listener.Seconds > 11); // The totals stay.
+        listener.Push(new float[SongListener.Rate * 2 * 5]);
+        Assert.Null(listener.Recent()); // Silence has no tone.
+    }
+
     [Fact]
     public void Typical_music_reads_as_balanced()
     {
@@ -79,6 +116,33 @@ public class SongListenerTests
         var quiet = Hear(Music(21, gain: 0.0005)).Read()!;
         for (var i = 0; i < 6; i++) Assert.Equal(loud.Zones[i], quiet.Zones[i], 0.01);
         Assert.Equal(loud.PeakOverLoudness, quiet.PeakOverLoudness, 0.01);
+    }
+
+    [Fact]
+    public void Comparison_does_not_mistake_the_slope_inside_an_octave_for_extra_processing()
+    {
+        const double hz = 1350;
+        var preset = EqPreset.Create(Genre.Flat, [0, 0, 0, 0, 0, 0, 6, 0, 0, 0]);
+        var tone = Enumerable.Range(0, SongListener.Rate * 7)
+            .Select(i => (float)(0.05 * Math.Sin(2 * Math.PI * hz * (i / 2) / SongListener.Rate))).ToArray();
+        var input = Hear(tone);
+        Assert.Null(input.Recent());
+        var expected = 6 * Math.Log2(hz / 1000);
+        var output = Hear([.. tone.Select(x => (float)(x * Math.Pow(10, expected / 20)))]);
+        Assert.Equal(expected, output.ComparisonBands()![5] - input.ComparisonBands()![5], 3);
+        Assert.InRange(Math.Abs(output.ComparisonBands()![5] - input.ComparisonBands(preset)![5]), 0, 0.02);
+    }
+
+    [Fact]
+    public void Comparison_ignores_silence_and_normalizes_the_number_of_windows()
+    {
+        Assert.Null(Hear(new float[SongListener.Rate * 2]).ComparisonBands());
+        var excerpt = Music(3.5);
+        var listener = Hear(excerpt);
+        var first = listener.ComparisonBands()!;
+        listener.Break();
+        listener.Push(excerpt);
+        foreach (var (a, b) in first.Zip(listener.ComparisonBands()!)) Assert.Equal(a, b, 6);
     }
 
     [Fact]
