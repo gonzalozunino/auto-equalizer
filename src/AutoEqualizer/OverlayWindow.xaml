@@ -37,6 +37,7 @@
         <Border.ContextMenu>
             <ContextMenu x:Name="Menu">
                 <MenuItem Header="Back to full window" Click="OnExpand" FontWeight="SemiBold" />
+                <MenuItem Header="Open Lounge mode" Click="OnLounge" />
                 <MenuItem x:Name="BypassMenuItem" Header="Bypass EQ (A/B)" IsCheckable="True" Click="OnBypass" />
                 <MenuItem Header="Opacity" x:Name="OpacityMenu" />
                 <MenuItem Header="Click-through (turn off from the tray icon)" Click="OnClickThrough" />

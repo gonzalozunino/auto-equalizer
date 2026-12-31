@@ -10,6 +10,8 @@ public sealed class Settings
     // Empty survives a setup restart before the first window. Null means a pre-tour installation.
     public string? LastTourVersion { get; set; }
     public bool OverlayVisible { get; set; }
+    /// <summary>Distraction-free Listening Room view inside the main window.</summary>
+    public bool LoungeMode { get; set; }
     public double? OverlayLeft { get; set; }
     public double? OverlayTop { get; set; }
     public double OverlayOpacity { get; set; } = 0.5;

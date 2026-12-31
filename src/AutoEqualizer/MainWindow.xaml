@@ -302,7 +302,7 @@
                 </StackPanel>
             </ui:TitleBar.Header>
             <ui:TitleBar.TrailingContent>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel x:Name="StudioToolbar" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
                     <!-- Tier 1: EQ | Original explicitly idempotent segmented selector -->
                     <Border x:Name="BypassButton" Margin="4,0,6,0" VerticalAlignment="Center" CornerRadius="9" Padding="2"
                             Background="{DynamicResource AeCtrlBgBrush}" BorderBrush="{DynamicResource AeLineStrongBrush}" BorderThickness="1"
@@ -378,12 +378,21 @@
                             <TextBlock Text="Assistant" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </ui:Button>
-                    <!-- Tier 3: Secondary ghost icon buttons -->
-                    <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="9,6" CornerRadius="8"
+                    <!-- Tier 3: Secondary ghost icon buttons (Lounge, Overlay, Settings) -->
+                    <ui:Button x:Name="LoungeButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
+                               Foreground="{DynamicResource AeMutedBrush}"
+                               ToolTip="Lounge mode — distraction-free listening view" AutomationProperties.Name="Lounge mode"
+                               Click="OnLounge">
+                        <Path Width="16" Height="14" Stretch="Uniform" StrokeThickness="1.55"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M3,1.5 H17 A1.5,1.5 0 0 1 18.5,3 V13 A1.5,1.5 0 0 1 17,14.5 H3 A1.5,1.5 0 0 1 1.5,13 V3 A1.5,1.5 0 0 1 3,1.5 Z M6.5,5.5 H13.5 M6.5,8.5 H11.5 M6.5,11.5 H13.5" />
+                    </ui:Button>
+                    <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
                                Foreground="{DynamicResource AeMutedBrush}"
                                ToolTip="Compact overlay mode" AutomationProperties.Name="Overlay mode"
                                Icon="{ui:SymbolIcon PictureInPicture24}" Click="OnOverlayMode" />
-                    <ui:Button x:Name="SettingsButton" Appearance="Transparent" BorderThickness="0" Padding="9,6" CornerRadius="8"
+                    <ui:Button x:Name="SettingsButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
                                Foreground="{DynamicResource AeMutedBrush}"
                                ToolTip="Settings" AutomationProperties.Name="Settings"
                                Icon="{ui:SymbolIcon Settings24}" Click="OnSettings" />
@@ -1347,6 +1356,7 @@
                            AutomationProperties.LiveSetting="Polite" />
             </Border>
         </Grid>
+        <controls:LoungeView x:Name="LoungePanel" Grid.Row="1" Visibility="Collapsed" />
         <learning:LearningCard x:Name="PreferenceCard" Grid.Row="2" Margin="20,0,20,16"
                                LayoutTransform="{Binding LayoutTransform, ElementName=Body}" />
         <controls:TourOverlay x:Name="Tour" Grid.RowSpan="3" Visibility="Collapsed" Panel.ZIndex="10" />

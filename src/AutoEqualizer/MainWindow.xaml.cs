@@ -149,6 +149,13 @@ public partial class MainWindow : FluentWindow
         RefreshBypass();
         RefreshOutputSummary();
         RefreshLegendIsolation();
+        LoungePanel.Bind(_state, _controller);
+        LoungePanel.StudioRequested += (_, _) => ExitLounge(focusButton: true);
+        LoungePanel.OverlayRequested += (_, _) => _state.OverlayVisible = true;
+        LoungePanel.SettingsRequested += (_, _) => ShowSettings(refreshOutput: true);
+        LoungePanel.AssistantRequested += (s, _) => OnAssistant(s ?? this, new RoutedEventArgs());
+        LoungePanel.OverrideCallRequested += (_, _) => _controller.OverrideCall();
+        SyncViewMode();
 
         // Text follows Windows' "Text size" setting; wide windows switch to two columns.
         try
@@ -174,6 +181,7 @@ public partial class MainWindow : FluentWindow
     private bool? _isWide;
     private bool? _isCompact;
     private double _scale = 1;
+    private double _loungeScale = 1;
     private Button? _hoveredTile;
 
     private double TextScale()
@@ -198,6 +206,11 @@ public partial class MainWindow : FluentWindow
 
     internal void ApplyLayoutMode(double logicalWidth, double logicalHeight, double text)
     {
+        if (Math.Abs(text - _loungeScale) > 0.001)
+        {
+            _loungeScale = text;
+            LoungePanel.LayoutTransform = text == 1 ? Transform.Identity : new ScaleTransform(text, text);
+        }
         var wide = logicalWidth >= WideWidth;
         double bannerHeight = 0;
         if (ApoBanner.Visibility == Visibility.Visible && Body.Children.Contains(ApoBanner))
@@ -679,6 +692,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
     private void ShowEditorFor(bool genre)
     {
+        if (_state.LoungeMode) _state.LoungeMode = false;
         _hoveredTile = null;
         MainEq.HoverGains = null;
         _controller.Learning.Hide();
@@ -1016,6 +1030,9 @@ public partial class MainWindow : FluentWindow
             case nameof(AppState.SessionGains):
                 UpdateComparison();
                 break;
+            case nameof(AppState.LoungeMode):
+                SyncViewMode();
+                break;
         }
     }
 
@@ -1279,6 +1296,62 @@ public partial class MainWindow : FluentWindow
     }
 
     private void OnOverlayMode(object sender, RoutedEventArgs e) => _state.OverlayVisible = true;
+
+    private void OnLounge(object sender, RoutedEventArgs e) => _state.LoungeMode = true;
+
+    private void ExitLounge(bool focusButton = false)
+    {
+        _state.LoungeMode = false;
+        if (focusButton && IsVisible) LoungeButton.Focus();
+    }
+
+    private void SyncViewMode()
+    {
+        if (_state.LoungeMode)
+        {
+            if (_isEditorOpen) CloseEditor();
+            CloseWhy(browse: false);
+            if (SettingsPanel.Visibility == Visibility.Visible)
+            {
+                SettingsPanel.Visibility = Visibility.Collapsed;
+                if (SetupSlot.Content == ApoBanner)
+                {
+                    SetupSlot.Content = null;
+                    Body.Children.Add(ApoBanner);
+                }
+            }
+            GenreMenu.IsOpen = false;
+            Body.Visibility = Visibility.Collapsed;
+            StudioToolbar.Visibility = Visibility.Collapsed;
+            LoungePanel.Visibility = Visibility.Visible;
+            LoungePanel.RefreshAll();
+            return;
+        }
+
+        LoungePanel.Visibility = Visibility.Collapsed;
+        StudioToolbar.Visibility = Visibility.Visible;
+        if (SettingsPanel.Visibility != Visibility.Visible)
+        {
+            Body.Visibility = Visibility.Visible;
+            BrowsePanel.Visibility = _isEditorOpen || WhyPanel.IsOpen ? Visibility.Collapsed : Visibility.Visible;
+            RefreshApoBanner();
+            UpdateLayoutMode();
+        }
+    }
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Key == System.Windows.Input.Key.Escape
+            && _state.LoungeMode
+            && SettingsPanel.Visibility != Visibility.Visible
+            && !GenreMenu.IsOpen
+            && !Tour.IsVisible)
+        {
+            ExitLounge(focusButton: true);
+            e.Handled = true;
+        }
+    }
 
     // ---------- Genre menu ----------
 
@@ -1618,6 +1691,7 @@ public partial class MainWindow : FluentWindow
         if (_isEditorOpen) CloseEditor();
         CloseWhy();
         BrowsePanel.Visibility = Visibility.Collapsed;
+        LoungePanel.Visibility = Visibility.Collapsed;
         RefreshCalibration();
         if (refreshOutput) _controller.RefreshOutput();
         Body.Visibility = Visibility.Collapsed;
@@ -1642,9 +1716,7 @@ public partial class MainWindow : FluentWindow
             SetupSlot.Content = null;
             Body.Children.Add(ApoBanner);
         }
-        Body.Visibility = Visibility.Visible;
-        BrowsePanel.Visibility = Visibility.Visible;
-        RefreshApoBanner();
+        SyncViewMode();
     }
 
     private void OnClearCache(object sender, RoutedEventArgs e)

@@ -16,6 +16,7 @@ public sealed class AppState : INotifyPropertyChanged
     private Genre _genre = Genre.Flat;
     private string _trackTitle = "Nothing playing";
     private string _artist = "Play a song in Spotify";
+    private string _album = "";
     private bool _isPlaying;
     private string? _musicSource;
     private bool _musicElsewhere;
@@ -23,6 +24,7 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _autoMode = true;
     private string _status = "Ready";
     private bool _overlayVisible;
+    private bool _loungeMode;
     private bool _overlayClickThrough;
     private double _overlayOpacity = 0.5;
     private bool _lowVolumeBoost;
@@ -173,6 +175,9 @@ public sealed class AppState : INotifyPropertyChanged
 
     public string Artist { get => _artist; set => Set(ref _artist, value); }
 
+    /// <summary>Album title reported by the player, or empty when unavailable.</summary>
+    public string Album { get => _album; set => Set(ref _album, value); }
+
     /// <summary>The song's cover as sent by the player, or null to show the note icon.</summary>
     public ImageSource? Cover { get => _cover; set => Set(ref _cover, value); }
 
@@ -305,6 +310,9 @@ public sealed class AppState : INotifyPropertyChanged
 
     /// <summary>Overlay mode: the whole app shrinks to a small always-on-top panel.</summary>
     public bool OverlayVisible { get => _overlayVisible; set => Set(ref _overlayVisible, value); }
+
+    /// <summary>Lounge mode: calm distraction-free listening room view inside the main window.</summary>
+    public bool LoungeMode { get => _loungeMode; set => Set(ref _loungeMode, value); }
 
     /// <summary>When on, the overlay ignores the mouse so it can sit over games or videos.</summary>
     public bool OverlayClickThrough { get => _overlayClickThrough; set => Set(ref _overlayClickThrough, value); }
