@@ -15,8 +15,11 @@ public partial class MainWindow
     {
         // The setup banner takes the same place, and it comes first. The offer waits while a preset is edited: it opens a comparison too.
         var can = _controller.CanCorrectHeadphones;
-        HeadphoneBanner.Visibility = _state.HeadphoneOffer is not null && can && !_state.ApoNeedsAttention && !_isEditorOpen ? Visibility.Visible : Visibility.Collapsed;
+        var bannerVis = _state.HeadphoneOffer is not null && can && !_state.ApoNeedsAttention && !_isEditorOpen ? Visibility.Visible : Visibility.Collapsed;
+        var bannerChanged = HeadphoneBanner.Visibility != bannerVis;
+        HeadphoneBanner.Visibility = bannerVis;
         HeadphoneBannerTitle.Text = $"{_state.HeadphoneOffer?.Name} connected";
+        if (bannerChanged && IsLoaded) UpdateLayoutMode();
 
         var setting = _state.Headphones;
         HeadphonesInfo.Text = setting is null

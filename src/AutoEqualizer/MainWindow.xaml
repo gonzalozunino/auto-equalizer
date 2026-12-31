@@ -303,43 +303,70 @@
             </ui:TitleBar.Header>
             <ui:TitleBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <!-- Tier 1: EQ | Original segmented comparison toggle -->
-                    <Button x:Name="BypassButton" Margin="4,0,6,0" VerticalAlignment="Center" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                            AutomationProperties.Name="Audio processing: EQ active. Switch to Original"
-                            ToolTip="Compare original vs AutoEqualizer" ToolTipService.ShowOnDisabled="True" Click="OnBypass">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Grid>
-                                    <Border x:Name="BypassOuter" CornerRadius="9" Padding="2"
-                                            Background="{DynamicResource AeCtrlBgBrush}"
-                                            BorderBrush="{DynamicResource AeLineStrongBrush}" BorderThickness="1">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <Rectangle x:Name="BypassFocus" RadiusX="9" RadiusY="9" Stroke="{DynamicResource AeAccentBrush}"
-                                               StrokeThickness="2" Opacity="0" IsHitTestVisible="False" />
-                                </Grid>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="BypassOuter" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
-                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="BypassFocus" Property="Opacity" Value="1" /></Trigger>
-                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.52" /></Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
+                    <!-- Tier 1: EQ | Original explicitly idempotent segmented selector -->
+                    <Border x:Name="BypassButton" Margin="4,0,6,0" VerticalAlignment="Center" CornerRadius="9" Padding="2"
+                            Background="{DynamicResource AeCtrlBgBrush}" BorderBrush="{DynamicResource AeLineStrongBrush}" BorderThickness="1"
+                            AutomationProperties.Name="Audio processing: EQ active"
+                            ToolTip="Compare original vs AutoEqualizer" ToolTipService.ShowOnDisabled="True"
+                            PreviewKeyDown="OnBypassKeyDown">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter Property="Opacity" Value="0.52" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <Grid>
                             <Rectangle x:Name="BypassCallOutline" RadiusX="7" RadiusY="7" Stroke="{DynamicResource AeWarnBorderBrush}"
                                        StrokeThickness="1.2" StrokeDashArray="3 2" Visibility="Collapsed" IsHitTestVisible="False" Margin="-2" />
                             <StackPanel Orientation="Horizontal">
-                                <Border x:Name="EqSegment" CornerRadius="7" Padding="9,3" Background="{DynamicResource AeAccentBrush}">
-                                    <TextBlock x:Name="EqSegmentText" Text="EQ" FontSize="12.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AeOnAccentBrush}" VerticalAlignment="Center" />
-                                </Border>
-                                <Border x:Name="OriginalSegment" CornerRadius="7" Padding="9,3" Margin="2,0,0,0" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
-                                    <TextBlock x:Name="OriginalSegmentText" Text="Original" FontSize="12.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AeMutedBrush}" VerticalAlignment="Center" />
-                                </Border>
+                                <Button x:Name="EqSegmentButton" Cursor="Hand" FocusVisualStyle="{x:Null}" Click="OnSelectEq"
+                                        AutomationProperties.Name="EQ audio processing, selected">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid>
+                                                <Border x:Name="Hover" CornerRadius="7" Background="{DynamicResource AeCtrlHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+                                                <ContentPresenter />
+                                                <Rectangle x:Name="Focus" RadiusX="7" RadiusY="7" Stroke="{DynamicResource AeAccentBrush}"
+                                                           StrokeThickness="2" Opacity="0" IsHitTestVisible="False" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1" /></Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Opacity" Value="1" /></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Border x:Name="EqSegment" CornerRadius="7" Padding="9,3" Background="{DynamicResource AeAccentBrush}">
+                                        <TextBlock x:Name="EqSegmentText" Text="EQ" FontSize="12.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AeOnAccentBrush}" VerticalAlignment="Center" />
+                                    </Border>
+                                </Button>
+                                <Button x:Name="OriginalSegmentButton" Margin="2,0,0,0" Cursor="Hand" FocusVisualStyle="{x:Null}" Click="OnSelectOriginal"
+                                        AutomationProperties.Name="Original audio, bypass EQ">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Grid>
+                                                <Border x:Name="Hover" CornerRadius="7" Background="{DynamicResource AeCtrlHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+                                                <ContentPresenter />
+                                                <Rectangle x:Name="Focus" RadiusX="7" RadiusY="7" Stroke="{DynamicResource AeAccentBrush}"
+                                                           StrokeThickness="2" Opacity="0" IsHitTestVisible="False" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1" /></Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Opacity" Value="1" /></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Border x:Name="OriginalSegment" CornerRadius="7" Padding="9,3" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                                        <TextBlock x:Name="OriginalSegmentText" Text="Original" FontSize="12.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AeMutedBrush}" VerticalAlignment="Center" />
+                                    </Border>
+                                </Button>
                             </StackPanel>
                         </Grid>
-                    </Button>
+                    </Border>
                     <!-- Tier 2: Soft-tinted Sound Assistant trigger -->
                     <ui:Button x:Name="AssistantButton" Margin="0,0,6,0" Padding="10,4" VerticalAlignment="Center"
                                Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}"
@@ -583,7 +610,7 @@
             </Border>
 
             <!-- Equalizer APO setup banner -->
-            <Border x:Name="ApoBanner" Grid.Row="1" Margin="0,12,0,0" Padding="16,12" CornerRadius="8"
+            <Border x:Name="ApoBanner" Grid.Row="1" Margin="0,8,0,0" Padding="14,10" CornerRadius="8"
                     Background="{DynamicResource AeWarnSoftBrush}" BorderBrush="{DynamicResource AeWarnBorderBrush}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -603,7 +630,7 @@
             </Border>
 
             <!-- These headphones were recognized -->
-            <Border x:Name="HeadphoneBanner" Grid.Row="1" Margin="0,12,0,0" Padding="16,13" CornerRadius="{DynamicResource AeCardRadius}"
+            <Border x:Name="HeadphoneBanner" Grid.Row="1" Margin="0,8,0,0" Padding="14,10" CornerRadius="{DynamicResource AeCardRadius}"
                     Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}" BorderThickness="1" Visibility="Collapsed">
                 <DockPanel>
                     <Path Data="M5,20 V16 A11,11 0 0 1 27,16 V20 M6,18 H7 A2.5,2.5 0 0 1 9.5,20.5 V25.5 A2.5,2.5 0 0 1 7,28 H6 A2.5,2.5 0 0 1 3.5,25.5 V20.5 A2.5,2.5 0 0 1 6,18 Z M25,18 H26 A2.5,2.5 0 0 1 28.5,20.5 V25.5 A2.5,2.5 0 0 1 26,28 H25 A2.5,2.5 0 0 1 22.5,25.5 V20.5 A2.5,2.5 0 0 1 25,18 Z" Stroke="{DynamicResource AeAccentBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" DockPanel.Dock="Left" Width="24" Height="22.5" Margin="0,0,15,0" VerticalAlignment="Center" />
@@ -729,16 +756,29 @@
             </Border>
 
             <!-- Preset cards -->
-            <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,10,0,0">
-                <DockPanel Margin="0,0,0,6">
-                    <TextBlock DockPanel.Dock="Right" Text="Hover to preview · click to pick" FontSize="13.5" Foreground="{DynamicResource AeMutedBrush}"
-                               VerticalAlignment="Bottom" />
-                    <TextBlock Text="Presets" FontSize="16" FontWeight="SemiBold" />
-                </DockPanel>
-                <UniformGrid x:Name="PresetGrid" Columns="5" />
-                <TextBlock Text="Your presets" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,6" />
-                <UniformGrid x:Name="CustomGrid" Columns="5" />
-            </StackPanel>
+            <ScrollViewer x:Name="BrowsePanel" Grid.Row="3" Margin="0,10,0,0" Focusable="False"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="BrowseContent">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <!-- Room for the scroll bar when contextual banners, extra personal presets, or text scaling require scrolling. -->
+                                <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=BrowsePanel}" Value="Visible">
+                                    <Setter Property="Margin" Value="0,0,12,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock DockPanel.Dock="Right" Text="Hover to preview · click to pick" FontSize="13.5" Foreground="{DynamicResource AeMutedBrush}"
+                                   VerticalAlignment="Bottom" />
+                        <TextBlock Text="Presets" FontSize="16" FontWeight="SemiBold" />
+                    </DockPanel>
+                    <UniformGrid x:Name="PresetGrid" Columns="5" />
+                    <TextBlock Text="Your presets" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,6" />
+                    <UniformGrid x:Name="CustomGrid" Columns="5" />
+                </StackPanel>
+            </ScrollViewer>
 
             <why:WhyPanel x:Name="WhyPanel" Grid.Row="3" Margin="0,10,0,0" Visibility="Collapsed" />
 

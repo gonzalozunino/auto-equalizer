@@ -30,7 +30,7 @@ public partial class MainWindow : FluentWindow
     private static Brush FallbackBg => ThemeManager.FrozenBrush(ThemeManager.Current.WarnSoft);
     private static Brush FallbackColor => ThemeManager.FrozenBrush(ThemeManager.Current.WarnInk);
     private const string NormalHint = "Move each band and watch the curve above. You hear it live. Using one of your presets turns Auto off.";
-    private const string DefaultHint = "Default plays whenever a song has no genre, and Auto stays on. You can change how it sounds, but not rename or delete it.";
+    private const string DefaultHint = "Default plays whenever a song has no genre, and Auto stays as it is. You can change how it sounds, but not rename or delete it.";
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
@@ -80,20 +80,28 @@ public partial class MainWindow : FluentWindow
         PreferenceCard.Model = LearningSection.Model = _controller.Learning;
         UsualSection.Model = _controller.Usual;
         PreferenceCard.IsVisibleChanged += (_, _) =>
+        {
             StatusLine.Visibility = SettingsStatus.Visibility = PreferenceCard.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        Body.SizeChanged += (_, _) => UpdateWhyHeight();
+            Dispatcher.BeginInvoke(UpdateLayoutMode, System.Windows.Threading.DispatcherPriority.Loaded);
+        };
+        PreferenceCard.SizeChanged += (_, _) => UpdateAdaptiveHeights();
+        Body.SizeChanged += (_, _) => UpdateAdaptiveHeights();
+        NowPlayingCard.SizeChanged += (_, _) => UpdateAdaptiveHeights();
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible) StopComparingDraft(); // The overlay took its place.
         };
-        HeadphoneBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded);
-        ApoBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateWhyHeight, System.Windows.Threading.DispatcherPriority.Loaded); // After the new layout.
+        HeadphoneBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateLayoutMode, System.Windows.Threading.DispatcherPriority.Loaded);
+        HeadphoneBanner.SizeChanged += (_, _) => UpdateAdaptiveHeights();
+        ApoBanner.IsVisibleChanged += (_, _) => Dispatcher.BeginInvoke(UpdateLayoutMode, System.Windows.Threading.DispatcherPriority.Loaded); // After the new layout.
+        ApoBanner.SizeChanged += (_, _) => UpdateAdaptiveHeights();
 
         foreach (var genre in GenreInfo.All.Where(g => g != Genre.Flat))
         {
             var (button, curve, badge) = MakeTile(genre.DisplayName(), state.GenrePresets.GainsFor(genre));
             button.Click += (_, _) =>
             {
+                _hoveredTile = null;
                 MainEq.HoverGains = null;
                 _controller.PickGenre(genre);
             };
@@ -166,6 +174,7 @@ public partial class MainWindow : FluentWindow
     private bool? _isWide;
     private bool? _isCompact;
     private double _scale = 1;
+    private Button? _hoveredTile;
 
     private double TextScale()
     {
@@ -190,7 +199,15 @@ public partial class MainWindow : FluentWindow
     internal void ApplyLayoutMode(double logicalWidth, double logicalHeight, double text)
     {
         var wide = logicalWidth >= WideWidth;
-        var compact = !wide && (logicalWidth < 740 || logicalHeight < 680);
+        double bannerHeight = 0;
+        if (ApoBanner.Visibility == Visibility.Visible && Body.Children.Contains(ApoBanner))
+            bannerHeight += ApoBanner.ActualHeight > 0 ? ApoBanner.ActualHeight : 82;
+        if (HeadphoneBanner.Visibility == Visibility.Visible)
+            bannerHeight += HeadphoneBanner.ActualHeight > 0 ? HeadphoneBanner.ActualHeight : 72;
+        double prefHeight = PreferenceCard.IsVisible
+            ? (PreferenceCard.ActualHeight > 0 ? PreferenceCard.ActualHeight : 86) : 0;
+        var effectiveHeight = logicalHeight - (bannerHeight + prefHeight) / text;
+        var compact = !wide && (logicalWidth < 740 || effectiveHeight < 680);
         var scale = text * (wide ? WideTextBoost : 1);
         if (Math.Abs(scale - _scale) > 0.001)
         {
@@ -201,7 +218,7 @@ public partial class MainWindow : FluentWindow
         bool compactChanged = compact != _isCompact;
         if (!wideChanged && !compactChanged)
         {
-            UpdateWhyHeight();
+            UpdateAdaptiveHeights();
             return;
         }
         _isWide = wide;
@@ -216,21 +233,50 @@ public partial class MainWindow : FluentWindow
                 Grid.SetColumn(panel, wide ? 1 : 0);
                 Grid.SetRow(panel, wide ? 0 : 3);
                 Grid.SetRowSpan(panel, wide ? 4 : 1);
-                panel.Margin = wide ? new Thickness(20, 0, 0, 0) : new Thickness(0, 10, 0, 0);
+                panel.Margin = wide ? new Thickness(20, 0, 0, 0) : new Thickness(0, compact ? 8 : 10, 0, 0);
             }
             PresetGrid.Columns = wide ? 2 : 5;
             CustomGrid.Columns = wide ? 2 : 5;
         }
+        else if (!wide)
+        {
+            var top = compact ? 8 : 10;
+            foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, WhyPanel })
+                panel.Margin = new Thickness(0, top, 0, 0);
+        }
 
-        Resources["TileHeight"] = wide ? 112.0 : compact ? 60.0 : 72.0;
+        EqCard.Margin = new Thickness(0, compact ? 8 : 10, 0, 0);
+        Resources["TileHeight"] = wide ? 112.0 : compact ? 58.0 : 72.0;
         Resources["CoverSize"] = compact ? 64.0 : 82.0;
         TrackTitleText.FontSize = compact ? 18.5 : 20.0;
         if (EqCard.Visibility == Visibility.Visible)
             Body.RowDefinitions[2].MinHeight = compact ? CompactCurveMinHeight : CurveMinHeight;
 
         RefreshSelection();
+        UpdateAdaptiveHeights();
+    }
+
+    private void UpdateAdaptiveHeights()
+    {
         UpdateTrackHeight();
+        UpdateBrowseHeight();
         UpdateWhyHeight();
+    }
+
+    /// <summary>Keeps preset cards bounded above the status line, scrolling cleanly when contextual banners or extra personal presets need room.</summary>
+    private void UpdateBrowseHeight()
+    {
+        if (_isWide == true)
+        {
+            BrowsePanel.MaxHeight = double.PositiveInfinity;
+            return;
+        }
+        var free = BodyRoom();
+        if (free <= 0) return;
+        free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
+        var target = Math.Max(140, free - BrowsePanel.Margin.Top);
+        if (double.IsInfinity(BrowsePanel.MaxHeight) || Math.Abs(BrowsePanel.MaxHeight - target) >= 0.5)
+            BrowsePanel.MaxHeight = target;
     }
 
     /// <summary>Keeps the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
@@ -250,10 +296,16 @@ public partial class MainWindow : FluentWindow
     {
         void Show()
         {
-            if (!_isEditorOpen && !WhyPanel.IsOpen && !isSelected())
-                MainEq.HoverGains = gains();
+            if (_isEditorOpen || WhyPanel.IsOpen) return;
+            _hoveredTile = tile;
+            MainEq.HoverGains = isSelected() ? null : gains();
         }
-        void Clear() => MainEq.HoverGains = null;
+        void Clear()
+        {
+            if (!ReferenceEquals(_hoveredTile, tile)) return;
+            _hoveredTile = null;
+            MainEq.HoverGains = null;
+        }
         tile.MouseEnter += (_, _) => Show();
         tile.MouseLeave += (_, _) => Clear();
         tile.GotKeyboardFocus += (_, _) => Show();
@@ -305,12 +357,15 @@ public partial class MainWindow : FluentWindow
 
     private void RebuildCustomTiles()
     {
+        _hoveredTile = null;
+        MainEq.HoverGains = null;
         CustomGrid.Children.Clear();
         foreach (var preset in _state.Customs)
         {
             var (button, curve, badge) = MakeTile(preset.Name, preset.Gains);
             button.Click += (_, _) =>
             {
+                _hoveredTile = null;
                 MainEq.HoverGains = null;
                 _controller.PickCustom(preset);
             };
@@ -357,6 +412,7 @@ public partial class MainWindow : FluentWindow
         CustomGrid.Children.Add(add);
 
         RefreshSelection();
+        if (IsLoaded) UpdateBrowseHeight();
     }
 
     private static Button IconButton(UIElement icon, string label, string foregroundResourceKey)
@@ -451,7 +507,7 @@ public partial class MainWindow : FluentWindow
             slider.PreviewKeyDown += (_, e) => OnBandSliderKeyDown(index, e);
             slider.ValueChanged += (_, e) =>
             {
-                _draft[index] = Math.Round(e.NewValue * 2) / 2;
+                _draft[index] = e.NewValue;
                 ShowValue(value, rail, _draft[index]);
                 if (!_isEditorOpen) return;
                 _selectedBand = index;
@@ -526,7 +582,7 @@ public partial class MainWindow : FluentWindow
         if (_editorDraft is { } draft && !IsNewPreset)
         {
             double saved = draft.Start[_selectedBand];
-            SelectedBandSaved.Text = Math.Abs(current - saved) > 0.01 ? $"Saved {FormatDb(saved)} dB" : "Matches saved";
+            SelectedBandSaved.Text = Math.Abs(current - saved) > 0.001 ? $"Saved {FormatDb(saved)} dB" : "Matches saved";
         }
         else
         {
@@ -534,7 +590,7 @@ public partial class MainWindow : FluentWindow
         }
         BandDownButton.IsEnabled = current > EqPreset.MinGain;
         BandUpButton.IsEnabled = current < EqPreset.MaxGain;
-        BandZeroButton.IsEnabled = Math.Abs(current) > 0.01;
+        BandZeroButton.IsEnabled = Math.Abs(current) > 0.001;
         for (var i = 0; i < _sliders.Count; i++)
         {
             bool active = i == _selectedBand;
@@ -607,8 +663,12 @@ public partial class MainWindow : FluentWindow
     private void LoadSliders(IReadOnlyList<double> start)
     {
         _isEditorOpen = false; // Don't preview while loading values.
-        for (var i = 0; i < EqBands.Count; i++) _sliders[i].Slider.Value = start[i];
-        for (var i = 0; i < EqBands.Count; i++) ShowValue(_sliders[i].Value, _rails[i], _sliders[i].Slider.Value);
+        for (var i = 0; i < EqBands.Count; i++)
+        {
+            _draft[i] = start[i];
+            _sliders[i].Slider.Value = start[i];
+            ShowValue(_sliders[i].Value, _rails[i], _draft[i]);
+        }
         _selectedBand = 0;
         _isEditorOpen = true;
         _state.PreviewGains = _draft.ToArray();
@@ -619,6 +679,7 @@ public partial class MainWindow : FluentWindow
     /// <summary>Genres have no name or delete button to show, and get a reset button instead.</summary>
     private void ShowEditorFor(bool genre)
     {
+        _hoveredTile = null;
         MainEq.HoverGains = null;
         _controller.Learning.Hide();
         AssistantButton.IsEnabled = false;
@@ -646,7 +707,7 @@ public partial class MainWindow : FluentWindow
         _learnOnSave = _controller.BeginLearningEdit(genre, _editorDraft.Start);
         LoadSliders(_editorDraft.Start);
         EditorTitle.Text = $"Edit {genre.DisplayName()}";
-        EditorKindText.Text = "Genre preset · Auto stays on";
+        EditorKindText.Text = "Genre preset · Auto unchanged";
         EditorSaveButton.Content = "Save changes";
         EditorDeleteButton.Visibility = Visibility.Collapsed;
         _editorHint = $"You hear it live. Every {genre.DisplayName()} song uses this sound, and Auto stays as it is.";
@@ -756,7 +817,7 @@ public partial class MainWindow : FluentWindow
 
         var isDefault = preset is { IsDefault: true };
         EditorTitle.Text = preset is null ? "New preset" : isDefault ? "Edit Default" : "Edit preset";
-        EditorKindText.Text = isDefault ? "Default · Auto stays on" : "Personal preset · Auto off";
+        EditorKindText.Text = isDefault ? "Default preset · Auto unchanged" : "Personal preset · Turns Auto off";
         EditorSaveButton.Content = preset is null ? "Save" : "Save changes";
         EditorDeleteButton.Visibility = preset is null || isDefault ? Visibility.Collapsed : Visibility.Visible;
         EditorName.Text = preset?.Name ?? _controller.SuggestName();
@@ -962,7 +1023,9 @@ public partial class MainWindow : FluentWindow
     {
         RefreshHeadphones();
         var showSetup = SettingsPanel.Visibility == Visibility.Visible && _state.Output.NeedsSetup;
-        ApoBanner.Visibility = _state.ApoNeedsAttention || showSetup ? Visibility.Visible : Visibility.Collapsed;
+        var bannerVis = _state.ApoNeedsAttention || showSetup ? Visibility.Visible : Visibility.Collapsed;
+        var bannerChanged = ApoBanner.Visibility != bannerVis;
+        ApoBanner.Visibility = bannerVis;
         ApoActionButton.Visibility = Visibility.Visible;
         switch (_state.ApoState)
         {
@@ -988,6 +1051,7 @@ public partial class MainWindow : FluentWindow
                 ApoActionButton.Content = StorePackage.IsPackaged ? "Set up" : "Allow access";
                 break;
         }
+        if (bannerChanged && IsLoaded) UpdateLayoutMode();
     }
 
     private async void OnApoAction(object sender, RoutedEventArgs e)
@@ -1043,7 +1107,29 @@ public partial class MainWindow : FluentWindow
         else _controller.CheckApo();
     }
 
-    private void OnBypass(object sender, RoutedEventArgs e) => _controller.ToggleBypass();
+    private void OnSelectEq(object sender, RoutedEventArgs e)
+    {
+        if (_state.Bypassed) _controller.SetBypass(false);
+    }
+
+    private void OnSelectOriginal(object sender, RoutedEventArgs e)
+    {
+        if (!_state.Bypassed) _controller.SetBypass(true);
+    }
+
+    private void OnBypassKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Right && EqSegmentButton.IsKeyboardFocused)
+        {
+            OriginalSegmentButton.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == System.Windows.Input.Key.Left && OriginalSegmentButton.IsKeyboardFocused)
+        {
+            EqSegmentButton.Focus();
+            e.Handled = true;
+        }
+    }
 
     private void RefreshBypass()
     {
@@ -1053,12 +1139,16 @@ public partial class MainWindow : FluentWindow
         BypassButton.ToolTip = inCall ? "The equalizer is paused for your call"
             : _state.PreviewGains != null ? "Finish editing the preset to compare"
             : _state.ApoState != ApoState.Ready ? "Set up Equalizer APO to compare"
-            : bypassed ? "Hearing Original (bypassed). Click to restore EQ"
+            : bypassed ? "Hearing Original (bypassed). Select EQ to restore"
             : "Compare original vs AutoEqualizer";
         System.Windows.Automation.AutomationProperties.SetName(BypassButton, inCall
             ? "Audio processing paused for call"
-            : bypassed ? "Audio processing: Original active. Switch to EQ"
-            : "Audio processing: EQ active. Switch to Original");
+            : bypassed ? "Audio processing: Original active"
+            : "Audio processing: EQ active");
+        System.Windows.Automation.AutomationProperties.SetName(EqSegmentButton,
+            !inCall && !bypassed ? "EQ audio processing, selected" : "EQ audio processing");
+        System.Windows.Automation.AutomationProperties.SetName(OriginalSegmentButton,
+            !inCall && bypassed ? "Original audio, selected" : "Original audio, bypass EQ");
         BypassCallOutline.Visibility = inCall ? Visibility.Visible : Visibility.Collapsed;
 
         if (inCall)
@@ -1276,6 +1366,7 @@ public partial class MainWindow : FluentWindow
 
     private void OpenWhy(bool song)
     {
+        _hoveredTile = null;
         MainEq.HoverGains = null;
         MainEq.IsolatedLayer = EqCurveLayer.None;
         RefreshLegendIsolation();
