@@ -251,7 +251,8 @@ static class Program
     // ---------- Helpers ----------
 
     private static Button EditButton(Window window, string preset) =>
-        Descendants<Button>(window).Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == $"Edit {preset}");
+        // A preset can also be in the catalog, which is closed.
+        Descendants<Button>(window).Single(b => b.IsVisible && System.Windows.Automation.AutomationProperties.GetName(b) == $"Edit {preset}");
 
     private sealed class Passage : IPassage
     {

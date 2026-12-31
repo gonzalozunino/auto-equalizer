@@ -1951,7 +1951,20 @@ public partial class MainWindow : FluentWindow
         CacheHint.Text = "Genre cache cleared.";
     }
 
-    private void OnForgetSongs(object sender, RoutedEventArgs e) =>
+    private async void OnForgetSongs(object sender, RoutedEventArgs e)
+    {
+        var box = new Wpf.Ui.Controls.MessageBox
+        {
+            Owner = this,
+            Title = "Forget all songs?",
+            Content = "This deletes what was measured in every song and the changes you accepted for them. This can't be undone.",
+            PrimaryButtonText = "Forget all",
+            CloseButtonText = "Cancel",
+        };
+        if (await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary) ForgetSongs();
+    }
+
+    internal void ForgetSongs() =>
         ForgetSongsHint.Text = _controller.ForgetSongs() ? "Songs and accepted changes forgotten." : "Couldn't delete them. Try again.";
 
     private void OnOpenLink(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)

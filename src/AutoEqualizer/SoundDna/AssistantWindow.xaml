@@ -316,12 +316,13 @@
                             <listening:ComparisonView x:Name="SongSides" Margin="0,12,0,0" />
                             <Border BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0" Margin="0,10,0,0">
                                 <StackPanel>
-                                    <Button x:Name="FiltersToggle" Height="28" HorizontalAlignment="Left" Foreground="{DynamicResource AeAccentBrush}" Cursor="Hand" Click="OnFilters"
+                                    <Button x:Name="FiltersToggle" Height="28" HorizontalAlignment="Left" Foreground="{DynamicResource AeAccentBrush}" Cursor="Hand" FocusVisualStyle="{x:Null}" Click="OnFilters"
                                             AutomationProperties.Name="{Binding Text, ElementName=FiltersToggleText}">
                                         <Button.Template>
                                             <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="0,0,6,0"><ContentPresenter VerticalAlignment="Center" /></Border>
+                                                <Border x:Name="Bd" Background="Transparent" CornerRadius="4" Padding="4,0,6,0" Margin="-6,0,0,0" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter VerticalAlignment="Center" /></Border>
                                                 <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
                                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
                                                     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
                                                 </ControlTemplate.Triggers>

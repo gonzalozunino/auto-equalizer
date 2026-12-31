@@ -701,6 +701,7 @@ public sealed partial class AutoEqController : IDisposable
             _spokenContext = null;
             SyncAudioContext();
             _state.DetectedGenre = null;
+            _state.GenreLookupFailed = false;
             _state.GenreNotFound = true;
             SetStatusUnlessInCall("Online lookup is off: nothing is sent. Auto uses Default for every song.");
             if (_state.AutoMode) FollowDetected();
@@ -749,9 +750,12 @@ public sealed partial class AutoEqController : IDisposable
 
         _spokenContext = null;
         SyncAudioContext();
+        _state.GenreLookupFailed = result.Failed;
         _state.GenreNotFound = result.Genre is null;
         SetStatusUnlessInCall(!_state.AutoMode ? AutoOffStatus : result.Genre is null
-            ? "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
+            ? result.Failed
+                ? "Couldn't reach iTunes to find the genre. Using Default. Auto stays on and tries again on the next song."
+                : "Genre not found on iTunes. Using Default. Auto stays on and switches again on the next song."
             : $"{result.Genre.Value.DisplayName()} ({result.Describe()}){PlusSession}");
         if (_state.AutoMode) FollowDetected();
         SetGenreKnown(true);
@@ -1008,6 +1012,7 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.ActiveCustom):
             case nameof(AppState.DetectedGenre):
             case nameof(AppState.GenreNotFound):
+            case nameof(AppState.GenreLookupFailed):
             case nameof(AppState.GenrePresets):
             case nameof(AppState.SpokenMode):
             case nameof(AppState.SuggestEasing):
@@ -1147,7 +1152,8 @@ public sealed partial class AutoEqController : IDisposable
             if (!_state.AutoMode) return "Picked by you. Auto is off" + edited;
             if (!_state.HasTrack) return "Nothing is playing";
             if (_lookingUp) return "Finding this song's genre…";
-            if (_state.GenreNotFound) return _state.OnlineLookup ? "No genre found on iTunes" : "Online lookup is off";
+            if (_state.GenreNotFound) return !_state.OnlineLookup ? "Online lookup is off"
+                : _state.GenreLookupFailed ? "Couldn't reach iTunes" : "No genre found on iTunes";
             return CurrentChoice switch
             {
                 { Scope: ChoiceScope.Song } => "You chose this genre for the song",

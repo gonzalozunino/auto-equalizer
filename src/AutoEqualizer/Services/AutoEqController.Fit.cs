@@ -147,7 +147,7 @@ public sealed partial class AutoEqController
     private SongFit ComparedFit()
     {
         if (!_state.ListenToSongs || _currentKey is null || !_genreKnown || _state.SpokenMode || _state.Ear.Reading is null) return SongFit.None;
-        if (_state is { GenreNotFound: true, AutoMode: true }) return Suggests ? new SongFit(FitKind.NoGenre) : SongFit.None;
+        if (_state is { GenreNotFound: true, AutoMode: true }) return Suggests ? new SongFit(FitKind.NoGenre) { LookupFailed = _state.GenreLookupFailed } : SongFit.None;
         var genre = _state.Genre;
         if (_state.ActiveCustom is not null || _state.DetectedGenre != genre || GenreRange.For(genre) is null) return SongFit.None;
         if (_judged is null) return Suggests ? new SongFit(FitKind.Early, genre) : SongFit.None;

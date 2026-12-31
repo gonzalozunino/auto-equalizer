@@ -3,8 +3,11 @@ using System.Text.Json;
 
 namespace AutoEqualizer.Core;
 
-/// <summary>The outcome of a genre lookup. <see cref="Genre"/> is null when no source recognised the song.</summary>
-public sealed record GenreResult(Genre? Genre, IReadOnlyList<GenreTag> Tags, bool FromCache = false)
+/// <summary>
+/// The outcome of a genre lookup. <see cref="Genre"/> is null when no source recognised the song, or when one couldn't
+/// be asked: then <see cref="Failed"/> is true and nobody knows whether the song has a genre.
+/// </summary>
+public sealed record GenreResult(Genre? Genre, IReadOnlyList<GenreTag> Tags, bool FromCache = false, bool Failed = false)
 {
     public string Describe() => Tags.Count == 0
         ? "no genre info found"
@@ -47,10 +50,12 @@ public sealed class GenreResolver
 
         var allTags = new List<GenreTag>();
         Genre? genre = null;
+        var failed = false;
         IReadOnlyList<GenreTag> tags = [];
         foreach (var tier in _tiers)
         {
-            tags = await LookUpTierAsync(tier, track, ct);
+            (tags, var tierFailed) = await LookUpTierAsync(tier, track, ct);
+            failed |= tierFailed;
             allTags.AddRange(tags);
             genre = GenreClassifier.Classify(tags);
             if (genre is not null) break;
@@ -63,10 +68,10 @@ public sealed class GenreResolver
             _cache[track.CacheKey] = new CacheEntry(genre.Value, tags.Select(t => t.Name).Distinct().ToList());
             SaveCache();
         }
-        return new GenreResult(genre, tags);
+        return new GenreResult(genre, tags, Failed: failed && genre is null);
     }
 
-    private async Task<IReadOnlyList<GenreTag>> LookUpTierAsync(IReadOnlyList<IGenreSource> tier, TrackInfo track, CancellationToken ct)
+    private async Task<(IReadOnlyList<GenreTag> Tags, bool Failed)> LookUpTierAsync(IReadOnlyList<IGenreSource> tier, TrackInfo track, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(_timeout);
@@ -74,16 +79,16 @@ public sealed class GenreResolver
         {
             try
             {
-                return await source.GetTagsAsync(track, timeout.Token);
+                return (Tags: await source.GetTagsAsync(track, timeout.Token), Failed: false);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 SourceFailed?.Invoke(source.Name, ex);
-                return (IReadOnlyList<GenreTag>)[];
+                return (Tags: (IReadOnlyList<GenreTag>)[], Failed: true);
             }
         }));
         ct.ThrowIfCancellationRequested();
-        return results.SelectMany(r => r).ToList();
+        return (results.SelectMany(r => r.Tags).ToList(), results.Any(r => r.Failed));
     }
 
     /// <summary>Forgets every remembered genre, in memory and on disk.</summary>

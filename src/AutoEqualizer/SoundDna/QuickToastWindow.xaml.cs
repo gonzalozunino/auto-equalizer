@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using AutoEqualizer.Services;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.SoundDna;
 
@@ -14,21 +15,12 @@ internal enum QuickToastKind { Listening, Thinking, Success, BypassOn, BypassOff
 /// </summary>
 public partial class QuickToastWindow : Window
 {
-    private static readonly Brush ListeningBg = Frozen(0x45, 0x3F, 0x7A);
-    private static readonly Brush ListeningBorder = Frozen(0x8C, 0x8C, 0xFF);
-    private static readonly Brush SuccessBg = Frozen(0x34, 0x31, 0x50);
-    private static readonly Brush SuccessBorder = Frozen(0x6A, 0x65, 0xA0);
-    private static readonly Brush AmberBg = Frozen(0x4A, 0x3B, 0x1E);
-    private static readonly Brush AmberBorder = Frozen(0xFF, 0xCF, 0x7A);
-    private static readonly Brush AmberInk = Frozen(0xFF, 0xCF, 0x7A);
-    private static readonly Brush AccentInk = Frozen(0xB4, 0xB4, 0xFF);
-    private static readonly Brush DefaultBorder = Frozen(0x4A, 0x4A, 0x5E);
-
     private readonly DispatcherTimer _hideTimer;
     private bool _closed;
 
     public QuickToastWindow()
     {
+        ThemeManager.EnsureResources();
         InitializeComponent();
         _hideTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
         _hideTimer.Tick += (_, _) => HideToast();
@@ -61,8 +53,8 @@ public partial class QuickToastWindow : Window
         {
             case QuickToastKind.Listening:
                 MicIcon.Visibility = Visibility.Visible;
-                Badge.Background = ListeningBg;
-                Card.BorderBrush = ListeningBorder;
+                Badge.SetResourceReference(BackgroundProperty, "AeAccentSoftHoverBrush");
+                Card.SetResourceReference(BorderBrushProperty, "AeAccentBrush");
                 if (SystemParameters.ClientAreaAnimation)
                 {
                     Badge.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.45, TimeSpan.FromMilliseconds(650))
@@ -74,34 +66,34 @@ public partial class QuickToastWindow : Window
                 break;
             case QuickToastKind.Thinking:
                 MicIcon.Visibility = Visibility.Visible;
-                Badge.Background = SuccessBg;
-                Card.BorderBrush = SuccessBorder;
+                Badge.SetResourceReference(BackgroundProperty, "AeAccentSoftBrush");
+                Card.SetResourceReference(BorderBrushProperty, "AeAccentBorderBrush");
                 break;
             case QuickToastKind.Success:
                 SparkleIcon.Visibility = Visibility.Visible;
-                Badge.Background = SuccessBg;
-                Card.BorderBrush = SuccessBorder;
+                Badge.SetResourceReference(BackgroundProperty, "AeAccentSoftBrush");
+                Card.SetResourceReference(BorderBrushProperty, "AeAccentBorderBrush");
                 break;
             case QuickToastKind.BypassOn:
                 BadgeText.Text = "A/B";
-                BadgeText.Foreground = AmberInk;
+                BadgeText.SetResourceReference(ForegroundProperty, "AeWarnInkBrush");
                 BadgeText.Visibility = Visibility.Visible;
-                Badge.Background = AmberBg;
-                Card.BorderBrush = AmberBorder;
+                Badge.SetResourceReference(BackgroundProperty, "AeWarnSoftBrush");
+                Card.SetResourceReference(BorderBrushProperty, "AeWarnBorderBrush");
                 break;
             case QuickToastKind.BypassOff:
                 BadgeText.Text = "A/B";
-                BadgeText.Foreground = AccentInk;
+                BadgeText.SetResourceReference(ForegroundProperty, "AeAccentBrush");
                 BadgeText.Visibility = Visibility.Visible;
-                Badge.Background = SuccessBg;
-                Card.BorderBrush = SuccessBorder;
+                Badge.SetResourceReference(BackgroundProperty, "AeAccentSoftBrush");
+                Card.SetResourceReference(BorderBrushProperty, "AeAccentBorderBrush");
                 break;
             case QuickToastKind.Warning:
                 BadgeText.Text = "!";
-                BadgeText.Foreground = AmberInk;
+                BadgeText.SetResourceReference(ForegroundProperty, "AeWarnInkBrush");
                 BadgeText.Visibility = Visibility.Visible;
-                Badge.Background = AmberBg;
-                Card.BorderBrush = DefaultBorder;
+                Badge.SetResourceReference(BackgroundProperty, "AeWarnSoftBrush");
+                Card.SetResourceReference(BorderBrushProperty, "AeLineStrongBrush");
                 break;
         }
 
@@ -135,12 +127,5 @@ public partial class QuickToastWindow : Window
         _closed = true;
         _hideTimer.Stop();
         base.OnClosed(e);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

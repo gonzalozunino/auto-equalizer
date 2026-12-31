@@ -6,8 +6,7 @@
         Title="AutoEqualizer overlay"
         Width="340" Height="156"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource AeInkBrush}"
-        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
-        Opacity="{Binding OverlayOpacity}">
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="OverlayButton" TargetType="Button">
@@ -15,25 +14,24 @@
             <Setter Property="Height" Value="30" />
             <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="6" Background="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="Bd" CornerRadius="6" Background="Transparent" BorderThickness="2" BorderBrush="Transparent">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
     </Window.Resources>
-    <Border Margin="8" CornerRadius="14" Padding="14,8,8,10" BorderThickness="1"
-            BorderBrush="{DynamicResource AeLineStrongBrush}" Background="{DynamicResource AeSurfaceBrush}">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.38" />
-        </Border.Effect>
+    <Border Margin="8" CornerRadius="14" Background="Transparent">
         <Border.ContextMenu>
             <ContextMenu x:Name="Menu">
                 <MenuItem Header="Back to full window" Click="OnExpand" FontWeight="SemiBold" />
@@ -47,12 +45,33 @@
             </ContextMenu>
         </Border.ContextMenu>
         <Grid>
+            <!-- The panel and the curve are see-through. The text stays solid, and the strips behind it keep it readable over any window. -->
+            <Border x:Name="Panel" CornerRadius="14" BorderThickness="1" Opacity="{Binding OverlayOpacity}"
+                    BorderBrush="{DynamicResource AeLineStrongBrush}" Background="{DynamicResource AeSurfaceBrush}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.38" />
+                </Border.Effect>
+            </Border>
+            <Grid Opacity="{Binding OverlayOpacity}">
+                <controls:MusicGlow Margin="5,3,3,3" />
+            </Grid>
+            <Border x:Name="TextBacking" Margin="1" CornerRadius="13" Background="{DynamicResource AeSurfaceBrush}"
+                    Opacity="{Binding OverlayTextBacking}" IsHitTestVisible="False">
+                <Border.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="Black" Offset="0.26" />
+                        <GradientStop Color="Transparent" Offset="0.4" />
+                        <GradientStop Color="Transparent" Offset="0.62" />
+                        <GradientStop Color="Black" Offset="0.76" />
+                    </LinearGradientBrush>
+                </Border.OpacityMask>
+            </Border>
+        <Grid Margin="15,9,9,11">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <controls:MusicGlow Grid.RowSpan="3" Margin="-10,-6,-6,-8" />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -80,13 +99,18 @@
                           StrokeThickness="1.3" Width="10" Height="10" Stretch="Uniform" />
                 </Button>
             </Grid>
-            <controls:EqVisualizer x:Name="OverlayEq" Ribbon="True" Grid.Row="1" Margin="0,4,6,0" ShowLabels="False"
-                                   Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
+            <Grid Grid.Row="1" Margin="0,4,6,0" Opacity="{Binding OverlayOpacity}">
+                <controls:EqVisualizer x:Name="OverlayEq" Ribbon="True" ShowLabels="False"
+                                       Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
+            </Grid>
             <DockPanel Grid.Row="2" Margin="0,2,6,0">
-                <Button DockPanel.Dock="Right" Click="OnQuickBypass" IsEnabled="{Binding CanBypass}"
-                        Padding="6,1" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource AeAccentBrush}">
+                <Button x:Name="QuickBypassButton" DockPanel.Dock="Right" Click="OnQuickBypass" IsEnabled="{Binding CanBypass}">
                     <Button.Style>
-                        <Style TargetType="Button">
+                        <Style TargetType="Button" BasedOn="{StaticResource OverlayButton}">
+                            <Setter Property="Width" Value="NaN"/>
+                            <Setter Property="Height" Value="NaN"/>
+                            <Setter Property="Padding" Value="4,0"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AeAccentBrush}"/>
                             <Setter Property="Content" Value="Original"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding HearingBypass}" Value="True">
@@ -143,6 +167,7 @@
             </DockPanel>
                 </Grid>
             </DockPanel>
+        </Grid>
         </Grid>
     </Border>
 </Window>

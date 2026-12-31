@@ -53,6 +53,31 @@ public class ThemePaletteTests
         }
     }
 
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(0.5)]
+    [InlineData(0.9)]
+    [InlineData(1)]
+    public void Overlay_text_is_readable_over_any_window(double opacity)
+    {
+        var seeds = new List<AlbumColorSeed?> { null, AlbumColorSeed.Neutral };
+        for (int hue = 0; hue < 360; hue += 10) seeds.Add(new AlbumColorSeed(hue, 0.15, false));
+        var solid = 1 - (1 - opacity) * (1 - OverlayText.Backing(opacity));
+
+        foreach (var theme in Enum.GetValues<VisualTheme>())
+        foreach (var isDark in new[] { true, false })
+        foreach (var seed in seeds)
+        foreach (byte behind in new byte[] { 0, 255 })
+        {
+            var p = ThemePalette.Resolve(theme, isDark, seed is not null, seed);
+            byte Over(byte c) => (byte)Math.Round(c * solid + behind * (1 - solid));
+            var seen = new RgbColor(Over(p.Surface.R), Over(p.Surface.G), Over(p.Surface.B));
+            foreach (var (name, color) in new[] { ("Ink", p.Ink), ("Muted", p.Muted), ("Accent", p.Accent), ("WarnInk", p.WarnInk) })
+                Assert.True(ColorContrast.Ratio(color, seen) >= 4.5,
+                    $"{theme}/dark={isDark}/seed={seed}/behind={behind}: {name} {ColorContrast.Ratio(color, seen):0.00}");
+        }
+    }
+
     [Fact]
     public void Album_tint_off_ignores_cover_seed()
     {

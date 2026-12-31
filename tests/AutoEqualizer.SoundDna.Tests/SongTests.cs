@@ -457,7 +457,15 @@ public class SongTests(WpfThread wpf)
         controller.ChooseGenre(Genre.Rock, ChoiceScope.Song);
         Assert.NotNull(state.Easing);
 
+        // It asks first, and closing the question keeps everything.
         window.ForgetSongsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await TestDialog.Until(() => window.OwnedWindows.OfType<Wpf.Ui.Controls.MessageBox>().Any(box => box.IsLoaded), "the question");
+        window.OwnedWindows.OfType<Wpf.Ui.Controls.MessageBox>().Single().Close();
+        await TestDialog.Idle();
+        Assert.True(state.HasRememberedSongs);
+        Assert.NotNull(state.Easing);
+
+        window.ForgetSongs();
         Assert.Equal(0, state.RememberedSongs);
         Assert.False(state.HasRememberedSongs);
         Assert.Null(state.Easing);

@@ -32,6 +32,9 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     /// <summary>The user chose it in a blind test that isn't over, so nothing may tell which one it was.</summary>
     public bool Blind { get; init; }
 
+    /// <summary>With <see cref="FitKind.NoGenre"/>: iTunes couldn't be asked.</summary>
+    public bool LookupFailed { get; init; }
+
     public static SongFit None { get; } = new(FitKind.None);
 
     /// <summary>Compares a reading that is long enough.</summary>
@@ -53,7 +56,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     public IReadOnlyList<(double Low, double High)>? Ranges =>
         Kind is FitKind.Fits or FitKind.Offer or FitKind.Eased or FitKind.Kept or FitKind.Changed ? GenreRange.For(Genre) : null;
 
-    public bool SameAs(SongFit other) => Kind == other.Kind && Genre == other.Genre && Unusual == other.Unusual && Fix == other.Fix && Auto == other.Auto && Blind == other.Blind &&
+    public bool SameAs(SongFit other) => Kind == other.Kind && Genre == other.Genre && Unusual == other.Unusual && Fix == other.Fix && Auto == other.Auto && Blind == other.Blind && LookupFailed == other.LookupFailed &&
         (Ease is null ? other.Ease is null : other.Ease is not null && Ease.Cuts.SequenceEqual(other.Ease.Cuts) &&
             Ease.Added.SequenceEqual(other.Ease.Added) && Ease.Change.SequenceEqual(other.Ease.Change));
 
@@ -72,6 +75,7 @@ public sealed record SongFit(FitKind Kind, Genre Genre = Genre.Flat, PresetEase?
     {
         _ when Blind => "Your blind pick is on for this song",
         FitKind.Early => $"Comparing with {Songs}…",
+        FitKind.NoGenre when LookupFailed => "Couldn't reach iTunes to find the genre",
         FitKind.NoGenre => "No genre found for this song",
         FitKind.Fits when Unusual => $"The {Preset} preset fits this song",
         FitKind.Fits => $"In the usual range for {Songs}",

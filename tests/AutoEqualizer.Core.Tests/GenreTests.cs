@@ -128,6 +128,20 @@ public class ResolverTests
 
         Assert.Equal(Genre.Latin, result.Genre);
         Assert.Equal(["Broken"], failures);
+        Assert.False(result.Failed);
+    }
+
+    [Fact]
+    public async Task TellsAFailedLookupFromASongWithoutGenre()
+    {
+        var track = new TrackInfo("Low Tide", "Marlow Kane");
+        var offline = await new GenreResolver([new FailingSource()]).ResolveAsync(track);
+        Assert.Null(offline.Genre);
+        Assert.True(offline.Failed);
+
+        var unknown = await new GenreResolver([new StubSource("A", _ => [])]).ResolveAsync(track);
+        Assert.Null(unknown.Genre);
+        Assert.False(unknown.Failed);
     }
 
     [Fact]
