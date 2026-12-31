@@ -6,43 +6,37 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using AutoEqualizer.Core;
 using AutoEqualizer.Core.Listening;
+using AutoEqualizer.Core.Themes;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Controls;
 
 /// <summary>
-/// Draws a 10-band EQ as glowing bars plus a smooth curve, and animates between presets.
-/// While <see cref="IsLive"/> is set the bars move slightly so the display feels alive.
+/// Draws a 10-band EQ as bars plus a smooth curve, and animates between presets.
+/// Respects <see cref="ThemeManager.Current"/> colors and <see cref="ThemeManager.CurrentMotion"/>.
 /// </summary>
 public sealed class EqVisualizer : FrameworkElement
 {
-    private static readonly Color[] Palette =
-    [
-        Color.FromRgb(0x60, 0xCD, 0xFF),
-        Color.FromRgb(0x8C, 0x8C, 0xFF),
-        Color.FromRgb(0xE6, 0x6E, 0xDC),
-    ];
-
-    internal static readonly Brush CurveBrush = Freeze(new LinearGradientBrush(
-        new GradientStopCollection(Palette.Select((c, i) => new GradientStop(c, i / (double)(Palette.Length - 1)))),
-        new Point(0, 0), new Point(1, 0)));
-
-    private static readonly Pen CurvePen = Freeze(new Pen(CurveBrush, 2.5) { LineJoin = PenLineJoin.Round });
-    private static readonly Pen GlowPen = Freeze(new Pen(CurveBrush, 9) { LineJoin = PenLineJoin.Round });
-    // A big EQ (maximized window) gets a bolder curve so it doesn't look thin next to the bars.
-    private static readonly Pen BigCurvePen = Freeze(new Pen(CurveBrush, 3.5) { LineJoin = PenLineJoin.Round });
-    private static readonly Pen BigGlowPen = Freeze(new Pen(CurveBrush, 12) { LineJoin = PenLineJoin.Round });
-    private static readonly Pen ZeroPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1)
-        { DashStyle = new DashStyle([4, 4], 0) });
-    private static readonly Pen GridPen = Freeze(new Pen(new SolidColorBrush(Color.FromArgb(28, 255, 255, 255)), 1));
-    private static readonly Pen PresetPen = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(193, 190, 205)), 2)
-        { DashStyle = new DashStyle([3, 2], 0) });
-    private static readonly Brush LabelBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xCF, 0xCF, 0xD8)));
-    private static readonly Brush ZoneBrush = Freeze(new SolidColorBrush(Color.FromArgb(41, 0x8C, 0x8C, 0xFF)));
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
+
+    internal static Brush CurveBrush => MakeCurveBrush(ThemeManager.Current);
 
     private readonly double[] _display = new double[EqBands.Count];
     private readonly double[] _target = new double[EqBands.Count];
-    private readonly Brush[] _barBrushes;
+    private Brush[] _barBrushes = [];
+    private Brush _curveBrush = Brushes.Transparent;
+    private Pen _curvePen = null!;
+    private Pen _glowPen = null!;
+    private Pen _bigCurvePen = null!;
+    private Pen _bigGlowPen = null!;
+    private Pen _zeroPen = null!;
+    private Pen _gridPen = null!;
+    private Pen _presetPen = null!;
+    private Brush _labelBrush = Brushes.Transparent;
+    private Brush _zoneBrush = Brushes.Transparent;
+    private Brush _dotFill = Brushes.Transparent;
+    private Pen _dotStroke = null!;
+    private bool _themeSubscribed;
     private bool _animating;
     private TimeSpan _lastFrame;
     private double _phase;
@@ -132,10 +126,11 @@ public sealed class EqVisualizer : FrameworkElement
         _display.CopyTo(_fromDisplay, 0);
         _before.CopyTo(_fromBefore, 0);
         _moveStart = null;
-        _moveTime = Why.WhyPanel.Animates() && IsLoaded ? time : TimeSpan.Zero;
+        _moveTime = Why.WhyPanel.Animates() && ThemeManager.CurrentMotion.AllowsCurveTransitions && CanAnimate ? time : TimeSpan.Zero;
         if (_moveTime > TimeSpan.Zero)
         {
             _animating = true;
+            _lastFrame = TimeSpan.Zero;
             CompositionTarget.Rendering += OnFrame;
         }
         else Move(1);
@@ -155,20 +150,39 @@ public sealed class EqVisualizer : FrameworkElement
     /// <summary>Shows two curves with their values, without the live animation.</summary>
     private bool Compares => _outputGains != null || _change != null;
 
+    private bool CanAnimate => IsLoaded && IsVisible && _hostWindow?.WindowState != WindowState.Minimized;
+
+    private Window? _hostWindow;
+
     public EqVisualizer()
     {
-        _barBrushes = Enumerable.Range(0, EqBands.Count).Select(i =>
+        RebuildVisuals();
+        IsVisibleChanged += (_, _) =>
         {
-            var c = ColorAt(i / (double)(EqBands.Count - 1));
-            return (Brush)Freeze(new LinearGradientBrush(
-                Color.FromArgb(170, c.R, c.G, c.B), Color.FromArgb(40, c.R, c.G, c.B), 90));
-        }).ToArray();
+            if (!IsVisible) PauseAndSettle();
+            else EnsureAnimation();
+        };
         Unloaded += (_, _) =>
         {
-            StopAnimation();
-            if (_change != null) Move(1); // Don't stay halfway.
+            PauseAndSettle();
+            DetachHostWindow();
+            if (_themeSubscribed)
+            {
+                _themeSubscribed = false;
+                ThemeManager.Changed -= OnThemeChanged;
+            }
         };
-        Loaded += (_, _) => EnsureAnimation();
+        Loaded += (_, _) =>
+        {
+            AttachHostWindow();
+            if (!_themeSubscribed)
+            {
+                _themeSubscribed = true;
+                ThemeManager.Changed += OnThemeChanged;
+            }
+            RebuildVisuals();
+            EnsureAnimation();
+        };
         ToolTipService.SetInitialShowDelay(this, 100);
         ToolTipService.SetShowDuration(this, 60000);
         MouseMove += (_, e) =>
@@ -182,6 +196,89 @@ public sealed class EqVisualizer : FrameworkElement
         MouseLeave += (_, _) => { if (!IsKeyboardFocused) SelectBand(-1); };
         GotKeyboardFocus += (_, _) => SelectBand(Math.Max(0, _band));
         LostKeyboardFocus += (_, _) => SelectBand(-1);
+    }
+
+    private void AttachHostWindow()
+    {
+        DetachHostWindow();
+        _hostWindow = Window.GetWindow(this);
+        if (_hostWindow is not null) _hostWindow.StateChanged += OnHostWindowStateChanged;
+    }
+
+    private void DetachHostWindow()
+    {
+        if (_hostWindow is null) return;
+        _hostWindow.StateChanged -= OnHostWindowStateChanged;
+        _hostWindow = null;
+    }
+
+    private void OnHostWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (_hostWindow?.WindowState == WindowState.Minimized) PauseAndSettle();
+        else EnsureAnimation();
+    }
+
+    private void PauseAndSettle()
+    {
+        StopAnimation();
+        if (_change != null)
+        {
+            Move(1);
+        }
+        else if (_outputGains is { } output)
+        {
+            for (var i = 0; i < _display.Length; i++)
+                _display[i] = i < output.Count ? output[i] : 0;
+        }
+        else if (!IsSettled())
+        {
+            Array.Copy(_target, _display, _display.Length);
+        }
+        InvalidateVisual();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        RebuildVisuals();
+        if (!CanAnimate || !ThemeManager.CurrentMotion.AllowsCurveTransitions)
+        {
+            PauseAndSettle();
+        }
+        else if (!ThemeManager.CurrentMotion.AllowsLiveVisualizer && !Compares && IsSettled())
+        {
+            StopAnimation();
+        }
+        else if (_change == null)
+        {
+            EnsureAnimation();
+        }
+        InvalidateVisual();
+    }
+
+    private void RebuildVisuals()
+    {
+        var p = ThemeManager.Current;
+        _curveBrush = MakeCurveBrush(p);
+        _curvePen = Freeze(new Pen(_curveBrush, 2.5) { LineJoin = PenLineJoin.Round });
+        _glowPen = Freeze(new Pen(_curveBrush, 9) { LineJoin = PenLineJoin.Round });
+        _bigCurvePen = Freeze(new Pen(_curveBrush, 3.5) { LineJoin = PenLineJoin.Round });
+        _bigGlowPen = Freeze(new Pen(_curveBrush, 12) { LineJoin = PenLineJoin.Round });
+        _zeroPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.GridMajor), 1) { DashStyle = new DashStyle([4, 4], 0) });
+        _gridPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.GridMinor), 1));
+        _presetPen = Freeze(new Pen(ThemeManager.FrozenBrush(p.Muted), 2) { DashStyle = new DashStyle([3, 2], 0) });
+        _labelBrush = ThemeManager.FrozenBrush(p.Muted);
+        _zoneBrush = ThemeManager.FrozenBrush(p.AccentSoft);
+        _dotFill = ThemeManager.FrozenBrush(p.Surface);
+        _dotStroke = Freeze(new Pen(ThemeManager.FrozenBrush(p.Accent), 2));
+
+        byte topAlpha = p.IsDark ? (byte)155 : (byte)130;
+        byte botAlpha = p.IsDark ? (byte)32 : (byte)22;
+        _barBrushes = Enumerable.Range(0, EqBands.Count).Select(i =>
+        {
+            var c = ColorAt(i / (double)(EqBands.Count - 1), p);
+            return (Brush)Freeze(new LinearGradientBrush(
+                Color.FromArgb(topAlpha, c.R, c.G, c.B), Color.FromArgb(botAlpha, c.R, c.G, c.B), 90));
+        }).ToArray();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -239,18 +336,62 @@ public sealed class EqVisualizer : FrameworkElement
         set => SetValue(IsLiveProperty, value);
     }
 
+    /// <summary>Exposed for UI tests verifying zero idle GPU callbacks under Reduced/Off motion.</summary>
+    internal bool IsAnimatingForTesting => _animating;
+
+    /// <summary>Exposed for UI tests verifying transitions settle to their target instead of freezing.</summary>
+    internal double[] DisplayGainsForTesting => [.. _display];
+
+    private bool IsSettled()
+    {
+        for (var i = 0; i < _display.Length; i++)
+            if (Math.Abs(_target[i] - _display[i]) > 0.01) return false;
+        return true;
+    }
+
     private void OnGainsChanged()
     {
         var gains = Gains;
         for (var i = 0; i < _target.Length; i++)
             _target[i] = gains is not null && i < gains.Count ? gains[i] : 0;
         if (OutputGains != null) SelectBand(_band);
+        if (!ThemeManager.CurrentMotion.AllowsCurveTransitions && !Compares)
+        {
+            Array.Copy(_target, _display, _display.Length);
+            StopAnimation();
+            InvalidateVisual();
+            return;
+        }
         EnsureAnimation();
     }
 
     private void EnsureAnimation()
     {
-        if (_animating || !IsLoaded || Compares) return;
+        if (!IsLoaded)
+        {
+            StopAnimation();
+            return;
+        }
+        if (!IsVisible || _hostWindow?.WindowState == WindowState.Minimized)
+        {
+            PauseAndSettle();
+            return;
+        }
+        if (Compares)
+        {
+            if (_change == null) StopAnimation();
+            return;
+        }
+        bool liveWobble = IsLive && ThemeManager.CurrentMotion.AllowsLiveVisualizer;
+        bool needsTransition = !IsSettled() && ThemeManager.CurrentMotion.AllowsCurveTransitions;
+        if (!liveWobble && !needsTransition)
+        {
+            if (!IsSettled()) Array.Copy(_target, _display, _display.Length);
+            StopAnimation();
+            InvalidateVisual();
+            return;
+        }
+        if (_animating) return;
         _animating = true;
         _lastFrame = TimeSpan.Zero;
         CompositionTarget.Rendering += OnFrame;
@@ -265,6 +406,11 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void OnFrame(object? sender, EventArgs e)
     {
+        if (!CanAnimate)
+        {
+            PauseAndSettle();
+            return;
+        }
         var now = ((RenderingEventArgs)e).RenderingTime;
         var dt = _lastFrame == TimeSpan.Zero ? 1 / 60.0 : Math.Min((now - _lastFrame).TotalSeconds, 0.1);
         if (now == _lastFrame) return;
@@ -291,7 +437,7 @@ public sealed class EqVisualizer : FrameworkElement
 
         _phase += dt;
         InvalidateVisual();
-        if (settled && !IsLive) StopAnimation();
+        if (settled && !(IsLive && ThemeManager.CurrentMotion.AllowsLiveVisualizer)) StopAnimation();
     }
 
     private Rect Plot()
@@ -309,6 +455,7 @@ public sealed class EqVisualizer : FrameworkElement
         var h = ActualHeight;
         if (w < 20 || h < 20) return;
 
+        var p = ThemeManager.Current;
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var labels = ShowLabels;
         var big = h >= 400;
@@ -328,17 +475,17 @@ public sealed class EqVisualizer : FrameworkElement
         if (song && _change!.Zone >= 0)
         {
             var zone = SongZone.All[_change.Zone];
-            dc.DrawRoundedRectangle(ZoneBrush, null, new Rect(X(zone.From), plot.Top, X(zone.To) - X(zone.From), plot.Height), 6, 6);
+            dc.DrawRoundedRectangle(_zoneBrush, null, new Rect(X(zone.From), plot.Top, X(zone.To) - X(zone.From), plot.Height), 6, 6);
         }
 
         // Grid
         foreach (var g in new[] { -range, -range / 2, range / 2, range })
         {
             if (plot.Height < 85 && Math.Abs(g) < range) continue;
-            dc.DrawLine(GridPen, new Point(plot.Left, Y(g)), new Point(plot.Right, Y(g)));
+            dc.DrawLine(_gridPen, new Point(plot.Left, Y(g)), new Point(plot.Right, Y(g)));
             if (labels) DrawText(dc, $"{g:+0;-0}", new Point(2, Y(g) - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
         }
-        dc.DrawLine(ZeroPen, new Point(plot.Left, zeroY), new Point(plot.Right, zeroY));
+        dc.DrawLine(_zeroPen, new Point(plot.Left, zeroY), new Point(plot.Right, zeroY));
         if (labels) DrawText(dc, "0 dB", new Point(2, zeroY - labelSize * 0.7), dpi, TextAlignment.Left, labelSize);
 
         // Bars
@@ -347,9 +494,10 @@ public sealed class EqVisualizer : FrameworkElement
         // Bars stop growing past 64 px, so a maximized window shows an EQ, not ten blocks.
         var barW = Math.Clamp(slot * 0.44, 3, 64);
         var points = new Point[n];
+        bool liveWobble = IsLive && !compare && ThemeManager.CurrentMotion.AllowsLiveVisualizer;
         for (var i = 0; i < n; i++)
         {
-            var wobble = IsLive && !compare ? 0.55 * Math.Sin(_phase * (2.1 + i * 0.37) + i * 1.3) : 0;
+            var wobble = liveWobble ? 0.55 * Math.Sin(_phase * (2.1 + i * 0.37) + i * 1.3) : 0;
             var gain = _display[i] + wobble;
             var cx = plot.Left + slot * (i + 0.5);
             var y = Y(gain);
@@ -359,13 +507,13 @@ public sealed class EqVisualizer : FrameworkElement
             if (!compare)
                 dc.DrawRoundedRectangle(_barBrushes[i], null, new Rect(cx - barW / 2, top, barW, height), barW / 3, barW / 3);
             if (compare && i == _band)
-                dc.DrawLine(PresetPen, new Point(cx, plot.Top), new Point(cx, plot.Bottom));
+                dc.DrawLine(_presetPen, new Point(cx, plot.Top), new Point(cx, plot.Bottom));
             if (labels && !song)
                 DrawText(dc, EqBands.Label(EqBands.Frequencies[i]), new Point(cx, plot.Bottom + 8), dpi, TextAlignment.Center, labelSize);
             if (compare && !song && h >= 104)
                 DrawText(dc, Db(_change is { ShowChange: true } ? _change.After[i] - _change.Before[i] : _change?.After[i] ?? gain),
                     new Point(cx, plot.Bottom + 28), dpi, TextAlignment.Center, labelSize,
-                    Freeze(new SolidColorBrush(ColorAt(i / (double)(n - 1)))));
+                    Freeze(new SolidColorBrush(ColorAt(i / (double)(n - 1), p))));
         }
         if (labels && h >= 104 && _change is { ShowChange: true })
             DrawText(dc, "Change", new Point(2, plot.Bottom + 28), dpi, TextAlignment.Left, Math.Min(labelSize, 14));
@@ -376,48 +524,55 @@ public sealed class EqVisualizer : FrameworkElement
 
         if (compare)
         {
-            var from = points.Select((p, i) => new Point(p.X, Y(dashed[i]))).ToArray();
+            var from = points.Select((pt, i) => new Point(pt.X, Y(dashed[i]))).ToArray();
             if (_change != null)
             {
-                dc.PushOpacity(0.26);
-                dc.DrawGeometry(CurveBrush, null, MiniCurve.Between(points, from));
+                dc.PushOpacity(0.22);
+                dc.DrawGeometry(_curveBrush, null, MiniCurve.Between(points, from));
                 dc.Pop();
             }
-            dc.DrawGeometry(null, PresetPen, MiniCurve.Smooth(from));
+            dc.DrawGeometry(null, _presetPen, MiniCurve.Smooth(from));
         }
         if (_change is { IsEmpty: true }) return;
         var curve = MiniCurve.Smooth(points);
 
-        dc.PushOpacity(0.18);
-        dc.DrawGeometry(null, big ? BigGlowPen : GlowPen, curve);
+        dc.PushOpacity(p.IsDark ? 0.18 : 0.12);
+        dc.DrawGeometry(null, big ? _bigGlowPen : _glowPen, curve);
         dc.Pop();
-        dc.DrawGeometry(null, big ? BigCurvePen : CurvePen, curve);
+        dc.DrawGeometry(null, big ? _bigCurvePen : _curvePen, curve);
 
-        var dot = big ? 4.5 : 3;
+        var dot = big ? 4.5 : 3.2;
         for (var i = 0; i < n; i++)
         {
-            var radius = i == _band ? dot + 3 : dot;
-            dc.DrawEllipse(Brushes.White, null, points[i], radius, radius);
+            var radius = i == _band ? dot + 2.5 : dot;
+            dc.DrawEllipse(_dotFill, _dotStroke, points[i], radius, radius);
         }
     }
 
-    private static void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size, Brush? brush = null)
+    private void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size, Brush? brush = null)
     {
-        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, brush ?? LabelBrush, dpi)
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, brush ?? _labelBrush, dpi)
         {
             TextAlignment = align,
         };
         dc.DrawText(ft, at);
     }
 
-    internal static Color ColorAt(double t)
+    internal static Color ColorAt(double t) => ColorAt(t, ThemeManager.Current);
+
+    private static Color ColorAt(double t, ThemePalette p)
     {
-        var scaled = t * (Palette.Length - 1);
-        var i = Math.Min((int)scaled, Palette.Length - 2);
-        var f = scaled - i;
-        Color a = Palette[i], b = Palette[i + 1];
-        return Color.FromRgb((byte)(a.R + (b.R - a.R) * f), (byte)(a.G + (b.G - a.G) * f), (byte)(a.B + (b.B - a.B) * f));
+        var a = ThemeManager.ToMediaColor(p.Accent);
+        var b = ThemeManager.ToMediaColor(p.Secondary);
+        t = Math.Clamp(t, 0, 1);
+        return Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
     }
+
+    private static Brush MakeCurveBrush(ThemePalette p) => Freeze(new LinearGradientBrush(
+        ThemeManager.ToMediaColor(p.Accent),
+        ThemeManager.ToMediaColor(p.Secondary),
+        new Point(0, 0),
+        new Point(1, 0)));
 
     private static T Freeze<T>(T freezable) where T : Freezable
     {

@@ -2,14 +2,14 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             Focusable="False" Visibility="Collapsed" Foreground="White"
+             Focusable="False" Visibility="Collapsed" Foreground="{DynamicResource AeInkBrush}"
              AutomationProperties.Name="My Sound suggestion">
     <UserControl.Resources>
         <ResourceDictionary Source="LearningStyles.xaml" />
     </UserControl.Resources>
     <Grid>
         <!-- The question -->
-        <Border x:Name="Card" Background="#2C2C3A" BorderBrush="#55558F" BorderThickness="1" CornerRadius="10" Padding="14,11,10,11">
+        <Border x:Name="Card" Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="14,11,10,11">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -21,15 +21,15 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource Selected}" VerticalAlignment="Center">
-                    <ui:SymbolIcon Symbol="Sparkle20" Filled="True" FontSize="19" Foreground="{StaticResource Accent}" />
+                <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AeAccentSoftBrush}" VerticalAlignment="Center">
+                    <ui:SymbolIcon Symbol="Sparkle20" Filled="True" FontSize="19" Foreground="{DynamicResource AeAccentBrush}" />
                 </Border>
                 <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Hint}"
+                    <TextBlock x:Name="Message" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource AeMutedBrush}"
                                AutomationProperties.LiveSetting="Polite">
-                        <Run x:Name="MessageText" FontSize="15" FontWeight="SemiBold" Foreground="White" /><LineBreak /><Run x:Name="MessageQuestion" />
+                        <Run x:Name="MessageText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource AeInkBrush}" /><LineBreak /><Run x:Name="MessageQuestion" />
                     </TextBlock>
-                    <TextBlock x:Name="ErrorText" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource Amber}"
+                    <TextBlock x:Name="ErrorText" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource AeWarnInkBrush}"
                                AutomationProperties.LiveSetting="Assertive" />
                 </StackPanel>
                 <!-- Under the text when the card is narrow. -->
@@ -47,7 +47,7 @@
         <!-- What happened, looking like the status line -->
         <DockPanel x:Name="Notice" Margin="2,0,0,0" HorizontalAlignment="Left">
             <Button x:Name="UndoButton" DockPanel.Dock="Right" Content="Undo" Style="{StaticResource LinkButton}" Click="OnUndo" />
-            <TextBlock x:Name="NoticeText" Margin="0,5" TextWrapping="Wrap" FontSize="14.5" Foreground="{StaticResource Hint}"
+            <TextBlock x:Name="NoticeText" Margin="0,5" TextWrapping="Wrap" FontSize="14.5" Foreground="{DynamicResource AeMutedBrush}"
                        AutomationProperties.LiveSetting="Polite" />
         </DockPanel>
     </Grid>

@@ -21,10 +21,6 @@ public partial class AssistantWindow
     private const string SongHint = "More bass, or why does this sound boomy?";
     private readonly string[] _hintTexts = Hints;
 
-    private static readonly Brush Lit = Frozen(0x4C, 0xC2, 0xFF), LitInk = Frozen(0x0B, 0x0B, 0x10),
-        Unlit = Frozen(0x3A, 0x38, 0x43), UnlitInk = Frozen(0xB4, 0xB4, 0xC0), Listening = Frozen(0xB9, 0xB9, 0xFF),
-        Quiet = Frozen(0xB4, 0xB4, 0xC0), Bright = Frozen(0xEC, 0xEB, 0xFF);
-
     private readonly AssistantHost _host;
     private readonly VoiceInput _voice;
     private readonly PreviewThrottle _preview;
@@ -42,6 +38,7 @@ public partial class AssistantWindow
     {
         _host = host;
         _voice = voice;
+        Themes.ThemeManager.EnsureResources();
         InitializeComponent();
         _preview = new PreviewThrottle(() =>
         {
@@ -97,25 +94,17 @@ public partial class AssistantWindow
     /// <summary>The color border of the box draws itself. The box can be used meanwhile.</summary>
     internal void PlayOpening()
     {
-        var border = Composer.BorderBrush;
         Composer.BorderBrush = Brushes.Transparent;
         Opening.Visibility = Visibility.Visible;
         Opening.Play(() =>
         {
-            Composer.BorderBrush = border;
+            Composer.SetResourceReference(Border.BorderBrushProperty, "AeCurveGradientBrush");
             Opening.Visibility = Visibility.Collapsed;
         });
     }
 
     private void OnDrag(object sender, MouseButtonEventArgs e) => DragMove();
     private void OnClose(object sender, RoutedEventArgs e) => Close();
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
 
     // ---------- Words ----------
 
@@ -133,8 +122,8 @@ public partial class AssistantWindow
     {
         // Lit while there is something new to send.
         var lit = Phrase.Length > 0 && !IsListening && (_suggestion == null || Phrase != _answered);
-        SendButton.Background = lit ? Lit : Unlit;
-        SendButton.Foreground = lit ? LitInk : UnlitInk;
+        SendButton.SetResourceReference(BackgroundProperty, lit ? "AeAccentBrush" : "AeElevatedBrush");
+        SendButton.SetResourceReference(ForegroundProperty, lit ? "AeOnAccentBrush" : "AeMutedBrush");
     }
 
     private void OnRequestKey(object sender, KeyEventArgs e)
@@ -429,10 +418,10 @@ public partial class AssistantWindow
         Request.IsReadOnly = true;
         Hint.Text = "Say what you're listening for";
         Context.Text = text;
-        Context.Foreground = Bright;
+        Context.SetResourceReference(TextBlock.ForegroundProperty, "AeInkBrush");
         Moments.Visibility = Visibility.Collapsed;
         Context.Visibility = Level.Visibility = Visibility.Visible;
-        MicButton.Background = Listening;
+        MicButton.SetResourceReference(BackgroundProperty, "AeAccentBrush");
         MicIcon.Visibility = Visibility.Collapsed;
         StopIcon.Visibility = Visibility.Visible;
         MicButton.ToolTip = "Stop listening";
@@ -447,7 +436,7 @@ public partial class AssistantWindow
         Hint.Text = ShowsFix ? $"Adjust it, like “{LessWords}”" : _hintTexts[_hint];
         ShowContext();
         Level.Visibility = Visibility.Collapsed;
-        MicButton.Background = Unlit;
+        MicButton.SetResourceReference(BackgroundProperty, "AeElevatedBrush");
         MicIcon.Visibility = Visibility.Visible;
         StopIcon.Visibility = Visibility.Collapsed;
         MicButton.ToolTip = "Say it instead";
@@ -471,7 +460,7 @@ public partial class AssistantWindow
         Moments.Visibility = Start.Visibility;
         Context.Visibility = Shown(Start.Visibility != Visibility.Visible);
         Context.Text = _answer is { Track.Length: > 0, Kind: not SongAnswerKind.NoSong } answer ? $"{answer.Track}, {answer.Preset}" : _host.Track is { } track ? $"{track}, {_host.Preset}" : _host.Preset;
-        Context.Foreground = Quiet;
+        Context.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
     }
 
     private static readonly double[] BarShare = [0.55, 0.9, 1, 0.75, 0.5];

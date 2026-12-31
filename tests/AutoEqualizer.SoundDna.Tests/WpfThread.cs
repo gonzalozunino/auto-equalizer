@@ -1,7 +1,9 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Threading;
+using AutoEqualizer.Core.Themes;
 using AutoEqualizer.SoundDna;
+using AutoEqualizer.Themes;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Markup;
 
@@ -40,6 +42,8 @@ public sealed class WpfThread : IDisposable
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.Resources.MergedDictionaries.Add(new ThemesDictionary { Theme = ApplicationTheme.Dark });
                 app.Resources.MergedDictionaries.Add(new ControlsDictionary());
+                ThemeManager.SystemIsDark = () => true;
+                ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Dark, albumTint: false, MotionMode.Full);
                 app.DispatcherUnhandledException += (_, e) =>
                 {
                     _unhandled.Add(e.Exception);
@@ -66,6 +70,9 @@ public sealed class WpfThread : IDisposable
         var running = _dispatcher.InvokeAsync(async () =>
         {
             _unhandled.Clear();
+            ThemeManager.ResetForTesting();
+            ThemeManager.SystemIsDark = () => true;
+            ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Dark, albumTint: false, MotionMode.Full);
             Exception? failure = null;
             try { await test(); }
             catch (Exception e) { failure = e; }

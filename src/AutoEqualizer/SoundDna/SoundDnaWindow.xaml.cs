@@ -25,7 +25,6 @@ public partial class SoundDnaWindow
 {
     private static readonly QuickWords Words = new("Original", "My Sound",
         "You picked the original. Lower the intensity, or discard it.", "You picked My Sound.");
-    private static readonly Brush Done = Frozen(0x8C, 0x8C, 0xFF), Now = Frozen(0xB9, 0xB9, 0xFF), Ahead = Frozen(0x3A, 0x39, 0x45);
 
     private readonly string _output;
     private readonly Func<EqPreset, EqPreset, bool> _audition;
@@ -62,6 +61,7 @@ public partial class SoundDnaWindow
     {
         _elsewhere = elsewhere;
         (_output, _audition, _compare, _save, _open, _song) = (outputName, audition, compare, save, player, song);
+        Themes.ThemeManager.EnsureResources();
         InitializeComponent();
         _preview = new PreviewThrottle(PlayIntensity);
 
@@ -146,11 +146,14 @@ public partial class SoundDnaWindow
         RoundTip.Text = session.ListeningTip;
         Steps.Children.Clear();
         for (var i = 0; i < session.MaximumRounds; i++)
-            Steps.Children.Add(new Border
+        {
+            var bar = new Border
             {
                 Height = 5, CornerRadius = new CornerRadius(2.5), Margin = new Thickness(i == 0 ? 0 : 2.5, 0, i == session.MaximumRounds - 1 ? 0 : 2.5, 0),
-                Background = i < session.CompletedRounds ? Done : i == session.CompletedRounds ? Now : Ahead,
-            });
+            };
+            bar.SetResourceReference(Border.BackgroundProperty, i < session.CompletedRounds ? "AeAccentBrush" : i == session.CompletedRounds ? "AeSecondaryBrush" : "AeTrackBgBrush");
+            Steps.Children.Add(bar);
+        }
         Scroller.ScrollToTop();
         Sides.SideA.Focus();
         Announce(RoundHeading);
@@ -300,13 +303,6 @@ public partial class SoundDnaWindow
         ErrorText.Text = message;
         ErrorPanel.Visibility = Visibility.Visible;
         Announce(ErrorText);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 
     /// <summary>Tells screen readers that a live text changed; WPF doesn't do it by itself.</summary>

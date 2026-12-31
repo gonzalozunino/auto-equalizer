@@ -19,21 +19,22 @@ public partial class WhyPanel : UserControl
 {
     /// <summary>On opening, how long each line waits for the next one.</summary>
     internal static readonly TimeSpan StepTime = TimeSpan.FromSeconds(0.5);
-    /// <summary>Follows the Windows setting. The tests change it, because their Windows has animations off.</summary>
-    internal static Func<bool> Animates { get; set; } = () => SystemParameters.ClientAreaAnimation;
+    /// <summary>Follows Windows and app motion settings. Tests override it because CI Windows has animations off.</summary>
+    internal static Func<bool> Animates { get; set; } = () =>
+        SystemParameters.ClientAreaAnimation && Themes.ThemeManager.CurrentMotion.AllowsCurveTransitions;
     private const double LineHeight = 60;
     private static readonly TimeSpan GrowTime = TimeSpan.FromSeconds(0.35);
     private static readonly TimeSpan MoveTime = TimeSpan.FromSeconds(0.22);
 
-    private static readonly Brush ChosenBg = Frozen(0x3A, 0x3A, 0x5C);
-    private static readonly Brush DiscBg = Frozen(0x34, 0x31, 0x50);
-    private static readonly Brush ResultDiscBg = Frozen(0xB9, 0xB9, 0xFF);
-    private static readonly Brush Lilac = Frozen(0xC0, 0xB9, 0xFF);
-    private static readonly Brush Dark = Frozen(0x1D, 0x1B, 0x24);
-    private static readonly Brush Rail = Frozen(0x56, 0x52, 0x7E);
-    private static readonly Brush Ink = Frozen(0xF3, 0xF3, 0xF5);
-    private static readonly Brush Muted = Frozen(0xC8, 0xC8, 0xD2);
-    private static readonly Brush EffectColor = Frozen(0xC9, 0xC9, 0xFF);
+    private static Brush ChosenBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.AccentSoft);
+    private static Brush DiscBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.AccentSoft);
+    private static Brush ResultDiscBg => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
+    private static Brush Lilac => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
+    private static Brush OnResultDisc => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.OnAccent);
+    private static Brush Rail => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.LineStrong);
+    private static Brush Ink => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Ink);
+    private static Brush Muted => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
+    private static Brush EffectColor => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
 
     private readonly DispatcherTimer _steps;
     private readonly List<Line> _lines = [];
@@ -42,11 +43,35 @@ public partial class WhyPanel : UserControl
     private SoundLayerKind? _pinned; // Null is the result.
     private Line? _hovered;
     private (WhyRow Row, double Range)? _shown;
+    private bool _subscribedTheme;
 
     public WhyPanel()
     {
         InitializeComponent();
         _steps = new DispatcherTimer(StepTime, DispatcherPriority.Render, (_, _) => NextStep(), Dispatcher) { IsEnabled = false };
+        Loaded += (_, _) =>
+        {
+            if (_subscribedTheme) return;
+            _subscribedTheme = true;
+            Themes.ThemeManager.Changed += OnThemeChanged;
+        };
+        Unloaded += (_, _) =>
+        {
+            if (!_subscribedTheme) return;
+            _subscribedTheme = false;
+            Themes.ThemeManager.Changed -= OnThemeChanged;
+        };
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (!IsOpen) return;
+        ShowTab(ShowsSong);
+        if (!ShowsSong && _rows.Count > 0)
+        {
+            Build();
+            ShowCurrent();
+        }
     }
 
     public bool IsOpen => Visibility == Visibility.Visible;
@@ -247,13 +272,6 @@ public partial class WhyPanel : UserControl
         Shown?.Invoke(current.Row, range, _step >= 0 ? GrowTime : MoveTime, grow);
     }
 
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
-
     /// <summary>The controls of one line.</summary>
     private sealed class Line
     {
@@ -324,7 +342,7 @@ public partial class WhyPanel : UserControl
         {
             var icon = new Path
             {
-                Width = 17, Height = 17, Stretch = Stretch.Uniform, Stroke = kind == null ? Dark : Lilac, StrokeThickness = 1.6,
+                Width = 17, Height = 17, Stretch = Stretch.Uniform, Stroke = kind == null ? OnResultDisc : Lilac, StrokeThickness = 1.6,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 Data = Geometry.Parse(kind switch

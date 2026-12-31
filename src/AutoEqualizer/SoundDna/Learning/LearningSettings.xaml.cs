@@ -23,9 +23,6 @@ public partial class LearningSettings
     public static readonly DependencyProperty IsNarrowProperty = DependencyProperty.Register(nameof(IsNarrow), typeof(bool),
         typeof(LearningSettings), new PropertyMetadata(false));
 
-    private static readonly Brush Normal = Frozen(Color.FromRgb(0xC8, 0xC8, 0xD2));
-    private static readonly Brush Amber = Frozen(Color.FromRgb(0xFF, 0xCF, 0x7A));
-
     public LearningSettings()
     {
         InitializeComponent();
@@ -78,7 +75,7 @@ public partial class LearningSettings
             : on ? learned.Count == 0 ? "Nothing learned yet." : ""
             : learned.Count == 0 ? ""
             : $"Off. {learned.Count} learned {(learned.Count == 1 ? "preference is" : "preferences are")} kept but not used, and you won't be asked anything.";
-        StateText.Foreground = hasOutput && !readable ? Amber : Normal;
+        StateText.SetResourceReference(TextBlock.ForegroundProperty, hasOutput && !readable ? "AeWarnInkBrush" : "AeMutedBrush");
         StateText.Visibility = Show(StateText.Text.Length > 0);
 
         var rows = on ? learned.Select(p => new LearningRow(p)).ToArray() : [];
@@ -91,7 +88,7 @@ public partial class LearningSettings
         var notice = model?.SettingsNotice;
         Notice.Visibility = Show(notice is not null);
         UndoButton.Visibility = Show(notice is { CanUndo: true });
-        NoticeText.Foreground = notice is { IsError: true } ? Amber : Normal;
+        NoticeText.SetResourceReference(TextBlock.ForegroundProperty, notice is { IsError: true } ? "AeWarnInkBrush" : "AeMutedBrush");
         NoticeText.Text = notice?.Text ?? "";
         Announce(NoticeText, NoticeText.Text);
 
@@ -153,13 +150,6 @@ public partial class LearningSettings
     private void OnRetry(object sender, RoutedEventArgs e) => Model?.Retry();
 
     private void OnUndo(object sender, RoutedEventArgs e) => Model?.Undo();
-
-    private static Brush Frozen(Color color)
-    {
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        return brush;
-    }
 }
 
 /// <summary>What one row shows. Two rows can be about the same genre and region, one for each direction.</summary>

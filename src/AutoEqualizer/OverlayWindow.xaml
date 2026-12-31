@@ -5,7 +5,7 @@
         xmlns:controls="clr-namespace:AutoEqualizer.Controls"
         Title="AutoEqualizer overlay"
         Width="340" Height="156"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource AeInkBrush}"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
         Opacity="{Binding OverlayOpacity}">
     <Window.Resources>
@@ -13,7 +13,7 @@
         <Style x:Key="OverlayButton" TargetType="Button">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="Foreground" Value="#F3F3F5" />
+            <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -22,7 +22,7 @@
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#2E2E38" /></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -30,9 +30,9 @@
         </Style>
     </Window.Resources>
     <Border Margin="8" CornerRadius="14" Padding="14,8,8,10" BorderThickness="1"
-            BorderBrush="#29FFFFFF" Background="#DC181820">
+            BorderBrush="{DynamicResource AeLineStrongBrush}" Background="{DynamicResource AeSurfaceBrush}">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.45" />
+            <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.38" />
         </Border.Effect>
         <Border.ContextMenu>
             <ContextMenu x:Name="Menu">
@@ -59,13 +59,13 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding GenreName}" FontSize="15" FontWeight="Bold" Foreground="#B4B4FF" VerticalAlignment="Center" />
-                <Border Grid.Column="1" Margin="6,0,0,0" Padding="6,1" CornerRadius="6" Background="#4A3B1E"
-                        BorderBrush="#FFCF7A" BorderThickness="1" VerticalAlignment="Center"
+                <TextBlock Text="{Binding GenreName}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AeAccentBrush}" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Margin="6,0,0,0" Padding="6,1" CornerRadius="6" Background="{DynamicResource AeWarnSoftBrush}"
+                        BorderBrush="{DynamicResource AeWarnBorderBrush}" BorderThickness="1" VerticalAlignment="Center"
                         Visibility="{Binding HearingBypass, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Bypassed" FontSize="11" FontWeight="SemiBold" Foreground="#FFCF7A" />
+                    <TextBlock Text="Bypassed" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AeWarnInkBrush}" />
                 </Border>
-                <TextBlock Grid.Column="2" Text="{Binding TrackTitle}" FontSize="12" Margin="8,1,6,0" Foreground="#C4C4CF"
+                <TextBlock Grid.Column="2" Text="{Binding TrackTitle}" FontSize="12" Margin="8,1,6,0" Foreground="{DynamicResource AeMutedBrush}"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <Button Grid.Column="3" Style="{StaticResource OverlayButton}" Click="OnExpand"
                         ToolTip="Back to full window" AutomationProperties.Name="Back to full window">
@@ -81,9 +81,9 @@
             <controls:EqVisualizer x:Name="OverlayEq" Grid.Row="1" Margin="0,4,6,0" ShowLabels="False"
                                    Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
             <DockPanel x:Name="SessionLine" Grid.Row="2" Margin="0,3,8,0" Visibility="{Binding ShowOverlaySession, Converter={StaticResource BoolToVisibility}}">
-                <Path Width="12" Height="12" Stretch="Uniform" Fill="#C0B9FF" Margin="0,1,6,0" VerticalAlignment="Center"
+                <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource AeAccentBrush}" Margin="0,1,6,0" VerticalAlignment="Center"
                       Data="M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z" />
-                <TextBlock Text="{Binding Session.Phrase}" FontSize="12.5" Foreground="#ECEBFF" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Session.Phrase}" FontSize="12.5" Foreground="{DynamicResource AeInkBrush}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
             <DockPanel x:Name="AudioContextLine" Grid.Row="2" Margin="0,3,8,0"
                        ToolTip="{Binding AudioContextDetail}"
@@ -91,10 +91,10 @@
                 <Ellipse Width="7" Height="7" Margin="0,1,6,0" VerticalAlignment="Center">
                     <Ellipse.Style>
                         <Style TargetType="Ellipse">
-                            <Setter Property="Fill" Value="#7CE0EA" />
+                            <Setter Property="Fill" Value="{DynamicResource AeSecondaryBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding InCall}" Value="True">
-                                    <Setter Property="Fill" Value="#FFCF7A" />
+                                    <Setter Property="Fill" Value="{DynamicResource AeWarnInkBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -103,10 +103,10 @@
                 <TextBlock FontSize="12.5" TextTrimming="CharacterEllipsis">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
-                            <Setter Property="Foreground" Value="#B5EFF5" />
+                            <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding InCall}" Value="True">
-                                    <Setter Property="Foreground" Value="#FFDF9E" />
+                                    <Setter Property="Foreground" Value="{DynamicResource AeWarnInkBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>

@@ -7,6 +7,7 @@ using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Listening;
 using AutoEqualizer.Services;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Blind;
 
@@ -19,8 +20,6 @@ public partial class BlindTestWindow
     /// <summary>Room around the window for its shadow.</summary>
     private const double Edge = 24;
     private const int MostSongs = 3;
-
-    private static readonly Brush Quiet = Frozen(0xB4, 0xB4, 0xC0), Full = Frozen(0x8C, 0x8C, 0xFF), Line = Frozen(0x3A, 0x39, 0x45), Hollow = Frozen(0x77, 0x75, 0x8A);
 
     private readonly AppState _state;
     private readonly AutoEqController _controller;
@@ -39,6 +38,7 @@ public partial class BlindTestWindow
     {
         (_state, _controller, _headphones) = (state, controller, headphones);
         _player = controller.Compare(needsMusic: headphones is null);
+        ThemeManager.EnsureResources();
         InitializeComponent();
         Sides.Voting = true;
         Sides.Hint = Hint;
@@ -162,11 +162,16 @@ public partial class BlindTestWindow
         dots.Tag = (filled, count);
         dots.Children.Clear();
         for (var i = 0; i < count; i++)
-            dots.Children.Add(new Border
+        {
+            var dot = new Border
             {
                 Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 0),
-                Background = i < filled ? Full : null, BorderBrush = i < filled ? Full : Hollow, BorderThickness = new Thickness(1.5),
-            });
+                BorderThickness = new Thickness(1.5),
+            };
+            if (i < filled) dot.SetResourceReference(Border.BackgroundProperty, "AeAccentBrush");
+            dot.SetResourceReference(Border.BorderBrushProperty, i < filled ? "AeAccentBrush" : "AeLineStrongBrush");
+            dots.Children.Add(dot);
+        }
     }
 
     /// <summary>The same text again would be read out again.</summary>
@@ -221,11 +226,14 @@ public partial class BlindTestWindow
         foreach (var song in _controller.SongsToCompare(MostSongs))
         {
             var row = new DockPanel { Height = 42 };
-            var artist = new TextBlock { Text = song.Artist, FontSize = 14, Foreground = Quiet, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
+            var artist = new TextBlock { Text = song.Artist, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
+            artist.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
             DockPanel.SetDock(artist, Dock.Right);
             row.Children.Add(artist);
             row.Children.Add(new TextBlock { Text = song.Title, FontSize = 14.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            Songs.Children.Add(new Border { Child = row, BorderBrush = Line, BorderThickness = new Thickness(0, Songs.Children.Count > 0 ? 1 : 0, 0, 0) });
+            var item = new Border { Child = row, BorderThickness = new Thickness(0, Songs.Children.Count > 0 ? 1 : 0, 0, 0) };
+            item.SetResourceReference(Border.BorderBrushProperty, "AeLineBrush");
+            Songs.Children.Add(item);
         }
         Suggested.Visibility = Visible(Songs.Children.Count > 0);
     }
@@ -316,12 +324,5 @@ public partial class BlindTestWindow
         _controller.EndSuggestion();
         if (!TestsHeadphones) _controller.SetTestingEasing(false);
         base.OnClosed(e);
-    }
-
-    private static Brush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
     }
 }

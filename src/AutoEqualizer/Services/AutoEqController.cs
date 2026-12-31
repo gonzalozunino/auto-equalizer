@@ -136,8 +136,12 @@ public sealed partial class AutoEqController : IDisposable
         _media.Changed += (track, playing, app) => _ui.BeginInvoke(() => OnMediaChanged(track, playing, app));
         _media.CoverChanged += bytes =>
         {
-            var cover = CoverImage.Decode(bytes);
-            _ui.BeginInvoke(() => _state.Cover = cover);
+            var (cover, seed) = CoverImage.DecodeWithSeed(bytes);
+            _ui.BeginInvoke(() =>
+            {
+                _state.Cover = cover;
+                _state.CoverSeed = seed;
+            });
         };
     }
 

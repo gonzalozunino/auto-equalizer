@@ -6,6 +6,7 @@ using AutoEqualizer.Core;
 using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Listening;
 using AutoEqualizer.Core.Personalization;
+using AutoEqualizer.Core.Themes;
 
 namespace AutoEqualizer.Services;
 
@@ -39,6 +40,11 @@ public sealed class AppState : INotifyPropertyChanged
     private CustomPreset? _activeCustom;
     private IReadOnlyList<double>? _previewGains;
     private ImageSource? _cover;
+    private AlbumColorSeed? _coverSeed;
+    private VisualTheme _theme = VisualTheme.Graphite;
+    private AppearanceMode _appearance = AppearanceMode.System;
+    private bool _albumTint;
+    private MotionMode _motion = MotionMode.Full;
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
@@ -169,6 +175,21 @@ public sealed class AppState : INotifyPropertyChanged
 
     /// <summary>The song's cover as sent by the player, or null to show the note icon.</summary>
     public ImageSource? Cover { get => _cover; set => Set(ref _cover, value); }
+
+    /// <summary>Dominant perceptual color extracted locally from <see cref="Cover"/> for optional Album Glow tinting.</summary>
+    public AlbumColorSeed? CoverSeed { get => _coverSeed; set => Set(ref _coverSeed, value); }
+
+    /// <summary>Visual workspace theme: Studio Graphite, Warm Silver, or Pressing.</summary>
+    public VisualTheme Theme { get => _theme; set => Set(ref _theme, value); }
+
+    /// <summary>Surface polarity: System (follows Windows), Light, or Dark.</summary>
+    public AppearanceMode Appearance { get => _appearance; set => Set(ref _appearance, value); }
+
+    /// <summary>Optional Album Glow artwork tint modifier. Off by default.</summary>
+    public bool AlbumTint { get => _albumTint; set => Set(ref _albumTint, value); }
+
+    /// <summary>Decorative motion level: Full, Reduced, or Off.</summary>
+    public MotionMode Motion { get => _motion; set => Set(ref _motion, value); }
 
     /// <summary>A song is loaded in a player, so its genre can be changed.</summary>
     public bool HasTrack { get => _hasTrack; set => Set(ref _hasTrack, value); }
