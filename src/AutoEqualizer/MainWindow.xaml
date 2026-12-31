@@ -1329,20 +1329,11 @@
                                                     Value="{Binding OverlayOpacity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                         </DockPanel>
                                         <Border CornerRadius="8" Margin="0,12,0,0" Padding="18" Background="{DynamicResource AeCurveGradientBrush}">
-                                            <!-- Like the overlay: a see-through panel with a more solid strip behind the text. -->
-                                            <Grid MaxWidth="280" Height="76">
-                                                <Border x:Name="OverlayPreview" CornerRadius="8" Background="{DynamicResource AeSurfaceBrush}"
-                                                        BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" Opacity="{Binding OverlayOpacity}" />
-                                                <Border Margin="1" CornerRadius="7" Background="{DynamicResource AeSurfaceBrush}" Opacity="{Binding OverlayTextBacking}">
-                                                    <Border.OpacityMask>
-                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                                            <GradientStop Color="Black" Offset="0.5" />
-                                                            <GradientStop Color="Transparent" Offset="0.75" />
-                                                        </LinearGradientBrush>
-                                                    </Border.OpacityMask>
-                                                </Border>
-                                                <TextBlock Margin="18,12" Text="{Binding GenreName, StringFormat='AutoEqualizer  ·  {0}'}" Foreground="{DynamicResource AeInkBrush}" TextTrimming="CharacterEllipsis" />
-                                            </Grid>
+                                            <Border x:Name="OverlayPreview" CornerRadius="8" Padding="18,12" Background="{DynamicResource AeSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1"
+                                                    Opacity="{Binding OverlayOpacity}" MaxWidth="280">
+                                                <TextBlock Text="{Binding GenreName, StringFormat='AutoEqualizer  ·  {0}'}" Foreground="{DynamicResource AeInkBrush}" TextTrimming="CharacterEllipsis" />
+                                            </Border>
                                         </Border>
                                     </StackPanel>
                                 </Border>

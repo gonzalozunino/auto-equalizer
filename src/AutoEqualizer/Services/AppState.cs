@@ -498,14 +498,8 @@ public sealed class AppState : INotifyPropertyChanged
     public double OverlayOpacity
     {
         get => _overlayOpacity;
-        set
-        {
-            if (Set(ref _overlayOpacity, Math.Clamp(value, 0.3, 1))) OnPropertyChanged(nameof(OverlayTextBacking));
-        }
+        set => Set(ref _overlayOpacity, Math.Clamp(value, 0.3, 1));
     }
-
-    /// <summary>How solid the strips behind the overlay's text are, on top of its own see-through panel.</summary>
-    public double OverlayTextBacking => OverlayText.Backing(_overlayOpacity);
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
