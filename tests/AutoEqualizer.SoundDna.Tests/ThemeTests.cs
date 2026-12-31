@@ -6,7 +6,9 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using AutoEqualizer.Controls;
 using AutoEqualizer.Core;
+using AutoEqualizer.Core.Headphones;
 using AutoEqualizer.Core.Themes;
+using AutoEqualizer.Headphones;
 using AutoEqualizer.Services;
 using AutoEqualizer.Themes;
 using Wpf.Ui.Controls;
@@ -284,13 +286,20 @@ public class ThemeTests(WpfThread wpf)
                 Appearance = AppearanceMode.Dark,
                 Theme = VisualTheme.Graphite,
             };
-            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName);
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName)
+            {
+                WatchingOutputForTesting = true,
+            };
             controller.Apo.UseConfigDirForTesting(folder.FullName);
+            controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Test headphones", OutputStatus.Registered));
+            state.ApoState = ApoState.Ready;
             var window = new MainWindow(state, controller) { Width = 800, Height = 800, AllowClose = true, ShowInTaskbar = false };
             try
             {
                 window.Show();
+                state.ApoState = ApoState.Ready;
                 await TestDialog.Idle();
+                Assert.True(window.CalibrateButton.IsEnabled);
 
                 var cases = new (VisualTheme Theme, AppearanceMode Appearance, bool AlbumTint)[]
                 {
@@ -336,7 +345,7 @@ public class ThemeTests(WpfThread wpf)
         // My Sound window (Intro + Round 1 with ComparisonView) must adopt the Light palette instead of keeping dark-mode hint text.
         await TestDialog.Show(async dialog =>
         {
-            var winBg = Assert.IsType<SolidColorBrush>(dialog.Window.Background).Color;
+            var winBg = Assert.IsType<SolidColorBrush>(((Grid)dialog.Window.Content).Background).Color;
             Assert.Equal(lightBg, winBg);
             AssertVisibleTextContrast(dialog.Window, winBg, "SoundDna Intro (Light)");
             AssertBrushPairContrast(dialog.Window.StartButton.Foreground, dialog.Window.StartButton.Background, winBg, "SoundDna StartButton (Light)");
@@ -347,7 +356,7 @@ public class ThemeTests(WpfThread wpf)
         });
 
         // Overlay window hosts EqVisualizer and must adopt Light surface and ink too.
-        var state = new AppState { HasTrack = true, TrackTitle = "Paper Lanterns", Genre = Genre.Rock };
+        var state = new AppState { HasTrack = true, TrackTitle = "Paper Lanterns", Genre = Genre.Rock, OverlayOpacity = 1 };
         var overlay = new OverlayWindow(state) { ShowInTaskbar = false };
         try
         {
@@ -357,6 +366,112 @@ public class ThemeTests(WpfThread wpf)
             AssertVisibleTextContrast(overlay, surface, "OverlayWindow (Light)");
         }
         finally { overlay.Close(); }
+    });
+
+    [Fact]
+    public Task Headphones_window_updates_dynamic_colors_on_live_theme_switch() => wpf.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ae-theme-headphones-");
+        try
+        {
+            var state = new AppState
+            {
+                OnlineLookup = false,
+                ApoState = ApoState.Ready,
+                Appearance = AppearanceMode.Light,
+                Theme = VisualTheme.Graphite,
+            };
+            using var controller = new AutoEqController(state, Dispatcher.CurrentDispatcher, new Settings(), folder.FullName)
+            {
+                WatchingOutputForTesting = true,
+                IgnoresRealCallsForTesting = true,
+            };
+            controller.Apo.UseConfigDirForTesting(folder.FullName);
+            controller.SelectOutputForTesting(new OutputDevice(Guid.NewGuid(), "Headphones (JBL TUNE520BT)", OutputStatus.Registered));
+
+            ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Light, albumTint: false, MotionMode.Reduced);
+            var jblMatch = HeadphoneCatalog.Default.Search("JBL", 1)[0];
+            var headphones = new HeadphonesWindow(state, controller, jblMatch) { ShowInTaskbar = false };
+            try
+            {
+                headphones.Show();
+                await TestDialog.Idle();
+
+                Color ShellBg() => Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(((Grid)headphones.Content).Children[0]).Background).Color;
+
+                // 1. Model details (including programmatically built Facts) update live on Light -> Dark while preserving selection.
+                Assert.Equal(Visibility.Visible, headphones.Panel.Visibility);
+                Assert.True(headphones.Facts.Children.Count > 0);
+                var selectedModel = headphones.ModelName.Text;
+                Assert.Equal(ResolveColor("AeBgBrush"), ShellBg());
+                AssertVisibleTextContrast(headphones, ShellBg(), "Headphones details (Light)");
+
+                ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Dark, albumTint: false, MotionMode.Reduced);
+                await TestDialog.Idle();
+                Assert.Equal(Visibility.Visible, headphones.Panel.Visibility);
+                Assert.Equal(selectedModel, headphones.ModelName.Text);
+                Assert.Equal(ResolveColor("AeBgBrush"), ShellBg());
+                AssertVisibleTextContrast(headphones.Facts, ShellBg(), "Headphones Facts (Light -> Dark)");
+                AssertVisibleTextContrast(headphones, ShellBg(), "Headphones details (Light -> Dark)");
+
+                // 2. Search results (including measurement source descriptions and match badge) update live on Light -> Dark -> Light
+                // while preserving search text, result count, and scroll position.
+                ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Light, albumTint: false, MotionMode.Reduced);
+                await TestDialog.Idle();
+
+                TestDialog.Invoke(headphones.ChangeButton);
+                await TestDialog.Idle();
+                headphones.Words.Text = "JBL";
+                await TestDialog.Idle();
+
+                int resultCount = headphones.Results.Children.Count;
+                Assert.True(resultCount > 5);
+                headphones.UpdateLayout();
+                headphones.ResultsScroll.ScrollToVerticalOffset(40);
+                await TestDialog.Idle();
+                double scrollOffset = headphones.ResultsScroll.VerticalOffset;
+                Assert.True(scrollOffset > 0);
+
+                var firstSource = Assert.IsType<TextBlock>(Assert.IsType<StackPanel>(Assert.IsType<DockPanel>(Assert.IsType<Button>(headphones.Results.Children[0]).Content).Children[^1]).Children[1]);
+
+                var lightBg = ShellBg();
+                var lightMuted = ResolveColor("AeMutedBrush");
+                Assert.Equal(ResolveColor("AeBgBrush"), lightBg);
+                Assert.Equal(lightMuted, Assert.IsType<SolidColorBrush>(firstSource.Foreground).Color);
+                AssertVisibleTextContrast(headphones.Results, lightBg, "Headphones JBL results (Light)");
+                AssertVisibleTextContrast(headphones, lightBg, "Headphones search (Light)");
+
+                // Live switch Light -> Dark while search results stay open.
+                ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Dark, albumTint: false, MotionMode.Reduced);
+                await TestDialog.Idle();
+
+                Assert.Equal("JBL", headphones.Words.Text);
+                Assert.Equal(resultCount, headphones.Results.Children.Count);
+                Assert.Equal(scrollOffset, headphones.ResultsScroll.VerticalOffset, 1);
+                var darkBg = ShellBg();
+                var darkMuted = ResolveColor("AeMutedBrush");
+                Assert.Equal(ResolveColor("AeBgBrush"), darkBg);
+                Assert.NotEqual(lightBg, darkBg);
+                Assert.NotEqual(lightMuted, darkMuted);
+                Assert.Equal(darkMuted, Assert.IsType<SolidColorBrush>(firstSource.Foreground).Color);
+                AssertVisibleTextContrast(headphones.Results, darkBg, "Headphones JBL results (Light -> Dark)");
+                AssertVisibleTextContrast(headphones, darkBg, "Headphones search (Light -> Dark)");
+
+                // Live switch Dark -> Light while search results stay open.
+                ThemeManager.Apply(VisualTheme.Graphite, AppearanceMode.Light, albumTint: false, MotionMode.Reduced);
+                await TestDialog.Idle();
+
+                Assert.Equal("JBL", headphones.Words.Text);
+                Assert.Equal(resultCount, headphones.Results.Children.Count);
+                Assert.Equal(scrollOffset, headphones.ResultsScroll.VerticalOffset, 1);
+                Assert.Equal(lightBg, ShellBg());
+                Assert.Equal(lightMuted, Assert.IsType<SolidColorBrush>(firstSource.Foreground).Color);
+                AssertVisibleTextContrast(headphones.Results, lightBg, "Headphones JBL results (Dark -> Light)");
+                AssertVisibleTextContrast(headphones, lightBg, "Headphones search (Dark -> Light)");
+            }
+            finally { headphones.Close(); }
+        }
+        finally { folder.Delete(true); }
     });
 
     [Fact]
@@ -500,6 +615,7 @@ public class ThemeTests(WpfThread wpf)
         {
             Brush? brush = cur switch
             {
+                Wpf.Ui.Controls.ToggleSwitch => null,
                 Border b => b.Background,
                 Panel p => p.Background,
                 Control c => c.Background,

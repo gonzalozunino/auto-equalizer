@@ -225,7 +225,7 @@ public partial class AssistantWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(Cell(reason.Who, 0, 14, bold: true));
-            row.Children.Add(Cell(reason.What, 1, 14, Soft));
+            row.Children.Add(Cell(reason.What, 1, 14, "AeMutedBrush"));
             Reasons.Children.Add(row);
         }
         FixPanel.Visibility = Shown(ShowsFix);
@@ -245,16 +245,14 @@ public partial class AssistantWindow
         _songQuick!.Begin();
     }
 
-    private static Brush Soft => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
-
-    private static TextBlock Cell(string text, int column, double size, Brush? color = null, bool bold = false, bool right = false)
+    private static TextBlock Cell(string text, int column, double size, string? foregroundKey = null, bool bold = false, bool right = false)
     {
         var cell = new TextBlock
         {
             Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
             TextAlignment = right ? TextAlignment.Right : TextAlignment.Left,
         };
-        if (color != null) cell.Foreground = color;
+        if (foregroundKey != null) cell.SetResourceReference(TextBlock.ForegroundProperty, foregroundKey);
         Grid.SetColumn(cell, column);
         return cell;
     }
@@ -279,7 +277,9 @@ public partial class AssistantWindow
             row.Children.Add(Cell($"{filter.Fc.ToString("0.#", CultureInfo.InvariantCulture)} Hz", 2, 14, right: true));
             row.Children.Add(Cell($"{Db(filter.GainDb)} dB", 3, 14, right: true));
             row.Children.Add(Cell(filter.Q.ToString("0.0#", CultureInfo.InvariantCulture), 4, 14, right: true));
-            FilterRows.Children.Add(new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 7, 0, 7), Child = row });
+            var border = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 7, 0, 7), Child = row };
+            border.SetResourceReference(Border.BorderBrushProperty, "AeLineBrush");
+            FilterRows.Children.Add(border);
         }
         var (before, after) = (Db(answer.Preamp([])), Db(answer.Preamp(Filters)));
         PreampText.Text = $"Pre-amp {after} dB{(before == after ? ", the same as now" : "")}. " +
@@ -288,7 +288,6 @@ public partial class AssistantWindow
         ShowUse();
     }
 
-    private static Brush Line => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Line);
     private static readonly GridLength[] FilterColumns = [new(1, GridUnitType.Star), new(70), new(90), new(80), new(50)];
 
     private static string Db(double db) => (Math.Round(db, 1) + 0.0).ToString("+0.0;−0.0;0.0", CultureInfo.InvariantCulture);

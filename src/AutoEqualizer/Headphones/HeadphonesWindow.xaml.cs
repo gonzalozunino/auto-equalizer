@@ -26,10 +26,6 @@ public partial class HeadphonesWindow
     private const int MostResults = 40;
     private const string OpraPage = "https://github.com/opra-project/OPRA";
 
-    private static Brush Soft => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
-    private static Brush Quiet => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
-    private static Brush Lilac => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
-
     private readonly AppState _state;
     private readonly AutoEqController _controller;
     private readonly HeadphoneModel? _match;
@@ -109,7 +105,8 @@ public partial class HeadphonesWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.Children.Add(new TextBlock { Text = part, FontSize = 14, FontWeight = FontWeights.SemiBold });
-        var what = new TextBlock { Text = text, FontSize = 14, Foreground = Soft, TextWrapping = TextWrapping.Wrap };
+        var what = new TextBlock { Text = text, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+        what.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
         Grid.SetColumn(what, 1);
         row.Children.Add(what);
         return row;
@@ -265,13 +262,16 @@ public partial class HeadphonesWindow
         var content = new DockPanel();
         if (model == _match)
         {
-            var note = new TextBlock { Text = "Matches this output", FontSize = 13, Foreground = Lilac, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+            var note = new TextBlock { Text = "Matches this output", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "AeAccentBrush");
             DockPanel.SetDock(note, Dock.Right);
             content.Children.Add(note);
         }
         var words = new StackPanel();
         words.Children.Add(new TextBlock { Text = model.Name, FontSize = 15.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-        words.Children.Add(new TextBlock { Text = model.Source, FontSize = 13, Foreground = Quiet, TextTrimming = TextTrimming.CharacterEllipsis });
+        var source = new TextBlock { Text = model.Source, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+        source.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
+        words.Children.Add(source);
         content.Children.Add(words);
         var row = new Button { Content = content, Style = (Style)FindResource("Model") };
         AutomationProperties.SetName(row, $"{model.Name}, {model.Source}");

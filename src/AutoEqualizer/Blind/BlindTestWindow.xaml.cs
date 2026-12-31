@@ -21,11 +21,6 @@ public partial class BlindTestWindow
     private const double Edge = 24;
     private const int MostSongs = 3;
 
-    private static Brush Quiet => ThemeManager.FrozenBrush(ThemeManager.Current.Muted);
-    private static Brush Full => ThemeManager.FrozenBrush(ThemeManager.Current.Accent);
-    private static Brush Line => ThemeManager.FrozenBrush(ThemeManager.Current.Line);
-    private static Brush Hollow => ThemeManager.FrozenBrush(ThemeManager.Current.LineStrong);
-
     private readonly AppState _state;
     private readonly AutoEqController _controller;
     private readonly HeadphoneSetting? _headphones;
@@ -61,7 +56,6 @@ public partial class BlindTestWindow
             if (!TestsHeadphones) _controller.SetTestingEasing(true);
             _state.PropertyChanged += OnStateChanged;
             _player.Changed += ShowRound;
-            ThemeManager.Changed += OnThemeChanged;
             if (TestsHeadphones)
             {
                 _basis = Basis;
@@ -69,14 +63,6 @@ public partial class BlindTestWindow
             }
             Refresh(play: true);
         };
-    }
-
-    private void OnThemeChanged(object? sender, EventArgs e)
-    {
-        if (_closed) return;
-        Dots.Tag = null;
-        WaitDots.Tag = null;
-        Refresh(play: false);
     }
 
     /// <summary>Which letter has the change in the next rounds. For tests.</summary>
@@ -176,11 +162,16 @@ public partial class BlindTestWindow
         dots.Tag = (filled, count);
         dots.Children.Clear();
         for (var i = 0; i < count; i++)
-            dots.Children.Add(new Border
+        {
+            var dot = new Border
             {
                 Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 0, 8, 0),
-                Background = i < filled ? Full : null, BorderBrush = i < filled ? Full : Hollow, BorderThickness = new Thickness(1.5),
-            });
+                BorderThickness = new Thickness(1.5),
+            };
+            if (i < filled) dot.SetResourceReference(Border.BackgroundProperty, "AeAccentBrush");
+            dot.SetResourceReference(Border.BorderBrushProperty, i < filled ? "AeAccentBrush" : "AeLineStrongBrush");
+            dots.Children.Add(dot);
+        }
     }
 
     /// <summary>The same text again would be read out again.</summary>
@@ -235,11 +226,14 @@ public partial class BlindTestWindow
         foreach (var song in _controller.SongsToCompare(MostSongs))
         {
             var row = new DockPanel { Height = 42 };
-            var artist = new TextBlock { Text = song.Artist, FontSize = 14, Foreground = Quiet, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
+            var artist = new TextBlock { Text = song.Artist, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis };
+            artist.SetResourceReference(TextBlock.ForegroundProperty, "AeMutedBrush");
             DockPanel.SetDock(artist, Dock.Right);
             row.Children.Add(artist);
             row.Children.Add(new TextBlock { Text = song.Title, FontSize = 14.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            Songs.Children.Add(new Border { Child = row, BorderBrush = Line, BorderThickness = new Thickness(0, Songs.Children.Count > 0 ? 1 : 0, 0, 0) });
+            var item = new Border { Child = row, BorderThickness = new Thickness(0, Songs.Children.Count > 0 ? 1 : 0, 0, 0) };
+            item.SetResourceReference(Border.BorderBrushProperty, "AeLineBrush");
+            Songs.Children.Add(item);
         }
         Suggested.Visibility = Visible(Songs.Children.Count > 0);
     }
@@ -325,7 +319,6 @@ public partial class BlindTestWindow
         _closed = true;
         _state.PropertyChanged -= OnStateChanged;
         _player.Changed -= ShowRound;
-        ThemeManager.Changed -= OnThemeChanged;
         _controller.LayersChanged -= OnLayersChanged;
         _player.Dispose();
         _controller.EndSuggestion();

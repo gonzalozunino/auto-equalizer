@@ -23,32 +23,13 @@ public partial class LearningSettings
     public static readonly DependencyProperty IsNarrowProperty = DependencyProperty.Register(nameof(IsNarrow), typeof(bool),
         typeof(LearningSettings), new PropertyMetadata(false));
 
-    private static Brush Normal => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Muted);
-    private static Brush Amber => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.WarnInk);
-    private bool _subscribedTheme;
-
     public LearningSettings()
     {
         InitializeComponent();
         PreviewKeyDown += IgnoreHeldEnter;
         SizeChanged += (_, _) => IsNarrow = ActualWidth < WideWidth;
-        Loaded += (_, _) =>
-        {
-            if (_subscribedTheme) return;
-            _subscribedTheme = true;
-            Themes.ThemeManager.Changed += OnThemeChanged;
-            Refresh();
-        };
-        Unloaded += (_, _) =>
-        {
-            if (!_subscribedTheme) return;
-            _subscribedTheme = false;
-            Themes.ThemeManager.Changed -= OnThemeChanged;
-        };
         Refresh();
     }
-
-    private void OnThemeChanged(object? sender, EventArgs e) => Refresh();
 
     public LearningModel? Model
     {
@@ -94,7 +75,7 @@ public partial class LearningSettings
             : on ? learned.Count == 0 ? "Nothing learned yet." : ""
             : learned.Count == 0 ? ""
             : $"Off. {learned.Count} learned {(learned.Count == 1 ? "preference is" : "preferences are")} kept but not used, and you won't be asked anything.";
-        StateText.Foreground = hasOutput && !readable ? Amber : Normal;
+        StateText.SetResourceReference(TextBlock.ForegroundProperty, hasOutput && !readable ? "AeWarnInkBrush" : "AeMutedBrush");
         StateText.Visibility = Show(StateText.Text.Length > 0);
 
         var rows = on ? learned.Select(p => new LearningRow(p)).ToArray() : [];
@@ -107,7 +88,7 @@ public partial class LearningSettings
         var notice = model?.SettingsNotice;
         Notice.Visibility = Show(notice is not null);
         UndoButton.Visibility = Show(notice is { CanUndo: true });
-        NoticeText.Foreground = notice is { IsError: true } ? Amber : Normal;
+        NoticeText.SetResourceReference(TextBlock.ForegroundProperty, notice is { IsError: true } ? "AeWarnInkBrush" : "AeMutedBrush");
         NoticeText.Text = notice?.Text ?? "";
         Announce(NoticeText, NoticeText.Text);
 

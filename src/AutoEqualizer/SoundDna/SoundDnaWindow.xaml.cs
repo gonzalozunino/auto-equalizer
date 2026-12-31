@@ -25,9 +25,6 @@ public partial class SoundDnaWindow
 {
     private static readonly QuickWords Words = new("Original", "My Sound",
         "You picked the original. Lower the intensity, or discard it.", "You picked My Sound.");
-    private static Brush Done => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Accent);
-    private static Brush Now => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.Secondary);
-    private static Brush Ahead => Themes.ThemeManager.FrozenBrush(Themes.ThemeManager.Current.TrackBg);
 
     private readonly string _output;
     private readonly Func<EqPreset, EqPreset, bool> _audition;
@@ -149,11 +146,14 @@ public partial class SoundDnaWindow
         RoundTip.Text = session.ListeningTip;
         Steps.Children.Clear();
         for (var i = 0; i < session.MaximumRounds; i++)
-            Steps.Children.Add(new Border
+        {
+            var bar = new Border
             {
                 Height = 5, CornerRadius = new CornerRadius(2.5), Margin = new Thickness(i == 0 ? 0 : 2.5, 0, i == session.MaximumRounds - 1 ? 0 : 2.5, 0),
-                Background = i < session.CompletedRounds ? Done : i == session.CompletedRounds ? Now : Ahead,
-            });
+            };
+            bar.SetResourceReference(Border.BackgroundProperty, i < session.CompletedRounds ? "AeAccentBrush" : i == session.CompletedRounds ? "AeSecondaryBrush" : "AeTrackBgBrush");
+            Steps.Children.Add(bar);
+        }
         Scroller.ScrollToTop();
         Sides.SideA.Focus();
         Announce(RoundHeading);
