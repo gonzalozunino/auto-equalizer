@@ -15,14 +15,17 @@
             <Setter Property="Height" Value="30" />
             <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="6" Background="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="Bd" CornerRadius="6" Background="Transparent" BorderThickness="2" BorderBrush="Transparent">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -83,10 +86,13 @@
             <controls:EqVisualizer x:Name="OverlayEq" Ribbon="True" Grid.Row="1" Margin="0,4,6,0" ShowLabels="False"
                                    Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
             <DockPanel Grid.Row="2" Margin="0,2,6,0">
-                <Button DockPanel.Dock="Right" Click="OnQuickBypass" IsEnabled="{Binding CanBypass}"
-                        Padding="6,1" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource AeAccentBrush}">
+                <Button x:Name="QuickBypassButton" DockPanel.Dock="Right" Click="OnQuickBypass" IsEnabled="{Binding CanBypass}">
                     <Button.Style>
-                        <Style TargetType="Button">
+                        <Style TargetType="Button" BasedOn="{StaticResource OverlayButton}">
+                            <Setter Property="Width" Value="NaN"/>
+                            <Setter Property="Height" Value="NaN"/>
+                            <Setter Property="Padding" Value="4,0"/>
+                            <Setter Property="Foreground" Value="{DynamicResource AeAccentBrush}"/>
                             <Setter Property="Content" Value="Original"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding HearingBypass}" Value="True">

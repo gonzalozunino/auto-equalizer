@@ -32,6 +32,7 @@ public sealed class AppState : INotifyPropertyChanged
     private string _adaptiveStatus = "Off";
     private Genre? _detectedGenre;
     private bool _genreNotFound;
+    private bool _genreLookupFailed;
     private bool _onlineLookup = true;
     private ApoState _apoState = ApoState.NotInstalled;
     private OutputDevice _output = OutputDevice.Unknown;
@@ -243,6 +244,20 @@ public sealed class AppState : INotifyPropertyChanged
             if (Set(ref _genreNotFound, value)) OnPropertyChanged(nameof(ShowNotFound));
         }
     }
+
+    /// <summary>iTunes couldn't be asked, so nobody knows whether the song has a genre. Only with <see cref="GenreNotFound"/>.</summary>
+    public bool GenreLookupFailed
+    {
+        get => _genreLookupFailed;
+        set
+        {
+            if (Set(ref _genreLookupFailed, value)) OnPropertyChanged(nameof(NotFoundText));
+        }
+    }
+
+    public string NotFoundText => _genreLookupFailed
+        ? "Couldn't reach iTunes. Click Default to choose a genre."
+        : "Genre not found. Click Default to choose one.";
 
     /// <summary>When off, nothing is sent over the network and Auto uses Default for every song.</summary>
     public bool OnlineLookup

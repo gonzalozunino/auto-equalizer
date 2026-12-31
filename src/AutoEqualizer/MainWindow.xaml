@@ -181,13 +181,15 @@
             <Setter Property="Height" Value="26" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="{DynamicResource AeMutedBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource AeElevatedBrush}">
+                        <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource AeElevatedBrush}" BorderThickness="2" BorderBrush="Transparent">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -216,13 +218,18 @@
         </Style>
         <Style x:Key="ChipButton" TargetType="Button">
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="13" Background="Transparent" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="13" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <Border x:Name="Focus" CornerRadius="13" BorderBrush="{DynamicResource AeAccentBrush}" BorderThickness="2" Opacity="0" IsHitTestVisible="False" />
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Opacity" Value="1" /></Trigger>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeAccentSoftHoverBrush}" /></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -584,7 +591,7 @@
                             <Path Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M8,4.5 V8.7 M8,11.2 V11.5" Stroke="{DynamicResource AeWarnInkBrush}"
                                   StrokeThickness="1.5" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                            <TextBlock Text="Genre not found. Click Default to choose one." FontSize="14"
+                            <TextBlock Text="{Binding NotFoundText}" FontSize="14"
                                        Foreground="{DynamicResource AeWarnInkBrush}" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </StackPanel>
@@ -994,10 +1001,11 @@
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="Tile" Height="44" Background="Transparent" CornerRadius="7" Margin="0,2">
+                                            <Border x:Name="Tile" Height="44" Background="Transparent" CornerRadius="7" Margin="0,2" BorderThickness="2" BorderBrush="Transparent">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Border x:Name="Bar" Width="3" Height="22" CornerRadius="2" />
                                                     <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
@@ -1012,6 +1020,9 @@
                                                 <Trigger Property="IsSelected" Value="True">
                                                     <Setter TargetName="Tile" Property="Background" Value="{DynamicResource AeAccentSoftBrush}" />
                                                     <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AeAccentBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>

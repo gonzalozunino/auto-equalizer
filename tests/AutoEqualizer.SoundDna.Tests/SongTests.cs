@@ -457,7 +457,22 @@ public class SongTests(WpfThread wpf)
         controller.ChooseGenre(Genre.Rock, ChoiceScope.Song);
         Assert.NotNull(state.Easing);
 
+        // It asks first, and closing the question keeps everything.
+        // The click returns only once the question closes, so what closes it is queued before.
+        string? asked = null;
+        _ = window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            Window box = window.OwnedWindows.OfType<Wpf.Ui.Controls.MessageBox>().Single();
+            asked = box.Title;
+            box.Close();
+        });
         window.ForgetSongsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.Equal("Forget all songs?", asked);
+        await TestDialog.Idle();
+        Assert.True(state.HasRememberedSongs);
+        Assert.NotNull(state.Easing);
+
+        window.ForgetSongs();
         Assert.Equal(0, state.RememberedSongs);
         Assert.False(state.HasRememberedSongs);
         Assert.Null(state.Easing);

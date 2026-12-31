@@ -15,16 +15,6 @@ public partial class TourOverlay : UserControl
     private FrameworkElement? _target;
     internal FrameworkElement? Target => _target;
     internal FrameworkElement? MenuAnchor { get; set; }
-    private static readonly Brush NewsAccent = Frozen(121, 227, 209), IntroAccent = Frozen(181, 173, 255);
-    private static readonly Brush NewsRim = Frozen(72, 120, 121), IntroRim = Frozen(107, 102, 149);
-    private static readonly Brush NewsBadge = Frozen(26, 64, 65), IntroBadge = Frozen(54, 50, 80);
-
-    private static SolidColorBrush Frozen(byte r, byte g, byte b)
-    {
-        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
-        brush.Freeze();
-        return brush;
-    }
     private Rect _last;
     private Size _cardSize;
     private bool _move;
@@ -46,27 +36,25 @@ public partial class TourOverlay : UserControl
         string icon, string title, string detail)
     {
         bool news = version != null;
-        var accent = news ? NewsAccent : IntroAccent;
-        var rim = news ? NewsRim : IntroRim;
-        Next.Background = Icon.Foreground = Label.Foreground = Ring.Stroke = accent;
-        Card.BorderBrush = Pointer.Stroke = rim;
-        Badge.Background = news ? NewsBadge : IntroBadge;
         Icon.Text = icon;
-        Label.Text = news ? $"WHAT’S NEW · {version}" : "QUICK START";
+        Label.Text = news ? $"What’s new in {version}" : "Quick start";
         Count.Text = $"{index + 1} of {total}";
         Heading.Text = title;
         Detail.Text = detail;
-        Next.Content = index == total - 1 ? "Done" : "Next   →";
+        Next.Content = index == total - 1 ? "Done" : "Next";
         Back.Content = index == 0 ? "Skip tour" : "Back";
         Dots.Children.Clear();
         // The counter stays visible even when several pending releases exceed the card width.
         for (int i = 0; i < total && total <= 6; i++)
-            Dots.Children.Add(new Border
+        {
+            var dot = new Border
             {
                 Width = i == index ? 18 : 6, Height = 6, CornerRadius = new CornerRadius(3),
-                Background = i == index ? accent : rim, Opacity = i > index ? .55 : 1,
-                Margin = new Thickness(0, 0, 4, 0)
-            });
+                Opacity = i > index ? .55 : 1, Margin = new Thickness(0, 0, 4, 0)
+            };
+            dot.SetResourceReference(Border.BackgroundProperty, i == index ? "AeAccentBrush" : "AeMutedBrush");
+            Dots.Children.Add(dot);
+        }
 
         AutomationProperties.SetName(Card, $"{Label.Text}, {Count.Text}. {title}. {detail}");
         AutomationProperties.SetHelpText(Next, AutomationProperties.GetName(Card));

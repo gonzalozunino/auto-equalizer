@@ -186,6 +186,14 @@ public class WhyTests(WpfThread wpf)
         state.GenreNotFound = true;
         state.ActiveCustom = state.Customs.First(p => p.IsDefault);
         Assert.Equal("No genre found on iTunes", controller.PresetReason);
+        state.OnlineLookup = true;
+        controller.CompleteGenreLookup(new TrackInfo("Low Tide", "Marlow Kane"), new GenreResult(null, [], Failed: true));
+        Assert.Equal("Couldn't reach iTunes", controller.PresetReason);
+        Assert.StartsWith("Couldn't reach iTunes", state.Status);
+        Assert.StartsWith("Couldn't reach iTunes", state.NotFoundText);
+        controller.CompleteGenreLookup(new TrackInfo("Low Tide", "Marlow Kane"), new GenreResult(null, []));
+        Assert.Equal("No genre found on iTunes", controller.PresetReason);
+        Assert.StartsWith("Genre not found", state.NotFoundText);
         controller.PickGenre(Genre.Jazz);
         Assert.Equal("Picked by you. Auto is off", controller.PresetReason);
         return Task.CompletedTask;
