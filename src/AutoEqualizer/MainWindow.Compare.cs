@@ -38,6 +38,7 @@ public partial class MainWindow
         // Dragging a band asks for many changes, and each one is written for Equalizer APO.
         _draftChanges = new PreviewThrottle(() => _draftCompare?.Adjust(hear: true));
         for (var i = 0; i < _rails.Count; i++) _rails[i].Mark = _editorDraft!.Start[i];
+        SelectedBandBar.Visibility = Visibility.Collapsed;
         EditorFooter.Visibility = Visibility.Collapsed;
         ComparePanel.Visibility = Visibility.Visible;
         _nothingToCompare = false;
@@ -75,6 +76,7 @@ public partial class MainWindow
         foreach (var rail in _rails) rail.Mark = null;
         ComparePanel.Visibility = Visibility.Collapsed;
         EditorFooter.Visibility = Visibility.Visible;
+        SelectedBandBar.Visibility = Visibility.Visible;
         RefreshSaveButton();
         RefreshDraftComparison();
         UpdateTrackHeight();
@@ -84,6 +86,7 @@ public partial class MainWindow
     private void RefreshDraftComparison()
     {
         var changed = HasDraftChanges;
+        EditorUnsavedBadge.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
         CompareButton.IsEnabled = changed && _controller.CanCalibrate;
         CompareButton.ToolTip = !changed ? "Move a band first"
             : _state.InCall ? "The equalizer is paused for your call"

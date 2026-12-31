@@ -7,7 +7,7 @@
                  xmlns:why="clr-namespace:AutoEqualizer.Why"
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  Title="AutoEqualizer"
-                 Width="800" Height="800" MinWidth="680" MinHeight="640"
+                 Width="800" Height="700" MinWidth="680" MinHeight="640"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"
                  WindowBackdropType="None"
@@ -17,8 +17,9 @@
                  FontFamily="{DynamicResource AeBodyFont}"
                  Icon="pack://application:,,,/Assets/app.ico">
     <ui:FluentWindow.Resources>
-        <!-- Preset card height: taller in the wide, two-column layout. -->
-        <sys:Double x:Key="TileHeight">86</sys:Double>
+        <!-- Preset card min-height and album artwork size adapt across compact, default, and wide layouts. -->
+        <sys:Double x:Key="TileHeight">72</sys:Double>
+        <sys:Double x:Key="CoverSize">82</sys:Double>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
 
         <!-- Editor band slider: invisible track, round knob ringed in the band's colour (Foreground).
@@ -79,7 +80,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="Height" Value="{DynamicResource TileHeight}" />
+            <Setter Property="MinHeight" Value="{DynamicResource TileHeight}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -226,6 +227,61 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- Interactive curve-swatch button in the EQ legend: click to isolate that layer non-destructively. -->
+        <Style x:Key="LegendToggle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Compact tactile stepper button for the editor's Selected Band precision bar. -->
+        <Style x:Key="BandStepButton" TargetType="Button">
+            <Setter Property="MinWidth" Value="26" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Background" Value="{DynamicResource AeCtrlBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AeLineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.42" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </ui:FluentWindow.Resources>
 
     <Grid Background="{DynamicResource AeBgBrush}">
@@ -246,37 +302,71 @@
                 </StackPanel>
             </ui:TitleBar.Header>
             <ui:TitleBar.TrailingContent>
-                <StackPanel Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <ui:Button x:Name="BypassButton" Margin="4,0,4,0" Padding="10,4" VerticalAlignment="Center"
-                               Background="{DynamicResource AeCtrlBgBrush}" BorderBrush="{DynamicResource AeLineStrongBrush}"
-                               Foreground="{DynamicResource AeInkBrush}" CornerRadius="8"
-                               AutomationProperties.Name="Compare original vs AutoEqualizer"
-                               ToolTip="Compare original vs AutoEqualizer" ToolTipService.ShowOnDisabled="True" Click="OnBypass">
-                        <TextBlock x:Name="BypassButtonText" Text="A/B" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    </ui:Button>
-                    <ui:Button x:Name="AssistantButton" Margin="4,0,10,0" Padding="10,4" VerticalAlignment="Center"
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <!-- Tier 1: EQ | Original segmented comparison toggle -->
+                    <Button x:Name="BypassButton" Margin="4,0,6,0" VerticalAlignment="Center" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                            AutomationProperties.Name="Audio processing: EQ active. Switch to Original"
+                            ToolTip="Compare original vs AutoEqualizer" ToolTipService.ShowOnDisabled="True" Click="OnBypass">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Grid>
+                                    <Border x:Name="BypassOuter" CornerRadius="9" Padding="2"
+                                            Background="{DynamicResource AeCtrlBgBrush}"
+                                            BorderBrush="{DynamicResource AeLineStrongBrush}" BorderThickness="1">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <Rectangle x:Name="BypassFocus" RadiusX="9" RadiusY="9" Stroke="{DynamicResource AeAccentBrush}"
+                                               StrokeThickness="2" Opacity="0" IsHitTestVisible="False" />
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="BypassOuter" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="BypassFocus" Property="Opacity" Value="1" /></Trigger>
+                                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.52" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <Grid>
+                            <Rectangle x:Name="BypassCallOutline" RadiusX="7" RadiusY="7" Stroke="{DynamicResource AeWarnBorderBrush}"
+                                       StrokeThickness="1.2" StrokeDashArray="3 2" Visibility="Collapsed" IsHitTestVisible="False" Margin="-2" />
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="EqSegment" CornerRadius="7" Padding="9,3" Background="{DynamicResource AeAccentBrush}">
+                                    <TextBlock x:Name="EqSegmentText" Text="EQ" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AeOnAccentBrush}" VerticalAlignment="Center" />
+                                </Border>
+                                <Border x:Name="OriginalSegment" CornerRadius="7" Padding="9,3" Margin="2,0,0,0" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                                    <TextBlock x:Name="OriginalSegmentText" Text="Original" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AeMutedBrush}" VerticalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                    <!-- Tier 2: Soft-tinted Sound Assistant trigger -->
+                    <ui:Button x:Name="AssistantButton" Margin="0,0,6,0" Padding="10,4" VerticalAlignment="Center"
                                Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}"
-                               Foreground="{DynamicResource AeInkBrush}" CornerRadius="8"
-                               AutomationProperties.Name="Sound Assistant" ToolTip="Say or type what you're listening for" Click="OnAssistant">
+                               Foreground="{DynamicResource AeInkBrush}" CornerRadius="9"
+                               AutomationProperties.Name="Sound Assistant" ToolTip="Sound Assistant — say or type what you're listening for" Click="OnAssistant">
                         <StackPanel Orientation="Horizontal">
-                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource AeAccentBrush}" Margin="0,0,7,0"
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AeAccentBrush}" Margin="0,0,6,0"
                                   Data="M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z" />
-                            <TextBlock Text="Sound Assistant" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Assistant" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </ui:Button>
-                <ui:Button x:Name="SettingsButton" Appearance="Transparent" BorderThickness="0" Padding="12,6"
-                           Foreground="{DynamicResource AeInkBrush}"
-                           ToolTip="Settings" AutomationProperties.Name="Settings"
-                           Icon="{ui:SymbolIcon Settings24}" Click="OnSettings" />
-                <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="12,6"
-                           Foreground="{DynamicResource AeInkBrush}"
-                           Margin="0,0,4,0" ToolTip="Overlay mode" AutomationProperties.Name="Overlay mode"
-                           Icon="{ui:SymbolIcon PictureInPicture24}" Click="OnOverlayMode" />
+                    <!-- Tier 3: Secondary ghost icon buttons -->
+                    <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="9,6" CornerRadius="8"
+                               Foreground="{DynamicResource AeMutedBrush}"
+                               ToolTip="Compact overlay mode" AutomationProperties.Name="Overlay mode"
+                               Icon="{ui:SymbolIcon PictureInPicture24}" Click="OnOverlayMode" />
+                    <ui:Button x:Name="SettingsButton" Appearance="Transparent" BorderThickness="0" Padding="9,6" CornerRadius="8"
+                               Foreground="{DynamicResource AeMutedBrush}"
+                               ToolTip="Settings" AutomationProperties.Name="Settings"
+                               Icon="{ui:SymbolIcon Settings24}" Click="OnSettings" />
+                    <!-- Subtle divider separating app chrome from native Windows caption controls -->
+                    <Rectangle Width="1" Height="16" Margin="4,0,6,0" Fill="{DynamicResource AeLineBrush}" VerticalAlignment="Center" />
                 </StackPanel>
             </ui:TitleBar.TrailingContent>
         </ui:TitleBar>
 
-        <Grid x:Name="Body" Grid.Row="1" Margin="20,4,20,16">
+        <Grid x:Name="Body" Grid.Row="1" Margin="18,4,18,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition x:Name="SideColumn" Width="0" />
@@ -284,13 +374,13 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" MinHeight="180" />
+                <RowDefinition Height="*" MinHeight="156" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Now playing -->
-            <Border x:Name="NowPlayingCard" Grid.Row="0" Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="16,12">
+            <Border x:Name="NowPlayingCard" Grid.Row="0" Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="14,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -298,11 +388,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <!-- Cover sent by the player, or a note when there is none -->
-                    <Border Width="76" Height="76" CornerRadius="10" Background="{DynamicResource AeElevatedBrush}" Margin="0,0,16,0">
+                    <Border Width="{DynamicResource CoverSize}" Height="{DynamicResource CoverSize}" CornerRadius="{DynamicResource AeIconRadius}" Background="{DynamicResource AeElevatedBrush}" Margin="0,0,14,0">
                         <Path Data="M9,18 V5 L20,3 V16 M6,21 A3,3 0 1 1 6.01,21 M17,19 A3,3 0 1 1 17.01,19" Stroke="{DynamicResource AeAccentBrush}"
                               StrokeThickness="1.6" Width="24" Height="24" Stretch="Uniform" Margin="12" />
                     </Border>
-                    <Border Width="76" Height="76" CornerRadius="10" Margin="0,0,16,0" AutomationProperties.Name="Album cover">
+                    <Border Width="{DynamicResource CoverSize}" Height="{DynamicResource CoverSize}" CornerRadius="{DynamicResource AeIconRadius}" Margin="0,0,14,0" AutomationProperties.Name="Album cover">
                         <Border.Background>
                             <ImageBrush ImageSource="{Binding Cover}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
                         </Border.Background>
@@ -317,11 +407,11 @@
                         </Border.Style>
                     </Border>
                     <!-- The cover opens the same view as the title, which is the one the keyboard reaches. -->
-                    <Button x:Name="CoverButton" Width="76" Height="76" Margin="0,0,16,0" Focusable="False" Cursor="Hand" Click="OnWhy"
+                    <Button x:Name="CoverButton" Width="{DynamicResource CoverSize}" Height="{DynamicResource CoverSize}" Margin="0,0,14,0" Focusable="False" Cursor="Hand" Click="OnWhy"
                             AutomationProperties.Name="Album cover">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
-                                <Border x:Name="Hover" CornerRadius="10" Background="Transparent" />
+                                <Border x:Name="Hover" CornerRadius="{DynamicResource AeIconRadius}" Background="Transparent" />
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Background" Value="{DynamicResource AeCtrlHoverBrush}" /></Trigger>
                                 </ControlTemplate.Triggers>
@@ -337,20 +427,29 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding TrackTitle}" FontFamily="{DynamicResource AeDisplayFont}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="TrackTitleText" Text="{Binding TrackTitle}" FontFamily="{DynamicResource AeDisplayFont}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                     <Path x:Name="SongArrow" Grid.Column="1" Data="M1,1 L6,6 L11,1" Stroke="{DynamicResource AeAccentBrush}" StrokeThickness="1.8" Margin="9,4,1,0"
                                           VerticalAlignment="Center" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           RenderTransformOrigin="0.5,0.5" Visibility="{Binding IsEnabled, ElementName=SongButton, Converter={StaticResource BoolToVisibility}}" />
                                 </Grid>
-                                <TextBlock Text="{Binding Artist}" FontSize="15.5" Margin="0,2,0,0" Foreground="{DynamicResource AeMutedBrush}"
+                                <TextBlock Text="{Binding Artist}" FontSize="14.5" Margin="0,1,0,0" Foreground="{DynamicResource AeMutedBrush}"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
+                        <!-- Active output & prioritized correction/personalization status: device name truncates before status. -->
+                        <DockPanel x:Name="OutputSummaryBar" HorizontalAlignment="Left" Margin="0,2,12,0" Visibility="Collapsed">
+                            <Ellipse x:Name="OutputDot" DockPanel.Dock="Left" Width="6" Height="6" Margin="0,1,6,0" VerticalAlignment="Center"
+                                     Fill="{DynamicResource AeSecondaryBrush}" />
+                            <TextBlock x:Name="OutputStatusText" DockPanel.Dock="Right" FontSize="12.5" FontWeight="Medium"
+                                       Foreground="{DynamicResource AeAccentBrush}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OutputDeviceText" FontSize="12.5" Foreground="{DynamicResource AeMutedBrush}"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
                         <!-- What Sound Assistant adds until it ends -->
-                        <Border x:Name="SessionChip" Height="28" Margin="0,5,12,0" CornerRadius="14" Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}"
+                        <Border x:Name="SessionChip" Height="26" Margin="0,4,12,0" CornerRadius="13" Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}"
                                 BorderThickness="1" HorizontalAlignment="Left" Visibility="{Binding HasSession, Converter={StaticResource BoolToVisibility}}">
                             <DockPanel>
-                                <Button x:Name="EndSessionButton" DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Width="28" Click="OnEndSession"
+                                <Button x:Name="EndSessionButton" DockPanel.Dock="Right" Style="{StaticResource ChipButton}" Width="26" Click="OnEndSession"
                                         AutomationProperties.Name="End session" ToolTip="End session">
                                     <Path Data="M0,0 L8,8 M8,0 L0,8" Stroke="{DynamicResource AeInkBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -367,12 +466,12 @@
                             </DockPanel>
                         </Border>
                         <!-- What the song itself sounds like. Opens the details. -->
-                        <Button x:Name="EarChip" Height="28" Margin="0,5,12,0" HorizontalAlignment="Left" Cursor="Hand" Click="OnEarChip"
+                        <Button x:Name="EarChip" Height="26" Margin="0,4,12,0" HorizontalAlignment="Left" Cursor="Hand" Click="OnEarChip"
                                 AutomationProperties.Name="{Binding SongLabel, StringFormat='What\'s in this song. {0}'}"
                                 Visibility="{Binding ShowEarChip, Converter={StaticResource BoolToVisibility}}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd" CornerRadius="14" Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}" BorderThickness="1" Padding="9,0,12,0">
+                                    <Border x:Name="Bd" CornerRadius="13" Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}" BorderThickness="1" Padding="9,0,12,0">
                                         <ContentPresenter VerticalAlignment="Center" />
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -390,7 +489,7 @@
                             </DockPanel>
                         </Button>
                         <!-- Active call bypass or spoken-word voice clarity indicator -->
-                        <Border x:Name="AudioContextChip" Height="28" Margin="0,5,12,0" Padding="10,0,11,0" CornerRadius="14"
+                        <Border x:Name="AudioContextChip" Height="26" Margin="0,4,12,0" Padding="10,0,11,0" CornerRadius="13"
                                 BorderThickness="1" HorizontalAlignment="Left"
                                 ToolTip="{Binding AudioContextDetail}"
                                 AutomationProperties.Name="{Binding AudioContextLabel}"
@@ -520,7 +619,7 @@
             </Border>
 
             <!-- Equalizer -->
-            <Border x:Name="EqCard" Grid.Row="2" Margin="0,12,0,0" Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="14,12,14,8">
+            <Border x:Name="EqCard" Grid.Row="2" Margin="0,10,0,0" Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="14,10,14,8">
                 <DockPanel>
                     <Grid x:Name="DnaToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,6"
                           SizeChanged="OnDnaToolbarSizeChanged">
@@ -534,11 +633,21 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Line X2="22" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
-                            <TextBlock Text="Preset" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,14,0" FontSize="14" />
-                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" />
-                            <TextBlock Text="Output" Margin="6,0,0,0" FontSize="14"
-                                       ToolTip="Final band gains including low-volume boost, before preamp" />
+                            <Button x:Name="DnaPresetLegend" Style="{StaticResource LegendToggle}" Tag="Preset" Margin="-6,0,4,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the Preset curve" AutomationProperties.Name="Isolate Preset curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Line X2="20" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                                    <TextBlock Text="Preset" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="DnaAppliedLegend" Style="{StaticResource LegendToggle}" Tag="Applied" Click="OnToggleLegendLayer"
+                                    ToolTip="Final band gains including low-volume boost, before preamp. Click to isolate."
+                                    AutomationProperties.Name="Isolate Output curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="20" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="Output" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                         <DockPanel x:Name="DnaPlayback" Grid.Column="1" Margin="12,0,4,0" MaxWidth="340" HorizontalAlignment="Stretch">
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
@@ -556,56 +665,86 @@
                                 FontSize="12" Style="{StaticResource IconButton}" Click="OnHideComparison"
                                 AutomationProperties.Name="Hide comparison" ToolTip="Hide comparison. Show it again in Settings." />
                     </Grid>
-                    <DockPanel x:Name="SessionLegend" DockPanel.Dock="Top" Margin="2,0,2,8" Visibility="Collapsed">
-                        <TextBlock x:Name="SessionChanges" DockPanel.Dock="Right" FontSize="14" Foreground="{DynamicResource AeAccentBrush}" TextTrimming="CharacterEllipsis"
+                    <DockPanel x:Name="SessionLegend" DockPanel.Dock="Top" Margin="2,0,2,6" Visibility="Collapsed">
+                        <TextBlock x:Name="SessionChanges" DockPanel.Dock="Right" FontSize="13.5" Foreground="{DynamicResource AeAccentBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                    Text="{Binding Session.Suggestion.Description}" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                            <Line X2="22" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,14,0" FontSize="14" />
-                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" />
-                            <TextBlock Text="With your session" Margin="6,0,14,0" FontSize="14" />
+                            <Button x:Name="SessionPresetLegend" Style="{StaticResource LegendToggle}" Tag="Preset" Margin="-6,0,4,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the preset curve" AutomationProperties.Name="Isolate preset curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Line X2="20" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SessionAppliedLegend" Style="{StaticResource LegendToggle}" Tag="Applied" Margin="0,0,8,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the session curve" AutomationProperties.Name="Isolate session curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="20" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="With your session" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </DockPanel>
-                    <DockPanel x:Name="EaseLegend" DockPanel.Dock="Top" Margin="2,0,2,8" Visibility="Collapsed">
-                        <TextBlock x:Name="EaseChanges" DockPanel.Dock="Right" FontSize="14" Foreground="{DynamicResource AeAccentBrush}" TextTrimming="CharacterEllipsis" />
+                    <DockPanel x:Name="EaseLegend" DockPanel.Dock="Top" Margin="2,0,2,6" Visibility="Collapsed">
+                        <TextBlock x:Name="EaseChanges" DockPanel.Dock="Right" FontSize="13.5" Foreground="{DynamicResource AeAccentBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                            <Line X2="22" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,14,0" FontSize="14" />
-                            <Rectangle Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" />
-                            <TextBlock x:Name="EaseName" Text="Eased for this song" Margin="6,0,14,0" FontSize="14" />
+                            <Button x:Name="EasePresetLegend" Style="{StaticResource LegendToggle}" Tag="Preset" Margin="-6,0,4,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the preset curve" AutomationProperties.Name="Isolate preset curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Line X2="20" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding GenreName, StringFormat='{}{0} preset'}" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="EaseAppliedLegend" Style="{StaticResource LegendToggle}" Tag="Applied" Margin="0,0,8,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the song adjustment curve" AutomationProperties.Name="Isolate song adjustment curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle Width="20" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="EaseName" Text="Eased for this song" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </DockPanel>
                     <!-- What the graph shows while the sound is being explained -->
-                    <DockPanel x:Name="WhyLegend" DockPanel.Dock="Top" Margin="2,0,2,8" Visibility="Collapsed">
+                    <DockPanel x:Name="WhyLegend" DockPanel.Dock="Top" Margin="2,0,2,6" Visibility="Collapsed">
                         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-                            <Line X2="22" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
-                            <TextBlock x:Name="WhyBefore" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,14,0" FontSize="14" />
-                            <Rectangle x:Name="WhyAfterLine" Width="22" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" />
-                            <TextBlock x:Name="WhyAfter" Margin="6,0,14,0" FontSize="14" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                            <Button x:Name="WhyBeforeLegend" Style="{StaticResource LegendToggle}" Tag="Preset" Margin="-6,0,4,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the reference curve" AutomationProperties.Name="Isolate reference curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Line X2="20" Stroke="{DynamicResource AeMutedBrush}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="WhyBefore" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,0,0" FontSize="13.5" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="WhyAfterLegend" Style="{StaticResource LegendToggle}" Tag="Applied" Margin="0,0,8,0" Click="OnToggleLegendLayer"
+                                    ToolTip="Click to isolate the result curve" AutomationProperties.Name="Isolate result curve">
+                                <StackPanel Orientation="Horizontal">
+                                    <Rectangle x:Name="WhyAfterLine" Width="20" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource AeCurveGradientBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="WhyAfter" Margin="6,0,0,0" FontSize="13.5" MaxWidth="260" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
-                        <TextBlock x:Name="WhyEffect" FontSize="14" Foreground="{DynamicResource AeAccentBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="WhyEffect" FontSize="13.5" Foreground="{DynamicResource AeAccentBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </DockPanel>
                     <controls:EqVisualizer x:Name="MainEq" Gains="{Binding Gains}" IsLive="{Binding IsPlaying}" />
                 </DockPanel>
             </Border>
 
             <!-- Preset cards -->
-            <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,14,0,0">
-                <DockPanel Margin="0,0,0,8">
-                    <TextBlock DockPanel.Dock="Right" Text="Click to pick, hover to edit" FontSize="14.5" Foreground="{DynamicResource AeMutedBrush}"
+            <StackPanel x:Name="BrowsePanel" Grid.Row="3" Margin="0,10,0,0">
+                <DockPanel Margin="0,0,0,6">
+                    <TextBlock DockPanel.Dock="Right" Text="Hover to preview · click to pick" FontSize="13.5" Foreground="{DynamicResource AeMutedBrush}"
                                VerticalAlignment="Bottom" />
-                    <TextBlock Text="Presets" FontSize="17" FontWeight="SemiBold" />
+                    <TextBlock Text="Presets" FontSize="16" FontWeight="SemiBold" />
                 </DockPanel>
                 <UniformGrid x:Name="PresetGrid" Columns="5" />
-                <TextBlock Text="Your presets" FontSize="17" FontWeight="SemiBold" Margin="0,8,0,8" />
+                <TextBlock Text="Your presets" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,6" />
                 <UniformGrid x:Name="CustomGrid" Columns="5" />
             </StackPanel>
 
-            <why:WhyPanel x:Name="WhyPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed" />
+            <why:WhyPanel x:Name="WhyPanel" Grid.Row="3" Margin="0,10,0,0" Visibility="Collapsed" />
 
             <!-- Preset editor -->
-            <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed"
-                    Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="16,14">
+            <Border x:Name="EditorPanel" Grid.Row="3" Margin="0,10,0,0" Visibility="Collapsed"
+                    Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1" CornerRadius="{DynamicResource AeCardRadius}" Padding="16,10">
                 <ScrollViewer x:Name="EditorScroll" Focusable="False" VerticalScrollBarVisibility="Auto" SizeChanged="OnEditorSizeChanged">
                 <DockPanel x:Name="EditorContent" SizeChanged="OnEditorSizeChanged">
                     <DockPanel.Style>
@@ -628,27 +767,61 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="EditorTitle" Text="New preset" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border x:Name="EditorKindBadge" Margin="10,0,0,0" Padding="7,2" CornerRadius="6" VerticalAlignment="Center"
+                                    Background="{DynamicResource AeCtrlBgBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1">
+                                <TextBlock x:Name="EditorKindText" Text="Personal preset" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AeMutedBrush}" />
+                            </Border>
+                            <Border x:Name="EditorUnsavedBadge" Margin="8,0,0,0" Padding="7,2" CornerRadius="6" VerticalAlignment="Center"
+                                    Background="{DynamicResource AeWarnSoftBrush}" BorderBrush="{DynamicResource AeWarnBorderBrush}" BorderThickness="1"
+                                    Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource AeWarnInkBrush}" Margin="0,1,5,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="Unsaved" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AeWarnInkBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                         <ui:Button x:Name="EditorDeleteButton" Grid.Column="1" HorizontalAlignment="Right" Content="Delete preset"
                                    Appearance="Transparent" Foreground="{DynamicResource AeDangerBrush}" Click="OnEditorDelete" />
-                        <ui:TextBox x:Name="EditorName" Grid.Row="1" Margin="0,10,10,0" PlaceholderText="Preset name" MaxLength="40" />
-                        <StackPanel x:Name="EditorActions" Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" Orientation="Horizontal">
+                        <ui:TextBox x:Name="EditorName" Grid.Row="1" Margin="0,6,10,0" PlaceholderText="Preset name" MaxLength="40" />
+                        <StackPanel x:Name="EditorActions" Grid.Row="1" Grid.Column="1" Margin="0,6,0,0" Orientation="Horizontal">
                             <ui:Button x:Name="EditorResetButton" Content="Reset to original" Margin="0,0,8,0" Click="OnEditorReset" />
                             <ui:Button Content="Cancel" Click="OnEditorCancel" />
                             <ui:Button x:Name="EditorSaveButton" Content="Save" Appearance="Primary" Margin="8,0,0,0" Click="OnEditorSave" />
                         </StackPanel>
                     </Grid>
+                    <!-- Selected-band precision bar: shows focused/active band, saved reference, and fine step controls. -->
+                    <Border x:Name="SelectedBandBar" DockPanel.Dock="Top" Margin="0,6,0,0" Padding="10,3" CornerRadius="8"
+                            Background="{DynamicResource AeElevatedBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1"
+                            SizeChanged="OnEditorSizeChanged">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BandDownButton" Style="{StaticResource BandStepButton}" Content="−" Tag="-0.5" Click="OnSelectedBandStep"
+                                        AutomationProperties.Name="Decrease selected band by 0.5 dB" ToolTip="Decrease by 0.5 dB" />
+                                <Button x:Name="BandUpButton" Style="{StaticResource BandStepButton}" Content="+" Margin="4,0,0,0" Tag="0.5" Click="OnSelectedBandStep"
+                                        AutomationProperties.Name="Increase selected band by 0.5 dB" ToolTip="Increase by 0.5 dB" />
+                                <Button x:Name="BandZeroButton" Style="{StaticResource BandStepButton}" Content="0 dB" Margin="6,0,0,0" Click="OnSelectedBandZero"
+                                        AutomationProperties.Name="Reset selected band to 0 dB" ToolTip="Reset selected band to 0 dB (0)" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="SelectedBandFreq" Text="31 Hz" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AeInkBrush}" MinWidth="48" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SelectedBandValue" Text="0 dB" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AeAccentBrush}" MinWidth="54" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SelectedBandSaved" FontSize="12.5" Foreground="{DynamicResource AeMutedBrush}" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <!-- The content fills the column when maximized, so its own size doesn't tell that its parts changed. -->
-                    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" SizeChanged="OnEditorSizeChanged">
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" SizeChanged="OnEditorSizeChanged">
                         <DockPanel x:Name="EditorFooter">
                             <ui:Button x:Name="CompareButton" DockPanel.Dock="Right" Content="Compare" Margin="18,0,0,0" VerticalAlignment="Center"
                                        ToolTipService.ShowOnDisabled="True" Click="OnCompareDraft" />
                             <TextBlock x:Name="EditorHint" Text="Move each band and watch the curve. You hear it live. Using one of your presets turns Auto off."
-                                       FontSize="14.5" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                       FontSize="14" Foreground="{DynamicResource AeMutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </DockPanel>
-                        <Border x:Name="ComparePanel" Visibility="Collapsed" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource AeLineBrush}" Padding="0,10,0,0">
+                        <Border x:Name="ComparePanel" Visibility="Collapsed" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource AeLineBrush}" Padding="0,8,0,0">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,9">
+                                <DockPanel Margin="0,0,0,8">
                                     <TextBlock DockPanel.Dock="Right" FontSize="14" VerticalAlignment="Center">
                                         <Hyperlink x:Name="StopComparingLink" Click="OnStopComparing" Foreground="{DynamicResource AeAccentBrush}">Stop comparing</Hyperlink>
                                     </TextBlock>
@@ -661,7 +834,7 @@
                         </Border>
                     </StackPanel>
                     <!-- Sliders: centred in whatever space is left (the whole column when maximized). -->
-                    <Border x:Name="SliderHost" Margin="0,16,0,0">
+                    <Border x:Name="SliderHost" Margin="0,8,0,0">
                         <Grid VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="44" />
@@ -676,12 +849,12 @@
                 </ScrollViewer>
             </Border>
 
-            <Grid x:Name="StatusLine" Grid.Row="4" Margin="2,12,0,0" HorizontalAlignment="Left">
+            <Grid x:Name="StatusLine" Grid.Row="4" Margin="2,8,0,0" HorizontalAlignment="Left">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Status}" FontSize="14.5" Foreground="{DynamicResource AeMutedBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Status}" FontSize="14" Foreground="{DynamicResource AeMutedBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="1" Margin="12,0,0,0" FontSize="14.5" FontWeight="SemiBold"
                            Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}">
                     <Hyperlink Click="OnUndo" Foreground="{DynamicResource AeAccentBrush}" TextDecorations="{x:Null}">Undo</Hyperlink>
