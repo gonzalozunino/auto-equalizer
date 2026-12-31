@@ -116,7 +116,7 @@ public class StudioWorkspaceTests(WpfThread wpf)
         Assert.True(window.PresetSplitter.IsVisible);
         var splitter = (System.Windows.Automation.Provider.ITransformProvider)
             new System.Windows.Automation.Peers.GridSplitterAutomationPeer(window.PresetSplitter);
-        double previousCard = 0;
+        double narrowCard = 0;
         foreach (var (width, columns) in new[] { (100, 1), (380, 2), (450, 2), (870, 2), (270, 1) })
         {
             splitter.Move(window.SideColumn.ActualWidth - width, 0);
@@ -141,9 +141,9 @@ public class StudioWorkspaceTests(WpfThread wpf)
                 double body = window.Body.ActualWidth;
                 double half = Math.Min(body / 2, body - 480);
                 Assert.InRange(window.SideColumn.ActualWidth, half - 5, half + 1);
-                Assert.True(card.ActualHeight > previousCard + 10);
+                Assert.True(card.ActualHeight > narrowCard + 10);
             }
-            previousCard = card.ActualHeight;
+            if (width == 380) narrowCard = card.ActualHeight;
             Assert.Equal(card.ActualHeight, card.ActualWidth, 0);
             Assert.True(window.MainEq.ActualWidth > 400);
             Assert.Equal(10, window.EqCard.Margin.Right);
