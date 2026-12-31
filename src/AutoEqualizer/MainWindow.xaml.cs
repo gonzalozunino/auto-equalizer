@@ -241,16 +241,16 @@ public partial class MainWindow : FluentWindow
             _scale = scale;
             Body.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
         }
-        ConfigureSplit(wide, browsing, logicalWidth * text / scale - Body.Margin.Left - Body.Margin.Right);
         bool wideChanged = wide != _isWide;
         bool compactChanged = compact != _isCompact;
+        _isCompact = compact;
+        ConfigureSplit(wide, browsing, logicalWidth * text / scale - Body.Margin.Left - Body.Margin.Right);
         if (!wideChanged && !compactChanged)
         {
             UpdateAdaptiveHeights();
             return;
         }
         _isWide = wide;
-        _isCompact = compact;
 
         if (wideChanged)
         {
@@ -271,12 +271,12 @@ public partial class MainWindow : FluentWindow
                 panel.Margin = new Thickness(0, top, 0, 0);
         }
 
-        EqCard.Margin = new Thickness(0, compact ? 8 : 10, 0, 0);
-        Resources["TileHeight"] = wide ? SideTile : compact ? 58.0 : 72.0;
+        if (!wide) Resources["TileHeight"] = compact ? 58.0 : 72.0;
         UpdateCatalogColumns();
         Resources["CoverSize"] = compact ? 64.0 : 82.0;
         TrackTitleText.FontSize = compact ? 19 : 22;
-        NowPlayingCard.Padding = new Thickness(0, compact ? 6 : wide ? 18 : 11, 0, compact ? 6 : 10);
+        NowPlayingCard.Padding = new Thickness(SectionInset, compact ? 6 : wide ? 18 : 11, SectionInset, compact ? 6 : wide ? 18 : 10);
+        StatusLine.Margin = new Thickness(SectionInset, wide ? 14 : 8, SectionInset, 0);
         StudioArtist.Margin = new Thickness(0, compact ? 3 : wide ? 9 : 6, 0, 0);
         OutputSummaryBar.Margin = new Thickness(0, compact ? 4 : wide ? 10 : 7, 12, 0);
         EarChip.Margin = SessionChip.Margin = AudioContextChip.Margin =
@@ -480,7 +480,10 @@ public partial class MainWindow : FluentWindow
 
     // Leave space for the longest header, its margins, the splitter and a scrollbar.
     private const double MinPresetPane = 352;
+    private const double MinEqPane = 480;
     private const double DefaultShare = .38;
+    // Keeps the song and the status text off the window edge and the divider.
+    private const double SectionInset = 10;
     private double _presetShare = DefaultShare;
 
     private void ConfigureSplit(bool wide, bool browsing, double width)
@@ -488,7 +491,10 @@ public partial class MainWindow : FluentWindow
         bool split = wide && browsing;
         PresetSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
         SideColumn.MinWidth = split ? MinPresetPane : 0;
-        SideColumn.MaxWidth = split ? Math.Clamp(width - 540, MinPresetPane, 540) : double.PositiveInfinity;
+        SideColumn.MaxWidth = split ? Math.Max(MinPresetPane, Math.Min(width / 2, width - MinEqPane)) : double.PositiveInfinity;
+        double beside = split ? SectionInset : 0;
+        EqCard.Margin = new Thickness(0, !wide && _isCompact == true ? 8 : 10, beside, 0);
+        NowPlayingCard.Margin = new Thickness(0, 0, beside, 0);
         if (!PresetSplitter.IsDragging)
             SideColumn.Width = new GridLength(split ? Math.Clamp(width * _presetShare, SideColumn.MinWidth, SideColumn.MaxWidth)
                 : wide ? 760 : 0);
@@ -516,8 +522,12 @@ public partial class MainWindow : FluentWindow
         // the first and last tiles line up with the heading and the toolbar.
         double gap = wide ? Math.Clamp(Math.Floor((available - 2 * SideTile) / 2), 10, 28) : 10;
         if (wide && columns == 1) gap = 10;
-        BrowseContent.MaxWidth = wide ? Math.Max(300, columns * SideTile + (columns - 1) * gap) : double.PositiveInfinity;
-        FavoriteStrip.Width = PresetGrid.Width = CustomGrid.Width = wide ? columns * (SideTile + gap) : double.NaN;
+        // Two square cards fill the column, unless that would leave less than two full rows in view.
+        double rowRoom = (BrowsePanel.ActualHeight - CatalogHeader.ActualHeight - CatalogHeader.Margin.Bottom) / 2 - 10;
+        double tile = columns == 2 ? Math.Max(SideTile, Math.Floor(Math.Min((available - gap) / 2, rowRoom))) : SideTile;
+        if (wide && !Equals(Resources["TileHeight"], tile)) Resources["TileHeight"] = tile;
+        BrowseContent.MaxWidth = wide ? Math.Max(300, columns * tile + (columns - 1) * gap) : double.PositiveInfinity;
+        FavoriteStrip.Width = PresetGrid.Width = CustomGrid.Width = wide ? columns * (tile + gap) : double.NaN;
         CustomHeading.HorizontalAlignment = wide && columns == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         var trailing = new Thickness(0, 0, -gap, 0);
         FavoriteStrip.Margin = trailing;

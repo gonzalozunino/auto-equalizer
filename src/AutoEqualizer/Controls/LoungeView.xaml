@@ -68,9 +68,12 @@
 
     <Grid x:Name="RootGrid" Margin="28,8,28,16">
         <Grid.RowDefinitions>
+            <!-- The song and the EQ stay together; the spare height goes above and below both. -->
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- Auto-hiding top chrome bar: contextual call/session status on the left, Studio/Overlay on the right. -->
@@ -103,7 +106,7 @@
         </DockPanel>
 
         <!-- Centerpiece hero: large album artwork + editorial display typography + read-only progress + quiet actions -->
-        <Grid x:Name="HeroGrid" Grid.Row="1" MaxWidth="1040" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,12">
+        <Grid x:Name="HeroGrid" Grid.Row="2" MaxWidth="1040" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="HeroCoverColumn" Width="Auto" />
                 <ColumnDefinition x:Name="HeroTextColumn" Width="*" />
@@ -270,7 +273,7 @@
         </Grid>
 
         <!-- Bottom minimal EQ curve ribbon (no cluttered axes; reflects active session/applied curve cleanly) -->
-        <Border x:Name="LoungeEqFrame" Grid.Row="2" CornerRadius="{DynamicResource AeCardRadius}"
+        <Border x:Name="LoungeEqFrame" Grid.Row="3" CornerRadius="{DynamicResource AeCardRadius}"
                 Background="Transparent" BorderThickness="0"
                 Padding="0,4" MaxWidth="1040" HorizontalAlignment="Stretch">
             <controls:EqVisualizer x:Name="LoungeEq" Height="160" Ribbon="True" ShowLabels="False"

@@ -116,6 +116,7 @@ public class StudioWorkspaceTests(WpfThread wpf)
         Assert.True(window.PresetSplitter.IsVisible);
         var splitter = (System.Windows.Automation.Provider.ITransformProvider)
             new System.Windows.Automation.Peers.GridSplitterAutomationPeer(window.PresetSplitter);
+        double previousCard = 0;
         foreach (var (width, columns) in new[] { (100, 1), (380, 2), (450, 2), (870, 2), (270, 1) })
         {
             splitter.Move(window.SideColumn.ActualWidth - width, 0);
@@ -124,9 +125,28 @@ public class StudioWorkspaceTests(WpfThread wpf)
             Assert.Equal(columns, window.CustomGrid.Columns);
             if (columns == 1) Assert.Equal(window.SideColumn.MinWidth, window.SideColumn.ActualWidth, 0);
             var card = TestDialog.Descendants(window.PresetGrid).OfType<Button>().First();
-            Assert.Equal(144, card.ActualHeight, 0);
+            if (columns == 1) Assert.Equal(144, card.ActualHeight, 0);
+            else
+            {
+                // Two cards fill the column, or grow until two rows fill its height.
+                double across = 2 * card.ActualWidth + card.Margin.Right;
+                double down = window.CatalogHeader.ActualHeight + 14 + 2 * (card.ActualHeight + 10);
+                Assert.True(across <= window.BrowsePanel.ActualWidth - 12);
+                Assert.True(card.ActualHeight < 145 || down <= window.BrowsePanel.ActualHeight + 1);
+                Assert.True(across >= window.BrowsePanel.ActualWidth - 36 || down >= window.BrowsePanel.ActualHeight - 4);
+            }
+            if (width == 870)
+            {
+                // The divider stops at half and half, or a little before in a narrow window to keep the EQ readable.
+                double body = window.Body.ActualWidth;
+                double half = Math.Min(body / 2, body - 480);
+                Assert.InRange(window.SideColumn.ActualWidth, half - 5, half + 1);
+                Assert.True(card.ActualHeight > previousCard + 10);
+            }
+            previousCard = card.ActualHeight;
             Assert.Equal(card.ActualHeight, card.ActualWidth, 0);
             Assert.True(window.MainEq.ActualWidth > 400);
+            Assert.Equal(10, window.EqCard.Margin.Right);
             for (int view = 0; view < 2; view++)
             {
                 Rect HeaderBounds(FrameworkElement element) =>
@@ -171,13 +191,21 @@ public class StudioWorkspaceTests(WpfThread wpf)
         Assert.Equal(0, window.SideColumn.Width.Value);
         AssertBrowseFits(window, "compact 680x640");
 
+        // Title bar order: Overlay, Lounge, Settings.
+        double Left(FrameworkElement element) => element.TransformToAncestor(window.StudioToolbar).Transform(new Point()).X;
+        Assert.True(Left(window.OverlayModeButton) < Left(window.LoungeButton));
+        Assert.True(Left(window.LoungeButton) < Left(window.SettingsButton));
+
         // Wide 1366x728 layout switches to two-column split with larger tiles (deterministic even on 1024x768 CI displays).
         window.ApplyLayoutMode(1366, 728, 1.0);
         await TestDialog.Idle();
         window.UpdateLayout();
         Assert.True(window.SideColumn.Width.Value > 0);
         Assert.Equal(2, window.PresetGrid.Columns);
-        Assert.Equal(144.0, (double)window.Resources["TileHeight"]);
+        Assert.True((double)window.Resources["TileHeight"] >= 144.0);
+        Assert.Equal(10, window.NowPlayingCard.Padding.Left);
+        Assert.Equal(10, window.NowPlayingCard.Padding.Right);
+        Assert.Equal(10, window.StatusLine.Margin.Left);
         Assert.Equal(82.0, (double)window.Resources["CoverSize"]);
     });
 

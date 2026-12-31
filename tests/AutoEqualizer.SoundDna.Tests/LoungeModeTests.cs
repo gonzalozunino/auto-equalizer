@@ -490,6 +490,8 @@ public class LoungeModeTests(WpfThread wpf)
             .TransformBounds(new Rect(lounge.HeroGrid.RenderSize));
         Assert.True(heroBounds.Bottom <= eqBounds.Top + 2,
             $"{context}: HeroGrid bottom {heroBounds.Bottom:F1} overlaps LoungeEqFrame top {eqBounds.Top:F1}.");
+        Assert.True(eqBounds.Top - heroBounds.Bottom <= 30,
+            $"{context}: {eqBounds.Top - heroBounds.Bottom:F1} between the song and the EQ.");
         Assert.True(eqBounds.Bottom <= lounge.ActualHeight + 1,
             $"{context}: LoungeEqFrame bottom {eqBounds.Bottom:F1} exceeds LoungeView height {lounge.ActualHeight:F1}.");
     }

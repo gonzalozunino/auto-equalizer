@@ -381,7 +381,11 @@
                             <TextBlock Text="Assistant" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </StackPanel>
                     </ui:Button>
-                    <!-- Tier 3: Secondary ghost icon buttons (Lounge, Overlay, Settings) -->
+                    <!-- Tier 3: Secondary ghost icon buttons (Overlay, Lounge, Settings) -->
+                    <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
+                               Foreground="{DynamicResource AeMutedBrush}"
+                               ToolTip="Compact overlay mode" AutomationProperties.Name="Overlay mode"
+                               Icon="{ui:SymbolIcon PictureInPicture24}" Click="OnOverlayMode" />
                     <ui:Button x:Name="LoungeButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
                                Foreground="{DynamicResource AeMutedBrush}"
                                ToolTip="Lounge mode — distraction-free listening view" AutomationProperties.Name="Lounge mode"
@@ -391,10 +395,6 @@
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Data="M3,1.5 H17 A1.5,1.5 0 0 1 18.5,3 V13 A1.5,1.5 0 0 1 17,14.5 H3 A1.5,1.5 0 0 1 1.5,13 V3 A1.5,1.5 0 0 1 3,1.5 Z M6.5,5.5 H13.5 M6.5,8.5 H11.5 M6.5,11.5 H13.5" />
                     </ui:Button>
-                    <ui:Button x:Name="OverlayModeButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
-                               Foreground="{DynamicResource AeMutedBrush}"
-                               ToolTip="Compact overlay mode" AutomationProperties.Name="Overlay mode"
-                               Icon="{ui:SymbolIcon PictureInPicture24}" Click="OnOverlayMode" />
                     <ui:Button x:Name="SettingsButton" Appearance="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="8"
                                Foreground="{DynamicResource AeMutedBrush}"
                                ToolTip="Settings" AutomationProperties.Name="Settings"
@@ -419,7 +419,7 @@
             </Grid.RowDefinitions>
 
             <!-- Now playing -->
-            <Border x:Name="NowPlayingCard" Grid.Row="0" Background="Transparent" Padding="0,8">
+            <Border x:Name="NowPlayingCard" Grid.Row="0" Background="Transparent" Padding="10,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -927,7 +927,7 @@
                 </ScrollViewer>
             </Border>
 
-            <Grid x:Name="StatusLine" Grid.Row="4" Margin="2,8,0,0" HorizontalAlignment="Left">
+            <Grid x:Name="StatusLine" Grid.Row="4" Margin="10,8,10,0" HorizontalAlignment="Left">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
