@@ -608,6 +608,7 @@ public sealed partial class AutoEqController : IDisposable
         var prevPlayer = _player;
         if (_player != app) _state.PlayerOnDefaultOutput = false;
         _player = app;
+        _state.MeterPlayer = app;
         if (track?.CacheKey != _currentKey) Learning.Hide();
         if (_state.Adaptive && (track?.CacheKey != _currentKey || !playing)) ResetAdaptive();
         _state.IsPlaying = playing;

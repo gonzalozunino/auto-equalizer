@@ -113,7 +113,11 @@ public sealed class SongListener
     }
 
     /// <summary>What comes next doesn't follow what was heard last. The totals stay.</summary>
-    public void Break() => (_transforms, _filled) = (0, 0);
+    public void Break()
+    {
+        (_transforms, _filled) = (0, 0);
+        Volatile.Write(ref _latest, null);
+    }
 
     /// <summary>Integrated loudness in LUFS. It includes the player's own volume.</summary>
     public double Loudness()
@@ -144,6 +148,26 @@ public sealed class SongListener
         }
     }
 
+    public const int SpectrumCount = 64;
+    private static readonly int[] SpectrumEdges = MakeEdges();
+
+    // Each bin belongs to exactly one bar. Low octaves need at least one bin
+    // per interval even where logarithmic rounding would duplicate an edge.
+    private static int[] MakeEdges()
+    {
+        var edges = new int[SpectrumCount + 1];
+        for (int i = 0; i <= SpectrumCount; i++)
+        {
+            var hz = 22.1 * Math.Pow(20000 / 22.1, (double)i / SpectrumCount);
+            edges[i] = Math.Max(i == 0 ? 1 : edges[i - 1] + 1, (int)Math.Ceiling(hz * Size / Rate));
+        }
+        return edges;
+    }
+
+    public static double SpectrumEdgeHz(int edge) => SpectrumEdges[edge] * (double)Rate / Size;
+    private double[]? _latest;
+    public IReadOnlyList<double>? LatestPower => Volatile.Read(ref _latest);
+
     private void Transform()
     {
         for (var i = 0; i < Size; i++) _work[i] = _buffer[i] * Window[i];
@@ -153,6 +177,11 @@ public sealed class SongListener
         var recent = _recent[_transforms++ % _recent.Length];
         _totalTransforms++;
         for (var i = 0; i < recent.Length; i++) recent[i] = Sum(k => _last[k], BandEdges[i].From, BandEdges[i].To);
+        var spectrum = new double[SpectrumCount];
+        for (int i = 0; i < spectrum.Length; i++)
+            for (int k = SpectrumEdges[i]; k < SpectrumEdges[i + 1]; k++)
+                spectrum[i] += _last[k];
+        Volatile.Write(ref _latest, spectrum);
         Array.Copy(_buffer, Half, _buffer, 0, Half); // The windows overlap by half.
         _filled = Half;
     }

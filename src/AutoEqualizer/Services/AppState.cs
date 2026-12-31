@@ -202,6 +202,9 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>The last genre change can still be undone; shows Undo beside the status.</summary>
     public bool CanUndo { get => _canUndo; set => Set(ref _canUndo, value); }
 
+    internal AutoEqualizer.Core.Listening.SongListener? SpectrumSource { get; set; }
+    private string _meterPlayer = "";
+    internal string MeterPlayer { get => _meterPlayer; set => Set(ref _meterPlayer, value); }
     public bool IsPlaying { get => _isPlaying; set => Set(ref _isPlaying, value); }
 
     /// <summary>

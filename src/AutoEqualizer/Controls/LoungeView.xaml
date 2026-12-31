@@ -73,17 +73,13 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Auto-hiding top chrome bar: contextual call/session status on the left, Studio/Overlay/Settings on the right. -->
+        <!-- Auto-hiding top chrome bar: contextual call/session status on the left, Studio/Overlay on the right. -->
         <DockPanel x:Name="TopChrome" Grid.Row="0" LastChildFill="True"
                    IsKeyboardFocusWithinChanged="OnChromeFocusChanged">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                 <Button x:Name="LoungeOverlayButton" Style="{StaticResource LoungeActionButton}" Content="Overlay"
                         Margin="0,0,6,0" Click="OnOverlay"
                         ToolTip="Switch to compact always-on-top overlay" AutomationProperties.Name="Compact overlay mode" />
-                <ui:Button x:Name="LoungeSettingsButton" Appearance="Transparent" BorderThickness="0" Padding="9,6" CornerRadius="8"
-                           Margin="0,0,6,0" Foreground="{DynamicResource AeMutedBrush}"
-                           ToolTip="Settings" AutomationProperties.Name="Settings"
-                           Icon="{ui:SymbolIcon Settings24}" Click="OnSettings" />
                 <Button x:Name="LoungeStudioButton" Style="{StaticResource LoungeActionButton}" Content="Studio" FontWeight="SemiBold"
                         Click="OnStudio" ToolTip="Back to Studio (Esc)" AutomationProperties.Name="Back to Studio" />
             </StackPanel>
@@ -275,9 +271,9 @@
 
         <!-- Bottom minimal EQ curve ribbon (no cluttered axes; reflects active session/applied curve cleanly) -->
         <Border x:Name="LoungeEqFrame" Grid.Row="2" CornerRadius="{DynamicResource AeCardRadius}"
-                Background="{DynamicResource AeSurfaceBrush}" BorderBrush="{DynamicResource AeLineBrush}" BorderThickness="1"
-                Padding="12,6" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <controls:EqVisualizer x:Name="LoungeEq" Height="92" ShowLabels="False"
+                Background="Transparent" BorderThickness="0"
+                Padding="0,4" MaxWidth="1040" HorizontalAlignment="Stretch">
+            <controls:EqVisualizer x:Name="LoungeEq" Height="160" Ribbon="True" ShowLabels="False"
                                    Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
         </Border>
     </Grid>

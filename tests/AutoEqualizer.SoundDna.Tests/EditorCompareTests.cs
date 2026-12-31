@@ -88,8 +88,13 @@ public class EditorCompareTests(WpfThread wpf)
         await TestDialog.Idle();
     }
 
-    private static Task Edit(MainWindow window, string name = "Edit Evening rock") =>
-        Click(TestDialog.Descendants(window.BrowsePanel).OfType<Button>().Single(b => AutomationProperties.GetName(b) == name));
+    private static async Task Edit(MainWindow window, string name = "Edit Evening rock")
+    {
+        Button? VisibleAction() => TestDialog.Descendants(window.BrowsePanel).OfType<Button>()
+            .SingleOrDefault(b => b.IsVisible && AutomationProperties.GetName(b) == name);
+        if (VisibleAction() == null) await Click(window.CatalogToggle);
+        await Click(VisibleAction() ?? throw new InvalidOperationException(name));
+    }
 
     private static Slider Band(MainWindow window, int i) => TestDialog.Descendants(window.SliderGrid).OfType<Slider>().ElementAt(i);
 

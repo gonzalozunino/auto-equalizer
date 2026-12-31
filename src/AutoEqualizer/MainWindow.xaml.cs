@@ -149,10 +149,23 @@ public partial class MainWindow : FluentWindow
         RefreshBypass();
         RefreshOutputSummary();
         RefreshLegendIsolation();
+        BrowsePanel.SizeChanged += (_, _) => UpdateCatalogColumns();
+        BrowsePanel.IsVisibleChanged += (_, _) =>
+        {
+            if (Body.IsVisible) UpdateLayoutMode();
+        };
+        PresetSplitter.DragCompleted += (_, _) => RememberSplit();
+        PresetSplitter.KeyUp += (_, _) => RememberSplit();
+        PresetSplitter.MouseDoubleClick += (_, e) =>
+        {
+            e.Handled = true;
+            _presetShare = DefaultShare;
+            UpdateLayoutMode();
+        };
+        StateChanged += (_, _) => SyncStudioCatalog();
         LoungePanel.Bind(_state, _controller);
         LoungePanel.StudioRequested += (_, _) => ExitLounge(focusButton: true);
         LoungePanel.OverlayRequested += (_, _) => _state.OverlayVisible = true;
-        LoungePanel.SettingsRequested += (_, _) => ShowSettings(refreshOutput: true);
         LoungePanel.AssistantRequested += (s, _) => OnAssistant(s ?? this, new RoutedEventArgs());
         LoungePanel.OverrideCallRequested += (_, _) => _controller.OverrideCall();
         SyncViewMode();
@@ -211,7 +224,8 @@ public partial class MainWindow : FluentWindow
             _loungeScale = text;
             LoungePanel.LayoutTransform = text == 1 ? Transform.Identity : new ScaleTransform(text, text);
         }
-        var wide = logicalWidth >= WideWidth;
+        var browsing = BrowsePanel.Visibility == Visibility.Visible;
+        var wide = logicalWidth >= (browsing ? 1024 : WideWidth);
         double bannerHeight = 0;
         if (ApoBanner.Visibility == Visibility.Visible && Body.Children.Contains(ApoBanner))
             bannerHeight += ApoBanner.ActualHeight > 0 ? ApoBanner.ActualHeight : 82;
@@ -227,6 +241,7 @@ public partial class MainWindow : FluentWindow
             _scale = scale;
             Body.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
         }
+        ConfigureSplit(wide, browsing, logicalWidth * text / scale - Body.Margin.Left - Body.Margin.Right);
         bool wideChanged = wide != _isWide;
         bool compactChanged = compact != _isCompact;
         if (!wideChanged && !compactChanged)
@@ -240,7 +255,6 @@ public partial class MainWindow : FluentWindow
         if (wideChanged)
         {
             // Wide: song and EQ on the left, presets (or the editor / explanation) in a column on the right.
-            SideColumn.Width = wide ? new GridLength(760) : new GridLength(0);
             foreach (var panel in new FrameworkElement[] { BrowsePanel, EditorPanel, WhyPanel })
             {
                 Grid.SetColumn(panel, wide ? 1 : 0);
@@ -248,8 +262,7 @@ public partial class MainWindow : FluentWindow
                 Grid.SetRowSpan(panel, wide ? 4 : 1);
                 panel.Margin = wide ? new Thickness(20, 0, 0, 0) : new Thickness(0, compact ? 8 : 10, 0, 0);
             }
-            PresetGrid.Columns = wide ? 2 : 5;
-            CustomGrid.Columns = wide ? 2 : 5;
+            UpdateCatalogColumns();
         }
         else if (!wide)
         {
@@ -259,9 +272,15 @@ public partial class MainWindow : FluentWindow
         }
 
         EqCard.Margin = new Thickness(0, compact ? 8 : 10, 0, 0);
-        Resources["TileHeight"] = wide ? 112.0 : compact ? 58.0 : 72.0;
+        Resources["TileHeight"] = wide ? SideTile : compact ? 58.0 : 72.0;
+        UpdateCatalogColumns();
         Resources["CoverSize"] = compact ? 64.0 : 82.0;
-        TrackTitleText.FontSize = compact ? 18.5 : 20.0;
+        TrackTitleText.FontSize = compact ? 19 : 22;
+        NowPlayingCard.Padding = new Thickness(0, compact ? 6 : wide ? 18 : 11, 0, compact ? 6 : 10);
+        StudioArtist.Margin = new Thickness(0, compact ? 3 : wide ? 9 : 6, 0, 0);
+        OutputSummaryBar.Margin = new Thickness(0, compact ? 4 : wide ? 10 : 7, 12, 0);
+        EarChip.Margin = SessionChip.Margin = AudioContextChip.Margin =
+            new Thickness(0, compact ? 6 : wide ? 14 : 10, 12, 0);
         if (EqCard.Visibility == Visibility.Visible)
             Body.RowDefinitions[2].MinHeight = compact ? CompactCurveMinHeight : CurveMinHeight;
 
@@ -281,15 +300,18 @@ public partial class MainWindow : FluentWindow
     {
         if (_isWide == true)
         {
+            BrowsePanel.Height = double.NaN;
             BrowsePanel.MaxHeight = double.PositiveInfinity;
             return;
         }
         var free = BodyRoom();
         if (free <= 0) return;
         free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
-        var target = Math.Max(140, free - BrowsePanel.Margin.Top);
+        // Reserve the same footprint for either list so opening the catalog never moves the EQ.
+        var target = Math.Min(_isCompact == true ? 126 : 140, Math.Max(0, free - BrowsePanel.Margin.Top));
         if (double.IsInfinity(BrowsePanel.MaxHeight) || Math.Abs(BrowsePanel.MaxHeight - target) >= 0.5)
             BrowsePanel.MaxHeight = target;
+        BrowsePanel.Height = target;
     }
 
     /// <summary>Keeps the explanation of the sound inside the window: it gets what the song, the EQ and the status line leave free.</summary>
@@ -342,21 +364,24 @@ public partial class MainWindow : FluentWindow
         content.Children.Add(curve);
         content.Children.Add(bottom);
 
-        var button = new Button { Content = content, Margin = new Thickness(0, 0, 10, 10) };
+        var button = new Button { Content = content };
+        button.SetResourceReference(MarginProperty, "TileSpacing");
         button.SetResourceReference(StyleProperty, "TileButton");
         System.Windows.Automation.AutomationProperties.SetName(button, name);
         return (button, curve, badge);
     }
 
     /// <summary>A genre card with a pencil that shows on hover or keyboard focus, so ten pencils don't clutter the window.</summary>
-    private Grid WithHoverPencil(Button tile, Genre genre)
+    private Grid WithHoverPencil(Button tile, Genre genre) => WithPencil(tile, genre.DisplayName(), () => OpenGenreEditor(genre));
+
+    private Grid WithPencil(Button tile, string name, Action open)
     {
-        var edit = IconButton(EditIcon(), $"Edit {genre.DisplayName()}", "AeAccentBrush");
+        var edit = IconButton(EditIcon(), $"Edit {name}", "AeAccentBrush");
         edit.HorizontalAlignment = HorizontalAlignment.Right;
         edit.VerticalAlignment = VerticalAlignment.Top;
-        edit.Margin = new Thickness(0, 6, 16, 0);
+        edit.SetResourceReference(MarginProperty, "TileTools");
         edit.Opacity = 0;
-        edit.Click += (_, _) => OpenGenreEditor(genre);
+        edit.Click += (_, _) => open();
 
         var cell = new Grid();
         cell.Children.Add(tile);
@@ -393,8 +418,8 @@ public partial class MainWindow : FluentWindow
                 Orientation = Orientation.Horizontal,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 6, 16, 0),
             };
+            actions.SetResourceReference(MarginProperty, "TileTools");
             actions.Children.Add(edit);
             if (!preset.IsDefault) // Default can't be deleted: Auto falls back to it.
             {
@@ -409,7 +434,8 @@ public partial class MainWindow : FluentWindow
             CustomGrid.Children.Add(cell);
         }
 
-        var add = new Button { Margin = new Thickness(0, 0, 10, 10), Background = Brushes.Transparent };
+        var add = new Button { Background = Brushes.Transparent };
+        add.SetResourceReference(MarginProperty, "TileSpacing");
         add.SetResourceReference(StyleProperty, "TileButton");
         add.SetResourceReference(BorderBrushProperty, "AeLineStrongBrush");
         System.Windows.Automation.AutomationProperties.SetName(add, "New preset");
@@ -425,7 +451,7 @@ public partial class MainWindow : FluentWindow
         CustomGrid.Children.Add(add);
 
         RefreshSelection();
-        if (IsLoaded) UpdateBrowseHeight();
+        if (IsLoaded) { UpdateBrowseHeight(); UpdateCatalogColumns(); }
     }
 
     private static Button IconButton(UIElement icon, string label, string foregroundResourceKey)
@@ -447,10 +473,147 @@ public partial class MainWindow : FluentWindow
         Data = Geometry.Parse("M2.5,4 H13.5 M6,4 V2.5 H10 V4 M4,4 L4.7,13.5 H11.3 L12,4"), StrokeThickness = 1.5, Width = 13, Height = 13, Stretch = Stretch.Uniform,
     }.WithStroke();
 
+    private void OnNewFavorite(object sender, RoutedEventArgs e) => OpenEditor(null);
+
+    private bool _studioMaximized;
+    private bool _windowedCatalog;
+
+    // Leave space for the longest header, its margins, the splitter and a scrollbar.
+    private const double MinPresetPane = 352;
+    private const double DefaultShare = .38;
+    private double _presetShare = DefaultShare;
+
+    private void ConfigureSplit(bool wide, bool browsing, double width)
+    {
+        bool split = wide && browsing;
+        PresetSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
+        SideColumn.MinWidth = split ? MinPresetPane : 0;
+        SideColumn.MaxWidth = split ? Math.Clamp(width - 540, MinPresetPane, 540) : double.PositiveInfinity;
+        if (!PresetSplitter.IsDragging)
+            SideColumn.Width = new GridLength(split ? Math.Clamp(width * _presetShare, SideColumn.MinWidth, SideColumn.MaxWidth)
+                : wide ? 760 : 0);
+    }
+
+    private void RememberSplit()
+    {
+        if (PresetSplitter.IsVisible && Body.ActualWidth > 0)
+            _presetShare = SideColumn.Width.Value / Body.ActualWidth;
+    }
+
+    private const double SideTile = 144;
+
+    private void UpdateCatalogColumns()
+    {
+        bool wide = _isWide == true;
+        // Reserve scrollbar space even before it appears. Don't let it toggle the column count.
+        var available = Math.Max(0, BrowsePanel.ActualWidth - 32);
+        var columns = wide ? (available >= 2 * SideTile + 32 ? 2 : 1)
+            : Math.Clamp((int)(available / 120), 1, 5);
+        PresetGrid.Columns = CustomGrid.Columns = columns;
+        FavoriteStrip.Columns = Math.Min(columns, 4);
+
+        // The grid includes a trailing gutter on every cell. Cancel the outer one so
+        // the first and last tiles line up with the heading and the toolbar.
+        double gap = wide ? Math.Clamp(Math.Floor((available - 2 * SideTile) / 2), 10, 28) : 10;
+        if (wide && columns == 1) gap = 10;
+        BrowseContent.MaxWidth = wide ? Math.Max(300, columns * SideTile + (columns - 1) * gap) : double.PositiveInfinity;
+        FavoriteStrip.Width = PresetGrid.Width = CustomGrid.Width = wide ? columns * (SideTile + gap) : double.NaN;
+        CustomHeading.HorizontalAlignment = wide && columns == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        var trailing = new Thickness(0, 0, -gap, 0);
+        FavoriteStrip.Margin = trailing;
+        PresetGrid.Margin = CustomGrid.Margin = wide ? trailing : new Thickness(0);
+        var spacing = new Thickness(0, 0, gap, 10);
+        if (!Equals(Resources["TileSpacing"], spacing))
+        {
+            Resources["TileSpacing"] = spacing;
+            Resources["TileTools"] = new Thickness(0, 6, gap + 6, 0);
+        }
+    }
+
+    private void SyncStudioCatalog()
+    {
+        if (_studioBounds != null || WindowState == WindowState.Minimized) return;
+        bool maximized = WindowState == WindowState.Maximized;
+        if (_studioMaximized == maximized) return;
+        if (maximized) _windowedCatalog = PresetCatalog.Visibility == Visibility.Visible;
+        _studioMaximized = maximized;
+        UpdateCatalogColumns();
+        ShowCatalog(maximized || _windowedCatalog);
+    }
+
+    private void OnCatalog(object sender, RoutedEventArgs e) =>
+        ShowCatalog(PresetCatalog.Visibility != Visibility.Visible);
+
+    private void ShowCatalog(bool open)
+    {
+        _hoveredTile = null;
+        MainEq.HoverGains = null;
+        PresetCatalog.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        FavoriteStrip.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        BrowseHeading.Text = open ? "All presets" : "Favorites";
+        CatalogToggle.Content = open ? "Favorites" : $"All presets ({_genreTiles.Count + _state.Customs.Count})";
+        BrowsePanel.ScrollToTop();
+        UpdateCatalogColumns();
+    }
+
+    private void RefreshFavorites(double scale)
+    {
+        if (PresetCatalog.Visibility != Visibility.Visible)
+            CatalogToggle.Content = $"All presets ({_genreTiles.Count + _state.Customs.Count})";
+        var active = (object?)_state.ActiveCustom ?? (_state.Genre == Genre.Flat
+            ? _state.Customs.FirstOrDefault(p => p.IsDefault) : (object)_state.Genre);
+        var list = new List<object> { Genre.Rock, Genre.Electronic };
+        var personal = _state.Customs.FirstOrDefault(p => p.Name == "Bass Boost")
+            ?? _state.Customs.FirstOrDefault(p => !p.IsDefault);
+        if (_state.Customs.FirstOrDefault(p => p.IsDefault) is { } fallback) list.Add(fallback);
+        if (personal != null) list.Add(personal);
+        foreach (var genre in new[] { Genre.Jazz, Genre.Pop })
+            if (list.Count < 4) list.Add(genre);
+        if (active != null && !list.Contains(active)) list[2] = active;
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            var key = list[i];
+            var custom = key as CustomPreset;
+            var genre = key is Genre g ? g : Genre.Flat;
+            var name = custom?.Name ?? genre.DisplayName();
+            IReadOnlyList<double> Gains() => custom?.Gains ?? _state.GenrePresets.GainsFor(genre);
+            bool selected = Equals(key, active);
+            if (FavoriteStrip.Children.Count <= i || FavoriteStrip.Children[i] is not Grid existing ||
+                !(custom != null ? ReferenceEquals(existing.Tag, key) : Equals(existing.Tag, key)))
+            {
+                var (tile, mini, hint) = MakeTile(name, Gains());
+                tile.Tag = (mini, hint);
+                tile.Click += (_, _) =>
+                {
+                    MainEq.HoverGains = null;
+                    if (custom != null) _controller.PickCustom(custom);
+                    else _controller.PickGenre(genre);
+                };
+                AttachHoverPreview(tile, Gains, () => custom != null ? ReferenceEquals(_state.ActiveCustom, custom)
+                    : _state.ActiveCustom == null && _state.Genre == genre);
+                var cell = WithPencil(tile, name, () =>
+                {
+                    if (custom != null) OpenEditor(custom);
+                    else OpenGenreEditor(genre);
+                });
+                cell.Tag = key;
+                if (FavoriteStrip.Children.Count > i) FavoriteStrip.Children.RemoveAt(i);
+                FavoriteStrip.Children.Insert(i, cell);
+            }
+            var button = (Button)((Grid)FavoriteStrip.Children[i]).Children[0];
+            var (curve, badge) = ((MiniCurve, TextBlock))button.Tag;
+            curve.HeightPerDb = scale;
+            curve.Gains = Gains();
+            StyleTile(button, curve, badge, selected);
+        }
+    }
+
     private void RefreshSelection()
     {
         var custom = _state.ActiveCustom;
         var scale = CardScale.HeightPerDb(_genreTiles.Keys.Select(_state.GenrePresets.GainsFor).Concat(_state.Customs.Select(p => p.Gains)));
+        RefreshFavorites(scale);
         foreach (var (genre, (button, curve, badge)) in _genreTiles)
         {
             curve.HeightPerDb = scale;
@@ -490,7 +653,7 @@ public partial class MainWindow : FluentWindow
 
     // ---------- Editor ----------
 
-    private const double TrackHeight = 180, WideTrackMax = 420, TrackMin = 110, CurveMinHeight = 156, CompactCurveMinHeight = 124;
+    private const double TrackHeight = 180, WideTrackMax = 420, TrackMin = 110, CurveMinHeight = 156, CompactCurveMinHeight = 132;
     private static Brush ZeroValueBrush => ThemeManager.FrozenBrush(ThemeManager.Current.Muted);
     private static Brush ActiveValueBrush => ThemeManager.FrozenBrush(ThemeManager.Current.Ink);
     private readonly List<BandRail> _rails = [];
@@ -1305,8 +1468,61 @@ public partial class MainWindow : FluentWindow
         if (focusButton && IsVisible) LoungeButton.Focus();
     }
 
+    private Rect? _studioBounds;
+    private bool _returnMaximized, _restoreStudioPosition;
+
+    private void SyncLoungeWindow()
+    {
+        if (_state.LoungeMode == _studioBounds.HasValue) return;
+        if (_state.LoungeMode)
+        {
+            _returnMaximized = WindowState == WindowState.Maximized;
+            _restoreStudioPosition = IsLoaded && !RestoreBounds.IsEmpty;
+            _studioBounds = _restoreStudioPosition ? RestoreBounds : new Rect(0, 0, Width, Height);
+            var area = SystemParameters.WorkArea;
+            double width = Math.Min(800, Math.Max(MinWidth, area.Width - 24));
+            double height = Math.Min(700, Math.Max(MinHeight, area.Height - 24));
+            var center = IsLoaded && WindowState != WindowState.Minimized
+                ? PresentationSource.FromVisual(this)!.CompositionTarget!.TransformFromDevice.Transform(
+                    PointToScreen(new Point(ActualWidth / 2, ActualHeight / 2))) : (Point?)null;
+            if (_returnMaximized) WindowState = WindowState.Normal;
+            ResizeMode = ResizeMode.CanMinimize;
+            AppTitleBar.ShowMaximize = false;
+            AppTitleBar.CanMaximize = false;
+            Width = width;
+            Height = height;
+            if (center is Point p)
+            {
+                Left = p.X - width / 2;
+                Top = p.Y - height / 2;
+                if (area.Contains(p))
+                {
+                    Left = Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - width));
+                    Top = Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - height));
+                }
+            }
+            return;
+        }
+
+        var bounds = _studioBounds!.Value;
+        ResizeMode = ResizeMode.CanResize;
+        AppTitleBar.CanMaximize = true;
+        AppTitleBar.ShowMaximize = true;
+        Width = bounds.Width;
+        Height = bounds.Height;
+        if (_restoreStudioPosition)
+        {
+            Left = bounds.Left;
+            Top = bounds.Top;
+        }
+        if (_returnMaximized) WindowState = WindowState.Maximized;
+        _studioBounds = null;
+        SyncStudioCatalog();
+    }
+
     private void SyncViewMode()
     {
+        SyncLoungeWindow();
         if (_state.LoungeMode)
         {
             if (_isEditorOpen) CloseEditor();

@@ -179,7 +179,7 @@ public partial class MainWindow
                 Tour.MenuAnchor = GenrePill;
                 anchor = menu;
                 break;
-            case Stop.Presets: anchor = PresetGrid; break;
+            case Stop.Presets: anchor = PresetCatalog.IsVisible ? PresetGrid : FavoriteStrip; break;
             case Stop.Assistant: anchor = AssistantButton; break;
             case Stop.Session:
             case Stop.Profile:

@@ -119,7 +119,7 @@ public class LoungeModeTests(WpfThread wpf)
         Assert.False(window.StudioToolbar.IsVisible);
 
         // Opening Settings from Lounge and clicking Done returns cleanly to Lounge Mode.
-        TestDialog.Invoke(window.LoungePanel.LoungeSettingsButton);
+        window.ShowSettings(refreshOutput: true);
         await TestDialog.Idle();
         Assert.True(window.SettingsPanel.IsVisible);
         Assert.False(window.LoungePanel.IsVisible);
@@ -440,10 +440,40 @@ public class LoungeModeTests(WpfThread wpf)
 
         Assert.Equal(184, lounge.CoverFrame.Width);
         Assert.Equal(27, lounge.LoungeTitle.FontSize);
-        Assert.Equal(74, lounge.LoungeEq.Height);
+        Assert.Equal(124, lounge.LoungeEq.Height);
+        Assert.True(lounge.LoungeEq.Ribbon);
         Assert.True(lounge.LoungeTitle.ActualHeight <= lounge.LoungeTitle.MaxHeight + 1);
         AssertLoungeFits(lounge, "compact 680x640");
     });
+
+    [Fact]
+    public Task Maximized_studio_opens_catalog_and_lounge_restores_studio() => Run(async (state, _, window, _) =>
+    {
+        Assert.True(window.FavoriteStrip.IsVisible);
+        window.WindowState = WindowState.Maximized;
+        await TestDialog.Idle();
+        Assert.True(window.PresetCatalog.IsVisible);
+        Assert.InRange(window.PresetGrid.Columns, 1, window.PresetSplitter.IsVisible ? 2 : 5);
+        Assert.Equal(window.PresetGrid.Columns, window.CustomGrid.Columns);
+        TestDialog.Invoke(window.LoungeButton);
+        await TestDialog.Idle();
+        Assert.Equal(WindowState.Normal, window.WindowState);
+        Assert.Equal(ResizeMode.CanMinimize, window.ResizeMode);
+        Assert.False(window.AppTitleBar.ShowMaximize);
+        Assert.False(window.AppTitleBar.CanMaximize);
+        Assert.InRange(window.Width, 680, 800);
+        Assert.InRange(window.Height, 640, 700);
+        state.LoungeMode = false;
+        await TestDialog.Idle();
+        Assert.Equal(WindowState.Maximized, window.WindowState);
+        Assert.True(window.AppTitleBar.ShowMaximize);
+        Assert.True(window.PresetCatalog.IsVisible);
+        window.WindowState = WindowState.Normal;
+        await TestDialog.Idle();
+        Assert.True(window.FavoriteStrip.IsVisible);
+        Assert.Equal(940, window.Width, 0);
+        Assert.Equal(720, window.Height, 0);
+    }, 940, 720);
 
     private static async Task WaitForApplied(AutoEqController controller)
     {

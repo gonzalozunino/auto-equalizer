@@ -33,7 +33,6 @@ public partial class LoungeView : UserControl
 
     public event EventHandler? StudioRequested;
     public event EventHandler? OverlayRequested;
-    public event EventHandler? SettingsRequested;
     public event EventHandler? AssistantRequested;
     public event EventHandler? OverrideCallRequested;
 
@@ -574,9 +573,15 @@ public partial class LoungeView : UserControl
         LoungeTitle.FontSize = narrow ? 24 : compact ? 27 : spacious ? 40 : 34;
         LoungeTitle.LineHeight = narrow ? 28 : compact ? 31 : spacious ? 44 : 38;
         LoungeTitle.MaxHeight = LoungeTitle.LineHeight * 3 + 2;
+        bool tight = narrow || compact;
+        LoungeTitle.Margin = new Thickness(0, tight ? 8 : 14, 0, 0);
+        LoungeArtist.Margin = new Thickness(0, tight ? 8 : 12, 0, 0);
+        LoungeOutputBar.Margin = new Thickness(0, tight ? 10 : 16, 0, 0);
+        ProgressPanel.Margin = new Thickness(0, tight ? 14 : 20, 0, 0);
+        ActionChrome.Margin = new Thickness(0, tight ? 16 : 24, 0, 0);
         LoungeArtist.FontSize = compact ? 14.5 : spacious ? 17.5 : 16;
 
-        LoungeEq.Height = compact ? 74 : spacious ? 112 : 92;
+        LoungeEq.Height = narrow ? 98 : compact ? 124 : spacious ? 196 : 160;
         RootGrid.Margin = compact ? new Thickness(20, 6, 20, 12) : spacious ? new Thickness(40, 12, 40, 22) : new Thickness(28, 8, 28, 16);
     }
 
@@ -661,7 +666,6 @@ public partial class LoungeView : UserControl
 
     private void OnStudio(object sender, RoutedEventArgs e) => StudioRequested?.Invoke(this, EventArgs.Empty);
     private void OnOverlay(object sender, RoutedEventArgs e) => OverlayRequested?.Invoke(this, EventArgs.Empty);
-    private void OnSettings(object sender, RoutedEventArgs e) => SettingsRequested?.Invoke(this, EventArgs.Empty);
     private void OnAssistant(object sender, RoutedEventArgs e) => AssistantRequested?.Invoke(this, EventArgs.Empty);
     private void OnResumeEq(object sender, RoutedEventArgs e) => OverrideCallRequested?.Invoke(this, EventArgs.Empty);
 
