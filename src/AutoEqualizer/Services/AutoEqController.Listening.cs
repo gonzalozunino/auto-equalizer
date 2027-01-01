@@ -65,7 +65,7 @@ public sealed partial class AutoEqController
             return;
         }
         // After a failure it waits for the user, a pause or the next song instead of failing over and over.
-        if (_ear != null || _song.IsDone || _state.Ear.Status is EarStatus.CantHear or EarStatus.Interrupted) return;
+        if (_ear != null || _state.Ear.Status is EarStatus.CantHear or EarStatus.Interrupted) return;
         _state.Ear = UnlessRead(EarStatus.Listening);
         var generation = ++_earGeneration;
         _state.SpectrumSource = _song;
@@ -92,7 +92,6 @@ public sealed partial class AutoEqController
         {
             var done = heard.Seconds >= SongListener.SecondsMax;
             _state.Ear = new SongEar(heard.Quiet >= QuietLimit && !done ? EarStatus.Interrupted : EarStatus.Ready, 1, reading);
-            if (done) StopEar();
         }
         else
         {

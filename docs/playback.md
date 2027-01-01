@@ -97,7 +97,7 @@ user turns it on (`Settings.ListenToSongs`). Only an offer that the user accepts
   The check goes on while the user speaks to the Sound Assistant; the EQ's own pause waits until they finish.
 - **Measuring.** `SongListener` keeps totals, never audio: the average spectrum (8192-point windows at 48 kHz), the
   BS.1770 energy of each 100 ms and the highest peak. It skips the first two seconds of a song, ignores silences, needs 20
-  seconds for a first answer and stops after ten minutes. A pause keeps what was heard. Another song, or the same
+  seconds for a first answer and stops measuring after ten minutes; the live bars go on. A pause keeps what was heard. Another song, or the same
   title on another album, starts over.
 - **Zones.** Sub, bass, low mids, mids, presence and brilliance, against typical music at the same level. Under 3 dB is
   "Typical" and from 6 dB it's "Much more" or "Much less". Both limits are design choices.

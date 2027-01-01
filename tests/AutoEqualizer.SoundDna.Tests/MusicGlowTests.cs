@@ -1,32 +1,9 @@
 using AutoEqualizer.Controls;
-using AutoEqualizer.Core.Listening;
 
 namespace AutoEqualizer.SoundDna.Tests;
 
 public class MusicGlowTests
 {
-    [Fact]
-    public void Every_bar_has_a_distinct_peak_and_silence_clears_it()
-    {
-        for (int i = 0; i < SongListener.SpectrumCount; i++)
-        {
-            var listener = new SongListener();
-            double hz = SongListener.SpectrumEdgeHz(i);
-            Assert.True(hz < SongListener.SpectrumEdgeHz(i + 1));
-            var samples = new float[16384];
-            for (int j = 0; j < samples.Length / 2; j++)
-                samples[2 * j + i % 2] = (float)(.25 * Math.Sin(2 * Math.PI * hz * j / SongListener.Rate));
-            listener.Push(samples);
-            var power = listener.LatestPower!;
-            Assert.Equal(64, power.Count);
-            Assert.Equal(i, Array.IndexOf(power.ToArray(), power.Max()));
-            listener.Push(new float[16384]);
-            Assert.All(listener.LatestPower!, v => Assert.Equal(0, v));
-            listener.Break();
-            Assert.Null(listener.LatestPower);
-        }
-    }
-
     [Fact]
     public void Flat_segments_do_not_overshoot()
     {

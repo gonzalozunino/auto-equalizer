@@ -99,6 +99,19 @@ public class SongTests(WpfThread wpf)
     });
 
     [Fact]
+    public Task The_bars_follow_a_song_longer_than_its_reading() => Run(async (state, controller, window) =>
+    {
+        state.ListenToSongs = true;
+        Play(state, controller);
+        await Hear(SongListener.SecondsMax, Reading);
+        Assert.False(_ears[0].Closed);
+        Assert.Same(_ears[0].Listener, state.SpectrumSource);
+        Assert.Equal(EarStatus.Ready, state.Ear.Status);
+        await Hear(SongListener.SecondsMax, Reading, quiet: 60); // A long silence doesn't spoil a finished reading.
+        Assert.Equal(EarStatus.Ready, state.Ear.Status);
+    });
+
+    [Fact]
     public Task Shows_the_reading_and_points_at_a_zone() => Run(async (state, controller, window) =>
     {
         state.ListenToSongs = true;
