@@ -273,7 +273,7 @@
                     </StackPanel>
 
                     <!-- What the user moved on the curve. Next to the other actions, so the EQ has the rest of the window. -->
-                    <Grid x:Name="AdjustChrome" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsKeyboardFocusWithinChanged="OnChromeFocusChanged">
+                    <Grid x:Name="AdjustChrome" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,2" IsKeyboardFocusWithinChanged="OnChromeFocusChanged">
                         <StackPanel Orientation="Horizontal"
                                     Visibility="{Binding ShowAdjustment, Converter={StaticResource BoolToVisibility}}">
                             <Button x:Name="LoungeResetButton" Style="{StaticResource LoungeActionButton}" Content="Reset" Click="OnResetAdjustment"
