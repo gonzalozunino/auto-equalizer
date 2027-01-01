@@ -14,11 +14,15 @@ public sealed partial class EqVisualizer
     /// <summary>What a drag or an arrow key moves at a time, in dB. The same as the preset editor.</summary>
     private const double Step = 0.5;
 
+    /// <summary>How far from a point it can be grabbed, in pixels. A finger isn't as exact as the mouse.</summary>
+    private const double Reach = 14, TouchReach = 26;
+
     private sealed record Grab(int Band, double Y, double Start, double Change, double Gain, bool Moved);
 
     private ILiveEq? _live;
     private Grab? _drag;
     private bool _adjusting;
+    private int _over = -1;
 
     /// <summary>Lets the user move the curve. Null leaves it only to look at.</summary>
     public ILiveEq? Live
@@ -63,21 +67,21 @@ public sealed partial class EqVisualizer
         nameof(Defaults), typeof(IReadOnlyList<double>), typeof(EqVisualizer),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>The preset's original sound, dashed while <see cref="CanReset"/>.</summary>
+    /// <summary>The preset's original sound, dashed while <see cref="ShowDefaults"/>.</summary>
     public IReadOnlyList<double>? Defaults
     {
         get => (IReadOnlyList<double>?)GetValue(DefaultsProperty);
         set => SetValue(DefaultsProperty, value);
     }
 
-    public static readonly DependencyProperty CanResetProperty = DependencyProperty.Register(
-        nameof(CanReset), typeof(bool), typeof(EqVisualizer),
+    public static readonly DependencyProperty ShowDefaultsProperty = DependencyProperty.Register(
+        nameof(ShowDefaults), typeof(bool), typeof(EqVisualizer),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public bool CanReset
+    public bool ShowDefaults
     {
-        get => (bool)GetValue(CanResetProperty);
-        set => SetValue(CanResetProperty, value);
+        get => (bool)GetValue(ShowDefaultsProperty);
+        set => SetValue(ShowDefaultsProperty, value);
     }
 
     public static readonly DependencyProperty HandleOpacityProperty = DependencyProperty.Register(
@@ -97,8 +101,8 @@ public sealed partial class EqVisualizer
     {
         if (!CanMove) EndDrag();
         Focusable = Compares || CanMove;
-        Cursor = CanMove ? Cursors.SizeNS : null;
         Stylus.SetIsPressAndHoldEnabled(this, !CanMove); // Holding a finger still would be a right click.
+        if (!CanMove) _over = -1;
         if (!Compares && !CanMove && _band >= 0) SelectBand(-1);
         InvalidateVisual();
     }
@@ -119,6 +123,41 @@ public sealed partial class EqVisualizer
         return at.X < area.Left || at.X >= area.Right ? -1 : (int)((at.X - area.Left) / area.Width * EqBands.Count);
     }
 
+    /// <summary>The band whose point is there, or -1. Only the points move the curve; the rest of it is only to look at.</summary>
+    internal int PointAt(Point at, double reach = Reach)
+    {
+        var band = BandAt(at);
+        if (!CanMove || band < 0) return -1;
+        return (at - PointOf(band)).Length <= reach ? band : -1;
+    }
+
+    internal Point PointOf(int band)
+    {
+        var area = MoveArea;
+        return new(area.Left + area.Width * (band + 0.5) / EqBands.Count, area.Top + area.Height / 2 - _display[band] * PixelsPerDb);
+    }
+
+    /// <summary>The pointer says that it can move something only over a point, and until the drag ends.</summary>
+    protected override void OnQueryCursor(QueryCursorEventArgs e)
+    {
+        base.OnQueryCursor(e);
+        if (_drag is null && PointAt(e.GetPosition(this)) < 0) return;
+        e.Cursor = Cursors.SizeNS;
+        e.Handled = true;
+    }
+
+    private void Hover(Point at)
+    {
+        var over = PointAt(at);
+        var changed = over != _over;
+        _over = over;
+        // Two curves show the numbers of the whole column.
+        var band = Compares ? BandAt(at) : over;
+        if (band < 0 && IsKeyboardFocused) band = _band;
+        if (band != _band) SelectBand(band);
+        else if (changed) InvalidateVisual();
+    }
+
     /// <summary>Where the solid curve is, or where it's going if it still moves there.</summary>
     private double ShownGain(int band) => _drag is { } drag && drag.Band == band ? drag.Gain
         : _outputGains is { } output ? output[band] : _target[band];
@@ -126,30 +165,32 @@ public sealed partial class EqVisualizer
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonDown(e);
-        if (!CanMove) return;
-        e.Handled = true; // The overlay would move with it.
-        Press(e.GetPosition(this), e.ClickCount);
+        // Anywhere else, the overlay moves as with the rest of it.
+        if (Press(e.GetPosition(this), e.ClickCount, e.StylusDevice is null ? Reach : TouchReach)) e.Handled = true;
     }
 
-    internal void Press(Point at, int clicks = 1)
+    /// <summary>False if there's no point to grab there.</summary>
+    internal bool Press(Point at, int clicks = 1, double reach = Reach)
     {
-        var band = BandAt(at);
-        if (!CanMove || band < 0) return;
+        var band = PointAt(at, reach);
+        if (band < 0) return false;
+        _over = band;
         if (clicks == 2)
         {
             EndDrag();
             Tell(() => _live!.ResetBand(band));
             SelectBand(band);
-            return;
+            return true;
         }
         var gain = ShownGain(band);
         _drag = new Grab(band, at.Y, gain, _live!.ChangeAt(band), gain, Moved: false);
         CaptureMouse();
         SelectBand(band);
         DraggingChanged?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
-    /// <summary>The band moves as far as the pointer does, so grabbing it away from the curve doesn't make it jump.</summary>
+    /// <summary>The band moves as far as the pointer does, so grabbing its point by the edge doesn't make it jump.</summary>
     internal void Drag(Point at)
     {
         if (_drag is not { } drag) return;
@@ -226,7 +267,8 @@ public sealed partial class EqVisualizer
         if (_drag is null) return;
         _drag = null;
         if (IsMouseCaptured) ReleaseMouseCapture();
-        SelectBand(IsMouseOver || IsKeyboardFocused ? _band : -1);
+        _over = IsMouseOver ? PointAt(Mouse.GetPosition(this)) : -1;
+        SelectBand(IsKeyboardFocused || (Compares && IsMouseOver) ? _band : _over);
         EnsureAnimation();
         DraggingChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -239,7 +281,7 @@ public sealed partial class EqVisualizer
     /// <summary>The preset's original sound, under the curve.</summary>
     private void DrawDefault(DrawingContext dc, Point[] points, Func<double, double> y)
     {
-        if (!CanMove || !CanReset || Defaults is not { } defaults) return;
+        if (!CanMove || !ShowDefaults || Defaults is not { } defaults) return;
         dc.PushOpacity(0.9 * (Ribbon ? HandleOpacity : 1));
         dc.DrawGeometry(null, _presetPen, MiniCurve.Smooth([.. points.Select((point, i) => new Point(point.X, y(defaults[i])))]));
         dc.Pop();
@@ -252,7 +294,7 @@ public sealed partial class EqVisualizer
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var big = ActualHeight >= 140;
         var size = big ? 6.5 : 5;
-        var selected = _band;
+        var selected = _drag is null && Compares && !IsKeyboardFocused ? _over : _band;
         // With two curves the numbers are already there, so only the one that moves gets this.
         var bubble = selected >= 0 && (!Compares || _drag is not null);
         if (bubble) dc.DrawLine(_gridPen, new Point(points[selected].X, top), new Point(points[selected].X, bottom));

@@ -604,7 +604,6 @@ public partial class LoungeView : UserControl
     private void OnAssistant(object sender, RoutedEventArgs e) => AssistantRequested?.Invoke(this, EventArgs.Empty);
     private void OnResetAdjustment(object sender, RoutedEventArgs e) => _controller?.ResetAdjustment();
     private void OnSaveAdjustment(object sender, RoutedEventArgs e) => _controller?.SaveAdjustment();
-    private void OnUndoAdjustment(object sender, RoutedEventArgs e) => _controller?.UndoAdjustment();
     private void OnResumeEq(object sender, RoutedEventArgs e) => OverrideCallRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnSelectEq(object sender, RoutedEventArgs e)

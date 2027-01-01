@@ -10,8 +10,6 @@ using AutoEqualizer.Core.Themes;
 
 namespace AutoEqualizer.Services;
 
-public enum AdjustmentDone { None, Saved, Reset }
-
 /// <summary>Shared, observable state that every window binds to.</summary>
 public sealed class AppState : INotifyPropertyChanged
 {
@@ -54,7 +52,6 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _canUndo;
     private SoundSession? _session;
     private EqAdjustment? _adjustment;
-    private AdjustmentDone _adjustmentDone;
     private bool _smoothTransitions;
     private bool _bypassHotkey;
     private bool _voiceHotkey;
@@ -173,45 +170,10 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>The curve can be moved now: not during a call, with speech or while editing a preset.</summary>
     public bool CanAdjust => _previewGains is null && !HasAudioContext;
 
-    /// <summary>What plays isn't the preset's original sound, because of the adjustment or of an edit saved in it.</summary>
-    public bool CanReset => CanAdjust && (HasAdjustment || !DefaultGains.SequenceEqual(Gains));
+    /// <summary>There's a change to save or to reset. Both buttons show only then.</summary>
+    public bool ShowAdjustment => CanAdjust && HasAdjustment;
 
-    public bool CanSaveAdjustment => CanAdjust && HasAdjustment;
     public string SaveAdjustmentText => $"Save to {GenreName}";
-
-    /// <summary>What was just done with the adjustment, while it can be undone.</summary>
-    public AdjustmentDone AdjustmentDone
-    {
-        get => _adjustmentDone;
-        set
-        {
-            if (Set(ref _adjustmentDone, value)) OnAdjustmentChanged();
-        }
-    }
-
-    public bool CanUndoAdjustment => CanAdjust && _adjustmentDone != AdjustmentDone.None;
-
-    /// <summary>There's something to say about the adjustment or to do with it.</summary>
-    public bool ShowAdjustment => CanReset || CanUndoAdjustment;
-
-    public string AdjustmentText => !ShowAdjustment ? ""
-        : HasAdjustment ? "Your adjustment stays on with every song"
-        : _adjustmentDone == AdjustmentDone.Saved ? $"Saved to {GenreName}"
-        : _adjustmentDone == AdjustmentDone.Reset ? HasOwnDefault ? $"{GenreName} is back to its default" : $"{GenreName} is back to how you saved it"
-        : $"{GenreName} has your saved changes";
-
-    /// <summary>The same for the overlay, which has little room.</summary>
-    public string AdjustmentLabel => !ShowAdjustment ? ""
-        : HasAdjustment ? "Adjusted"
-        : _adjustmentDone == AdjustmentDone.Saved ? "Saved"
-        : _adjustmentDone == AdjustmentDone.Reset ? HasOwnDefault ? "Back to default" : "Back to saved"
-        : "Your version";
-
-    private bool HasOwnDefault => _activeCustom is null or { IsDefault: true };
-
-    /// <summary>A session or a call matters more in the overlay's only line.</summary>
-    public bool ShowOverlayAdjustment => ShowAdjustment && !ShowOverlaySession && !ShowOverlayContext;
-    public bool ShowOverlayOutput => !ShowAdjustment && !ShowOverlaySession && !ShowOverlayContext;
 
     private void OnAdjustmentChanged()
     {
@@ -219,15 +181,8 @@ public sealed class AppState : INotifyPropertyChanged
         OnPropertyChanged(nameof(AdjustedGains));
         OnPropertyChanged(nameof(DefaultGains));
         OnPropertyChanged(nameof(CanAdjust));
-        OnPropertyChanged(nameof(CanReset));
-        OnPropertyChanged(nameof(CanSaveAdjustment));
         OnPropertyChanged(nameof(SaveAdjustmentText));
-        OnPropertyChanged(nameof(CanUndoAdjustment));
         OnPropertyChanged(nameof(ShowAdjustment));
-        OnPropertyChanged(nameof(AdjustmentText));
-        OnPropertyChanged(nameof(AdjustmentLabel));
-        OnPropertyChanged(nameof(ShowOverlayAdjustment));
-        OnPropertyChanged(nameof(ShowOverlayOutput));
     }
 
     /// <summary>
