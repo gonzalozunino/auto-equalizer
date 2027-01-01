@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Threading;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using AutoEqualizer.Services;
@@ -23,6 +24,7 @@ public partial class App : Application
     private AppState _state = new();
     private MainWindow? _main;
     private OverlayWindow? _overlay;
+    private DispatcherTimer? _saveLater;
     private SetupWindow? _setup;
     private TaskbarIcon? _tray;
     private AutoEqController? _controller;
@@ -58,6 +60,7 @@ public partial class App : Application
             ShowDnaComparison = _settings.ShowDnaComparison,
             OverlayClickThrough = _settings.OverlayClickThrough,
             SmoothTransitions = _settings.SmoothTransitions,
+            Adjustment = Core.Personalization.EqAdjustment.Of(_settings.Adjustment),
             BypassHotkey = _settings.BypassHotkey,
             VoiceHotkey = _settings.VoiceHotkey,
             TrueBypass = _settings.TrueBypass,
@@ -91,14 +94,14 @@ public partial class App : Application
 
         _main = new MainWindow(_state, _controller);
         _main.ScheduleTour(_settings, _settings.Save);
-        _overlay = new OverlayWindow(_state, _controller.SetBypass);
+        _overlay = new OverlayWindow(_state, _controller.SetBypass, _controller);
         _overlay.PlaceAt(_settings.OverlayLeft, _settings.OverlayTop);
         _overlay.HideRequested += (_, _) => _overlay.Hide(); // App keeps running in the tray.
         _overlay.ExitRequested += (_, _) => ExitApp();
         _overlay.LocationChanged += (_, _) =>
         {
             _settings.OverlayLeft = _overlay.Left;
-            _settings.OverlayTop = _overlay.Top;
+            _settings.OverlayTop = _overlay.RestTop;
         };
 
         CreateTray();
@@ -273,6 +276,17 @@ public partial class App : Application
             case nameof(AppState.SmoothTransitions):
                 _settings.SmoothTransitions = _state.SmoothTransitions;
                 break;
+            case nameof(AppState.Adjustment):
+                // Dragging changes it many times a second. Save it once it stays still.
+                _settings.Adjustment = _state.Adjustment?.Changes.ToArray();
+                _saveLater ??= new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+                {
+                    _saveLater!.Stop();
+                    _settings.Save();
+                }, Dispatcher) { IsEnabled = false };
+                _saveLater.Stop();
+                _saveLater.Start();
+                return;
             case nameof(AppState.BypassHotkey):
                 _settings.BypassHotkey = _state.BypassHotkey;
                 _state.HotkeyWarning = _hotkeys?.SetEnabled(_state.BypassHotkey, _state.VoiceHotkey);
@@ -362,6 +376,7 @@ public partial class App : Application
         base.OnSessionEnding(e);
         if (!e.Cancel)
         {
+            if (_saveLater is { IsEnabled: true }) _settings.Save();
             ThemeManager.StopWatchingSystemPreferences();
             _hotkeys?.Dispose();
             _quickVoice?.Dispose();

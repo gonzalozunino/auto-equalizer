@@ -116,8 +116,8 @@ public sealed partial class AutoEqController : IDisposable
         foreach (var p in _presetStore.Load()) _state.Customs.Add(p);
         if (!_state.AutoMode) RestoreManualPick();
 
-        // Dragging a slider changes the sound many times a second; write to Equalizer APO at most ~12 times a second.
-        _applyTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) =>
+        // A change of song changes several things in a row: wait for the last one. ScheduleLiveApply is for dragging.
+        _applyTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Input, (_, _) =>
         {
             _applyTimer!.Stop();
             ApplyToApo();
@@ -284,7 +284,7 @@ public sealed partial class AutoEqController : IDisposable
     /// <summary>What plays without the session. The same array as the last time while nothing in it has changed.</summary>
     public double[] SessionBasis()
     {
-        var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse);
+        var basis = _profiles.SessionBasis(CurrentPreset, _boost, LearnedGenre.HasValue, EaseInUse, _state.AdjustmentInUse);
         var preset = EqPreset.Create(_state.Genre, basis);
         var filters = WithHeadphones(FixInUse);
         var cut = preset.PreampWith(filters) - PreampCeiling(preset, session: null);
@@ -847,6 +847,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _undo = null;
         _state.CanUndo = false;
+        _state.AdjustmentDone = AdjustmentDone.None;
     }
 
     private bool TrySave(Action save)
@@ -1017,6 +1018,8 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.SpokenMode):
             case nameof(AppState.SuggestEasing):
             case nameof(AppState.EaseAutomatically):
+                // What was just saved or reset was another preset.
+                if (e.PropertyName is nameof(AppState.Genre) or nameof(AppState.ActiveCustom) && _state.AdjustmentDone != AdjustmentDone.None) ClearUndo();
                 RefreshFit();
                 break;
             case nameof(AppState.RememberSongs):
@@ -1030,6 +1033,13 @@ public sealed partial class AutoEqController : IDisposable
                 if (_state.Adaptive && (_monitor != null || _state.PreviewGains == null)) UpdateMonitor();
                 break;
             case nameof(AppState.Gains):
+            case nameof(AppState.Adjustment):
+                if (_adjustingLive || _state.PreviewGains != null)
+                {
+                    ScheduleLiveApply();
+                    break;
+                }
+                _applyLive = false;
                 _applyTimer.Stop();
                 _applyTimer.Interval = TimeSpan.FromMilliseconds(80);
                 _applyTimer.Start();
@@ -1123,7 +1133,7 @@ public sealed partial class AutoEqController : IDisposable
 
     /// <summary>The ten bands that play. The filters of <see cref="FixInUse"/> go on top.</summary>
     private IReadOnlyList<SoundLayer> ActiveLayers() =>
-        _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse);
+        _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, EaseInUse, adjustment: _state.AdjustmentInUse);
 
     /// <summary>What shapes the sound now, in the order it's applied. The last one's gains are what plays.</summary>
     public IReadOnlyList<SoundLayer> Layers()
@@ -1133,7 +1143,7 @@ public sealed partial class AutoEqController : IDisposable
             var flat = DefaultPresets.For(Genre.Flat).Gains;
             return [new SoundLayer(SoundLayerKind.Preset, flat, flat)];
         }
-        return _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, HidesEase ? null : EaseInUse, FixInUse);
+        return _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, HidesEase ? null : EaseInUse, FixInUse, _state.AdjustmentInUse);
     }
 
     /// <summary><see cref="Layers"/> or <see cref="Volume"/> may be different now.</summary>
@@ -1178,7 +1188,7 @@ public sealed partial class AutoEqController : IDisposable
     private double PreampCeiling(EqPreset active, ParametricEq? headphones, SoundSession? session, bool mayFix = false)
     {
         if (EaseInUse is null && FixInUse is null && !mayFix) return active.PreampWith(headphones);
-        var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, session)[^1].After;
+        var before = _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, session, adjustment: _state.AdjustmentInUse)[^1].After;
         return Math.Min(active.PreampWith(WithHeadphones(headphones, mayFix ? null : FixInUse)), new EqPreset(_state.Genre, before).PreampWith(headphones));
     }
 
@@ -1187,7 +1197,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         var gains = HidesEase && EaseInUse is { } ease ? preset.Gains.Zip(ease, (gain, change) => gain - change).ToArray() : preset.Gains;
         return FixInUse is { } fix ? fix.AtBands(gains)
-            : _profiles.Intensity.HasValue || _state.Adaptive || _state.SessionInUse != null || (EaseInUse != null && !HidesEase) ? gains : null;
+            : _profiles.Intensity.HasValue || _state.Adaptive || _state.AdjustmentInUse != null || _state.SessionInUse != null || (EaseInUse != null && !HidesEase) ? gains : null;
     }
 
     /// <summary>What was eased is a pick of a blind test that isn't over, so nothing on screen may show it.</summary>
@@ -1226,6 +1236,9 @@ public sealed partial class AutoEqController : IDisposable
             return;
         }
         _applyTimer.Stop();
+        var live = _applyLive;
+        _applyLive = false;
+        _lastApply = Environment.TickCount64;
 
         // A call comes first. A/B stays remembered and returns when the call ends.
         if (_state.InCall)
@@ -1249,7 +1262,7 @@ public sealed partial class AutoEqController : IDisposable
         if (_listening) extraCut += ListeningCut;
         var appliedGains = Shown(preset);
 
-        var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || _listening || !_hasWrittenApo || _applyFailures > 0;
+        var snap = instant || (!_glide.IsActive && _glide.HasUnappliedTarget) || !_state.SmoothTransitions || _state.PreviewGains != null || live || _listening || !_hasWrittenApo || _applyFailures > 0;
         if (snap)
         {
             WriteNow(preset, PlayingName, extraCut, appliedGains, filters);
@@ -1354,7 +1367,7 @@ public sealed partial class AutoEqController : IDisposable
     {
         _glideTimer.Stop();
         var pendingWrite = _glide.IsActive || _glide.HasUnappliedTarget || pendingApply || _applyTimer.IsEnabled || _state.Bypassed || _applyFailures > 0;
-        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Easing == null && _state.Fix == null && !_state.HasAudioContext && _profiles.Intensity == null && _headphones.Current == null && !_profiles.IsCalibrating && _correction == default)
+        if ((!pendingWrite && _boost == 0 && !_comparing && !_listening && !_state.HasSession && _state.Adjustment == null && _state.Easing == null && _state.Fix == null && !_state.HasAudioContext && _profiles.Intensity == null && _headphones.Current == null && !_profiles.IsCalibrating && _correction == default)
             || _state.ApoState != ApoState.Ready) return;
         _boost = 0;
         var baseGains = (IReadOnlyList<double>?)_state.ActiveCustom?.Gains ?? _state.GenrePresets.GainsFor(_state.Genre);

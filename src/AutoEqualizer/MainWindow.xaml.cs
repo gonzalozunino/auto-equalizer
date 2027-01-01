@@ -125,6 +125,7 @@ public partial class MainWindow : FluentWindow
         GenreMenu.CustomPopupPlacementCallback = (popup, target, _) =>
             [new CustomPopupPlacement(new Point(target.Width - popup.Width - 14 * _scale, target.Height - 8 * _scale), PopupPrimaryAxis.Horizontal)];
 
+        MainEq.Live = controller;
         BuildSliders();
         WhyPanel.Done += (_, _) => CloseWhy();
         WhyPanel.Shown += ShowInGraph;
@@ -988,6 +989,9 @@ public partial class MainWindow : FluentWindow
 
     // A preset made from a suggestion already has it. A session on top would add it twice.
     private bool _endSessionOnSave;
+
+    private void OnResetAdjustment(object sender, RoutedEventArgs e) => _controller.ResetAdjustment();
+    private void OnSaveAdjustment(object sender, RoutedEventArgs e) => _controller.SaveAdjustment();
 
     private void OnEndSession(object sender, RoutedEventArgs e) => _controller.EndSession();
 

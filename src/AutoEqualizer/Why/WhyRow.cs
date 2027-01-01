@@ -37,6 +37,7 @@ public sealed record WhyRow(SoundLayerKind? Kind, string Name, string Why, strin
                 SoundLayerKind.Song => ("This song", state.Easing?.Reason ?? "", "Eased for this song"),
                 SoundLayerKind.SongFix when state.FixIsPrevious => ("Last song", "Its change stays until this song's genre is found", "Changed for the last song"),
                 SoundLayerKind.SongFix => ("Your change", "You asked Sound Assistant, only for this song", "Changed for this song"),
+                SoundLayerKind.Adjustment => ("Your adjustment", "You moved the curve. It stays on with every song until you reset it", "With your adjustment"),
                 _ => ("Your session", state.Session?.Phrase ?? "", "With your session"),
             };
             if (layer.Kind == SoundLayerKind.Song) effect = state.Easing?.Changes(" · ") ?? "";

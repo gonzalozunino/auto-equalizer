@@ -7,7 +7,8 @@
         Width="340" Height="156"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource AeInkBrush}"
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
-        Opacity="{Binding OverlayOpacity}">
+        Opacity="{Binding OverlayOpacity}"
+        PreviewMouseMove="OnPointerActivity" PreviewMouseDown="OnPointerActivity" PreviewMouseWheel="OnPointerActivity" PreviewKeyDown="OnKeyActivity">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <Style x:Key="OverlayButton" TargetType="Button">
@@ -31,8 +32,14 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="OverlayTextButton" TargetType="Button" BasedOn="{StaticResource OverlayButton}">
+            <Setter Property="Width" Value="NaN" />
+            <Setter Property="Height" Value="NaN" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="Foreground" Value="{DynamicResource AeAccentBrush}" />
+        </Style>
     </Window.Resources>
-    <Border Margin="8" CornerRadius="14" Padding="14,8,8,10" BorderThickness="1"
+    <Border x:Name="Panel" Margin="8" Height="140" VerticalAlignment="Top" CornerRadius="14" Padding="14,8,8,10" BorderThickness="1"
             BorderBrush="{DynamicResource AeLineStrongBrush}" Background="{DynamicResource AeSurfaceBrush}">
         <Border.Effect>
             <DropShadowEffect BlurRadius="16" ShadowDepth="0" Opacity="0.38" />
@@ -62,7 +69,6 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding GenreName}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AeAccentBrush}" VerticalAlignment="Center" />
                 <Border Grid.Column="1" Margin="6,0,0,0" Padding="6,1" CornerRadius="6" Background="{DynamicResource AeWarnSoftBrush}"
@@ -72,27 +78,34 @@
                 </Border>
                 <TextBlock Grid.Column="2" Text="{Binding TrackTitle}" FontSize="12" Margin="12,1,8,0" Foreground="{DynamicResource AeMutedBrush}"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Button Grid.Column="3" Style="{StaticResource OverlayButton}" Click="OnExpand"
+                <StackPanel x:Name="TopButtons" Grid.Column="3" Orientation="Horizontal" IsKeyboardFocusWithinChanged="OnButtonFocusChanged">
+                <Button Style="{StaticResource OverlayButton}" Click="OnExpand"
                         ToolTip="Back to full window" AutomationProperties.Name="Back to full window">
                     <Path Data="M10,2 H14 V6 M6,14 H2 V10 M14,2 L9,7 M2,14 L7,9" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.4" Width="13" Height="13" Stretch="Uniform" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                 </Button>
-                <Button Grid.Column="4" Style="{StaticResource OverlayButton}" Click="OnHide"
+                <Button Style="{StaticResource OverlayButton}" Click="OnHide"
                         ToolTip="Hide to tray" AutomationProperties.Name="Hide to tray">
                     <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                           StrokeThickness="1.3" Width="10" Height="10" Stretch="Uniform" />
                 </Button>
+                </StackPanel>
             </Grid>
             <controls:EqVisualizer x:Name="OverlayEq" Ribbon="True" Grid.Row="1" Margin="0,4,6,0" ShowLabels="False"
-                                   Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
+                                   Gains="{Binding SessionGains}" Defaults="{Binding DefaultGains}" CanReset="{Binding CanReset}"
+                                   CanAdjust="{Binding CanAdjust}" IsLive="{Binding IsPlaying}" />
             <DockPanel Grid.Row="2" Margin="0,2,6,0">
-                <Button x:Name="QuickBypassButton" DockPanel.Dock="Right" Click="OnQuickBypass" IsEnabled="{Binding CanBypass}">
+                <StackPanel x:Name="BottomButtons" DockPanel.Dock="Right" Orientation="Horizontal" IsKeyboardFocusWithinChanged="OnButtonFocusChanged">
+                <Button x:Name="OverlayUndoButton" Style="{StaticResource OverlayTextButton}" Content="Undo" Click="OnUndoAdjustment"
+                        Visibility="{Binding CanUndoAdjustment, Converter={StaticResource BoolToVisibility}}" />
+                <Button x:Name="OverlayResetButton" Style="{StaticResource OverlayTextButton}" Content="Reset" Click="OnResetAdjustment"
+                        ToolTip="Back to the preset's original sound" Visibility="{Binding CanReset, Converter={StaticResource BoolToVisibility}}" />
+                <Button x:Name="OverlaySaveButton" Style="{StaticResource OverlayTextButton}" Content="Save" Click="OnSaveAdjustment"
+                        ToolTip="{Binding SaveAdjustmentText}" AutomationProperties.Name="{Binding SaveAdjustmentText}"
+                        Visibility="{Binding CanSaveAdjustment, Converter={StaticResource BoolToVisibility}}" />
+                <Button x:Name="QuickBypassButton" Click="OnQuickBypass" IsEnabled="{Binding CanBypass}">
                     <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource OverlayButton}">
-                            <Setter Property="Width" Value="NaN"/>
-                            <Setter Property="Height" Value="NaN"/>
-                            <Setter Property="Padding" Value="4,0"/>
-                            <Setter Property="Foreground" Value="{DynamicResource AeAccentBrush}"/>
+                        <Style TargetType="Button" BasedOn="{StaticResource OverlayTextButton}">
                             <Setter Property="Content" Value="Original"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding HearingBypass}" Value="True">
@@ -102,17 +115,12 @@
                         </Style>
                     </Button.Style>
                 </Button>
+                </StackPanel>
                 <Grid>
-                    <TextBlock VerticalAlignment="Center" Text="{Binding Output.Name}" TextTrimming="CharacterEllipsis" FontSize="12.5" Foreground="{DynamicResource AeMutedBrush}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ShowOverlaySession}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                    <DataTrigger Binding="{Binding ShowOverlayContext}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                    <TextBlock x:Name="AdjustmentLine" VerticalAlignment="Center" Text="{Binding AdjustmentLabel}" FontSize="12.5" TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding ShowOverlayAdjustment, Converter={StaticResource BoolToVisibility}}" />
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Output.Name}" TextTrimming="CharacterEllipsis" FontSize="12.5" Foreground="{DynamicResource AeMutedBrush}"
+                               Visibility="{Binding ShowOverlayOutput, Converter={StaticResource BoolToVisibility}}" />
             <DockPanel x:Name="SessionLine" Grid.Row="2" Margin="0,3,8,0" Visibility="{Binding ShowOverlaySession, Converter={StaticResource BoolToVisibility}}">
                 <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource AeAccentBrush}" Margin="0,1,6,0" VerticalAlignment="Center"
                       Data="M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z" />

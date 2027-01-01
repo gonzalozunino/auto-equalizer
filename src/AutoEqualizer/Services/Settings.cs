@@ -21,6 +21,9 @@ public sealed class Settings
     public string? ManualGenre { get; set; }
     public string? ManualPreset { get; set; }
 
+    /// <summary>What the user moved on the curve, in dB per band. It stays until Reset, also after a restart.</summary>
+    public double[]? Adjustment { get; set; }
+
     public bool StartMinimized { get; set; }
 
     /// <summary>Visual workspace theme: Studio Graphite (default), Warm Silver, or Pressing.</summary>

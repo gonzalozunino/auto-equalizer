@@ -73,6 +73,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -277,7 +278,27 @@
                 Background="Transparent" BorderThickness="0"
                 Padding="0,4" MaxWidth="1040" HorizontalAlignment="Stretch">
             <controls:EqVisualizer x:Name="LoungeEq" Height="160" Ribbon="True" ShowLabels="False"
-                                   Gains="{Binding SessionGains}" IsLive="{Binding IsPlaying}" />
+                                   Gains="{Binding SessionGains}" Defaults="{Binding DefaultGains}" CanReset="{Binding CanReset}"
+                                   CanAdjust="{Binding CanAdjust}" IsLive="{Binding IsPlaying}" />
         </Border>
+
+        <!-- What the user moved on the curve. Its room is always there, so nothing shifts under a drag that just started. -->
+        <Grid x:Name="AdjustChrome" Grid.Row="4" Height="32" Margin="0,2,0,0" IsKeyboardFocusWithinChanged="OnChromeFocusChanged">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                        Visibility="{Binding ShowAdjustment, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock x:Name="LoungeAdjustText" Text="{Binding AdjustmentText}" FontSize="13.5" MaxWidth="330" Margin="0,0,12,0"
+                           Foreground="{DynamicResource AeMutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="LoungeUndoButton" Style="{StaticResource LoungeActionButton}" Content="Undo" Margin="0,0,6,0" Click="OnUndoAdjustment"
+                        Visibility="{Binding CanUndoAdjustment, Converter={StaticResource BoolToVisibility}}" />
+                <Button x:Name="LoungeResetButton" Style="{StaticResource LoungeActionButton}" Content="Reset" Click="OnResetAdjustment"
+                        ToolTip="Back to the preset's original sound" Visibility="{Binding CanReset, Converter={StaticResource BoolToVisibility}}" />
+                <Button x:Name="LoungeSaveButton" Style="{StaticResource LoungeActionButton}" Margin="6,0,0,0" Click="OnSaveAdjustment"
+                        Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}"
+                        ToolTip="Keep this sound in the preset" Visibility="{Binding CanSaveAdjustment, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding SaveAdjustmentText}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                </Button>
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>
