@@ -135,14 +135,10 @@ public partial class OverlayWindow : Window
     private bool CanHideButtons() => IsVisible && !_state.InCall && !_moving && !Menu.IsOpen
         && !TopButtons.IsKeyboardFocusWithin && !BottomButtons.IsKeyboardFocusWithin;
 
-    private Point _lastPointer = new(double.NaN, double.NaN);
-
     private void OnPointerActivity(object sender, MouseEventArgs e)
     {
-        var at = PointToScreen(e.GetPosition(this));
-        // Windows also reports a move when only the window changes.
-        if (e.RoutedEvent == Mouse.PreviewMouseMoveEvent && Math.Abs(at.X - _lastPointer.X) < 2 && Math.Abs(at.Y - _lastPointer.Y) < 2) return;
-        _lastPointer = at;
+        var moved = Chrome.PointerMoved(PointToScreen(e.GetPosition(this)));
+        if (!moved && e.RoutedEvent == Mouse.PreviewMouseMoveEvent) return;
         Activity(pressed: e.RoutedEvent == Mouse.PreviewMouseDownEvent);
     }
 

@@ -52,10 +52,29 @@ A session is a suggestion with its intensity, added to whatever preset plays. Au
 only and ends by hand, when the app closes or after 30 minutes without music. Closing the app writes the plain preset
 to Equalizer APO again. Saving a suggestion as a preset ends the session, so it isn't added twice.
 
+## Moving the curve by hand
+
+Dragging a band in Studio, Lounge or the overlay changes an adjustment (`EqAdjustment`): dB per band on top of whatever preset
+plays. The three views change the same one. It stays with every song, with Auto on and after a restart, until Reset. It
+isn't used while a preset is being edited, with voice clarity or during a call.
+
+- **Heard while it moves.** Equalizer APO's file is written at most every 50 ms during a drag (`ScheduleLiveApply`), without a
+  glide. Every other change still waits 80 ms for the last one. The preset editor writes the same way.
+- **Reset** goes to the preset's original sound: it drops the adjustment and the saved edit of the genre that plays. The built-in
+  Default goes to flat. A preset the user made has no other original, so it goes back to how it was saved. A double click does
+  the same for one band, without touching what was saved. The dashed line shows that sound.
+- **Save to …** writes the adjustment in the preset that plays and drops it. What only this output learned stays out, as in the
+  editor. It isn't used for learning, because it can be undone.
+- Save and Reset can be undone until the song, the preset or the adjustment changes.
+
+In Lounge and the overlay, the buttons, the points to grab and the frequencies leave together after four seconds without
+activity, and any action brings them back (`IdleChrome`, the same one for both). The overlay also grows while it's in use and
+shrinks when they leave. Click-through mode never gets the mouse, so the curve can't be moved there.
+
 ## Why it sounds this way
 
-Clicking the song lists what shapes its sound: the preset, My Sound, the low-volume compensation and the session, in the
-order of the signal path. Layers that aren't in use don't show. `OutputProfiles.Stack` works them out, and
+Clicking the song lists what shapes its sound: the preset, My Sound, the low-volume compensation, what
+you moved on the curve and the session, in the order of the signal path. Layers that aren't in use don't show. `OutputProfiles.Stack` works them out, and
 Equalizer APO gets the last layer's gains, so the list can't disagree with what plays.
 
 The graph shows one line at a time, dashed before it and solid after it. The last line, "What you hear", compares with the

@@ -77,7 +77,9 @@ public sealed partial class AutoEqController : ILiveEq
         }
         else
         {
-            var updated = custom with { Gains = [.. gains], LearnedFrom = custom.LearnedFrom ?? learnedFrom?.ToString() };
+            // A list compares presets by the array they hold, so an unchanged one must stay the same object.
+            var updated = gains.SequenceEqual(custom.Gains) ? custom
+                : custom with { Gains = [.. gains], LearnedFrom = custom.LearnedFrom ?? learnedFrom?.ToString() };
             if (!SetCustom(custom, updated, null)) return;
             undo = () =>
             {
@@ -105,7 +107,7 @@ public sealed partial class AutoEqController : ILiveEq
     {
         var index = _state.Customs.IndexOf(current);
         if (index < 0) return false;
-        if (!next.Gains.SequenceEqual(current.Gains) || next.LearnedFrom != current.LearnedFrom)
+        if (!ReferenceEquals(next, current))
         {
             if (!PersistCustoms(_state.Customs.Select((p, i) => i == index ? next : p))) return false;
             _state.Customs[index] = next;

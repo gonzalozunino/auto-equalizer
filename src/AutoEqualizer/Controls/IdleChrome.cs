@@ -45,6 +45,19 @@ internal sealed class IdleChrome
         if (CanHide) _timer.Start();
     }
 
+    private Point _pointer = new(double.NaN, double.NaN);
+
+    /// <summary>
+    /// The pointer is there, on the screen. False if it was there already: Windows also reports a move when something under a
+    /// still pointer changes, such as the buttons leaving, and that would bring them straight back.
+    /// </summary>
+    public bool PointerMoved(Point at)
+    {
+        if (Math.Abs(at.X - _pointer.X) < 2 && Math.Abs(at.Y - _pointer.Y) < 2) return false;
+        _pointer = at;
+        return true;
+    }
+
     public void Hide()
     {
         _timer.Stop();

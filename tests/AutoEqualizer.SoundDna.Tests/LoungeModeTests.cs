@@ -250,7 +250,11 @@ public class LoungeModeTests(WpfThread wpf)
         Assert.Equal(Visibility.Visible, lounge.TopChrome.Visibility);
         Assert.Equal(Visibility.Visible, lounge.ActionChrome.Visibility);
 
-        // Pointer movement immediately wakes chrome.
+        // A move that Windows reports for a pointer that stays where it was doesn't wake it. A real one does.
+        lounge.Chrome.PointerMoved(lounge.PointToScreen(Mouse.GetPosition(lounge)));
+        lounge.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.PreviewMouseMoveEvent });
+        Assert.True(lounge.IsChromeIdle);
+        lounge.Chrome.PointerMoved(new Point(-500, -500));
         lounge.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.PreviewMouseMoveEvent });
         await TestDialog.Idle();
         Assert.False(lounge.IsChromeIdle);

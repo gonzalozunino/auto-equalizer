@@ -316,6 +316,7 @@ public class LiveEqTests(WpfThread wpf)
         void Key(Key key) => curve.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key)
             { RoutedEvent = UIElement.KeyDownEvent });
         curve.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, null, curve) { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
+        for (var i = 0; i < 9; i++) Key(System.Windows.Input.Key.Left); // The pointer may be over another band.
         Key(System.Windows.Input.Key.Right);
         Key(System.Windows.Input.Key.Up);
         Key(System.Windows.Input.Key.Up);

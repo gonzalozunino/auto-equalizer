@@ -28,7 +28,6 @@ public partial class LoungeView : UserControl
     private readonly DispatcherTimer _progressTimer;
     private bool _themeSubscribed;
     private bool _stateSubscribed;
-    private Point _lastPointer = new(double.NaN, double.NaN);
 
     public event EventHandler? StudioRequested;
     public event EventHandler? OverlayRequested;
@@ -79,6 +78,7 @@ public partial class LoungeView : UserControl
 
     internal void EnterIdleForTesting() => _chrome.Hide();
     internal void WakeChromeForTesting() => WakeChrome();
+    internal IdleChrome Chrome => _chrome;
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -581,11 +581,9 @@ public partial class LoungeView : UserControl
 
     private void OnPointerActivity(object sender, MouseEventArgs e)
     {
-        var pos = e.GetPosition(this);
-        if (!IsChromeIdle && e.RoutedEvent == Mouse.PreviewMouseMoveEvent && !double.IsNaN(_lastPointer.X)
-            && Math.Abs(pos.X - _lastPointer.X) < 2 && Math.Abs(pos.Y - _lastPointer.Y) < 2)
-            return;
-        _lastPointer = pos;
+        if (PresentationSource.FromVisual(this) is null) return;
+        var moved = _chrome.PointerMoved(PointToScreen(e.GetPosition(this)));
+        if (!moved && e.RoutedEvent == Mouse.PreviewMouseMoveEvent) return;
         WakeChrome(immediate: false);
     }
 
