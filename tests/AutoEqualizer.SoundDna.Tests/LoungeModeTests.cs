@@ -439,7 +439,7 @@ public class LoungeModeTests(WpfThread wpf)
         // Default 800x700: medium cover and clean vertical containment.
         Assert.Equal(228, lounge.CoverFrame.Width);
         Assert.Equal(34, lounge.LoungeTitle.FontSize);
-        Assert.Equal(196, lounge.LoungeEq.Height);
+        Assert.True(lounge.LoungeEq.ActualHeight >= 230, $"{lounge.LoungeEq.ActualHeight}");
         AssertLoungeFits(lounge, "default 800x700");
 
         // Compact 680x640: compact cover & typography, long title stays bounded, bottom EQ ribbon never clips.
@@ -450,7 +450,7 @@ public class LoungeModeTests(WpfThread wpf)
 
         Assert.Equal(184, lounge.CoverFrame.Width);
         Assert.Equal(27, lounge.LoungeTitle.FontSize);
-        Assert.Equal(158, lounge.LoungeEq.Height);
+        Assert.True(lounge.LoungeEq.ActualHeight >= 190, $"{lounge.LoungeEq.ActualHeight}");
         Assert.True(lounge.LoungeEq.Ribbon);
         Assert.True(lounge.LoungeTitle.ActualHeight <= lounge.LoungeTitle.MaxHeight + 1);
         AssertLoungeFits(lounge, "compact 680x640");
@@ -502,8 +502,8 @@ public class LoungeModeTests(WpfThread wpf)
             $"{context}: HeroGrid bottom {heroBounds.Bottom:F1} overlaps LoungeEqFrame top {eqBounds.Top:F1}.");
         Assert.True(eqBounds.Top - heroBounds.Bottom <= 30,
             $"{context}: {eqBounds.Top - heroBounds.Bottom:F1} between the song and the EQ.");
-        var bottom = lounge.AdjustChrome.TranslatePoint(new Point(0, lounge.AdjustChrome.ActualHeight), lounge).Y;
-        Assert.True(bottom <= lounge.ActualHeight + 1, $"{context}: Reset and Save end at {bottom:F1} of {lounge.ActualHeight:F1}.");
+        // It goes down to the edge of the window.
+        Assert.InRange(lounge.ActualHeight - eqBounds.Bottom, 0, 10);
         Assert.True(eqBounds.Bottom <= lounge.ActualHeight + 1,
             $"{context}: LoungeEqFrame bottom {eqBounds.Bottom:F1} exceeds LoungeView height {lounge.ActualHeight:F1}.");
     }

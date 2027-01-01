@@ -573,9 +573,9 @@ public partial class LoungeView : UserControl
         ActionChrome.Margin = new Thickness(0, tight ? 16 : 24, 0, 0);
         LoungeArtist.FontSize = compact ? 14.5 : spacious ? 17.5 : 16;
 
-        // Nearly as tall as the cover, so the EQ doesn't look like a strip under the song.
-        LoungeEq.Height = narrow ? 98 : Math.Round(cover * 0.86);
-        RootGrid.Margin = compact ? new Thickness(20, 6, 20, 12) : spacious ? new Thickness(40, 12, 40, 22) : new Thickness(28, 8, 28, 16);
+        // The least the EQ gets. Half of what's left over goes above the song and the rest to the EQ.
+        EqRow.Height = new GridLength(narrow ? 144 : Math.Round(cover * 0.86) + 46);
+        RootGrid.Margin = compact ? new Thickness(20, 6, 20, 8) : spacious ? new Thickness(40, 12, 40, 8) : new Thickness(28, 8, 28, 8);
     }
 
     // ---------- Auto-hiding idle chrome ----------
