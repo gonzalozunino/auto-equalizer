@@ -234,7 +234,7 @@ public partial class MainWindow : FluentWindow
             bannerHeight += HeadphoneBanner.ActualHeight > 0 ? HeadphoneBanner.ActualHeight : 72;
         double prefHeight = PreferenceCard.IsVisible
             ? (PreferenceCard.ActualHeight > 0 ? PreferenceCard.ActualHeight : 86) : 0;
-        var effectiveHeight = logicalHeight - (bannerHeight + prefHeight) / text;
+        var effectiveHeight = logicalHeight - (bannerHeight + prefHeight + CatalogGrowth) / text;
         var compact = !wide && (logicalWidth < 740 || effectiveHeight < 680);
         var scale = text * (wide ? WideTextBoost : 1);
         if (Math.Abs(scale - _scale) > 0.001)
@@ -308,8 +308,8 @@ public partial class MainWindow : FluentWindow
         var free = BodyRoom();
         if (free <= 0) return;
         free -= Body.RowDefinitions[0].ActualHeight + Body.RowDefinitions[1].ActualHeight + Body.RowDefinitions[2].MinHeight;
-        // Reserve the same footprint for either list so opening the catalog never moves the EQ.
-        var target = Math.Min(_isCompact == true ? 126 : 140, Math.Max(0, free - BrowsePanel.Margin.Top));
+        // Same footprint for either list, plus what the window grew for the catalog, so opening it never moves the EQ.
+        var target = Math.Min((_isCompact == true ? 126 : 140) + CatalogGrowth / _scale, Math.Max(0, free - BrowsePanel.Margin.Top));
         if (double.IsInfinity(BrowsePanel.MaxHeight) || Math.Abs(BrowsePanel.MaxHeight - target) >= 0.5)
             BrowsePanel.MaxHeight = target;
         BrowsePanel.Height = target;
@@ -452,7 +452,7 @@ public partial class MainWindow : FluentWindow
         CustomGrid.Children.Add(add);
 
         RefreshSelection();
-        if (IsLoaded) { UpdateBrowseHeight(); UpdateCatalogColumns(); }
+        if (IsLoaded) { UpdateBrowseHeight(); UpdateCatalogColumns(); FitWindowToCatalog(); }
     }
 
     private static Button IconButton(UIElement icon, string label, string foregroundResourceKey)
@@ -480,7 +480,7 @@ public partial class MainWindow : FluentWindow
     private bool _windowedCatalog;
 
     // Leave space for the longest header, its margins, the splitter and a scrollbar.
-    private const double MinPresetPane = 352;
+    private const double MinPresetPane = 340;
     private const double MinEqPane = 480;
     private const double DefaultShare = .38;
     // Keeps the song and the status text off the window edge and the divider.
@@ -491,8 +491,10 @@ public partial class MainWindow : FluentWindow
     {
         bool split = wide && browsing;
         PresetSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
-        SideColumn.MinWidth = split ? MinPresetPane : 0;
-        SideColumn.MaxWidth = split ? Math.Max(MinPresetPane, Math.Min(width / 2, width - MinEqPane)) : double.PositiveInfinity;
+        // The divider goes from 75% EQ and 25% presets to half and half.
+        double least = Math.Max(MinPresetPane, width / 4);
+        SideColumn.MinWidth = split ? least : 0;
+        SideColumn.MaxWidth = split ? Math.Max(least, Math.Min(width / 2, width - MinEqPane)) : double.PositiveInfinity;
         double beside = split ? SectionInset : 0;
         EqCard.Margin = new Thickness(0, !wide && _isCompact == true ? 8 : 10, beside, 0);
         NowPlayingCard.Margin = new Thickness(0, 0, beside, 0);
@@ -507,14 +509,14 @@ public partial class MainWindow : FluentWindow
             _presetShare = SideColumn.Width.Value / Body.ActualWidth;
     }
 
-    private const double SideTile = 144;
+    private const double SideTile = 136;
 
     private void UpdateCatalogColumns()
     {
         bool wide = _isWide == true;
         // Reserve scrollbar space even before it appears. Don't let it toggle the column count.
-        var available = Math.Max(0, BrowsePanel.ActualWidth - 32);
-        var columns = wide ? (available >= 2 * SideTile + 32 ? 2 : 1)
+        var available = Math.Max(0, BrowsePanel.ActualWidth - (wide ? 20 : 32));
+        var columns = wide ? 2
             : Math.Clamp((int)(available / 120), 1, 5);
         PresetGrid.Columns = CustomGrid.Columns = columns;
         FavoriteStrip.Columns = Math.Min(columns, 4);
@@ -522,14 +524,12 @@ public partial class MainWindow : FluentWindow
         // The grid includes a trailing gutter on every cell. Cancel the outer one so
         // the first and last tiles line up with the heading and the toolbar.
         double gap = wide ? Math.Clamp(Math.Floor((available - 2 * SideTile) / 2), 10, 28) : 10;
-        if (wide && columns == 1) gap = 10;
         // Two square cards fill the column, unless that would leave less than two full rows in view.
         double rowRoom = (BrowsePanel.ActualHeight - CatalogHeader.ActualHeight - CatalogHeader.Margin.Bottom) / 2 - 10;
-        double tile = columns == 2 ? Math.Max(SideTile, Math.Floor(Math.Min((available - gap) / 2, rowRoom))) : SideTile;
+        double tile = Math.Max(SideTile, Math.Floor(Math.Min((available - gap) / 2, rowRoom)));
         if (wide && !Equals(Resources["TileHeight"], tile)) Resources["TileHeight"] = tile;
         BrowseContent.MaxWidth = wide ? Math.Max(300, columns * tile + (columns - 1) * gap) : double.PositiveInfinity;
         FavoriteStrip.Width = PresetGrid.Width = CustomGrid.Width = wide ? columns * (tile + gap) : double.NaN;
-        CustomHeading.HorizontalAlignment = wide && columns == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         var trailing = new Thickness(0, 0, -gap, 0);
         FavoriteStrip.Margin = trailing;
         PresetGrid.Margin = CustomGrid.Margin = wide ? trailing : new Thickness(0);
@@ -565,6 +565,7 @@ public partial class MainWindow : FluentWindow
         CatalogToggle.Content = open ? "Favorites" : $"All presets ({_genreTiles.Count + _state.Customs.Count})";
         BrowsePanel.ScrollToTop();
         UpdateCatalogColumns();
+        FitWindowToCatalog();
     }
 
     private void RefreshFavorites(double scale)
