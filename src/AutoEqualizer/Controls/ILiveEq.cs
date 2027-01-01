@@ -12,5 +12,4 @@ public interface ILiveEq
     void ResetBand(int band);
     void ResetAdjustment();
     void SaveAdjustment();
-    void UndoAdjustment();
 }

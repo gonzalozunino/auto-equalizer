@@ -200,11 +200,14 @@ public sealed partial class EqVisualizer : FrameworkElement
                 Drag(e.GetPosition(this));
                 return;
             }
-            if (!Compares && !CanMove) return;
-            int band = BandAt(e.GetPosition(this));
-            if (band != _band) SelectBand(band);
+            if (Compares || CanMove) Hover(e.GetPosition(this));
         };
-        MouseLeave += (_, _) => { if (!IsKeyboardFocused && _drag is null) SelectBand(-1); };
+        MouseLeave += (_, _) =>
+        {
+            if (_drag is not null) return;
+            _over = -1;
+            SelectBand(IsKeyboardFocused ? _band : -1);
+        };
         GotKeyboardFocus += (_, _) => SelectBand(Math.Max(0, _band));
         LostKeyboardFocus += (_, _) => SelectBand(-1);
     }

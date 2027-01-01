@@ -812,7 +812,7 @@
                         <TextBlock x:Name="WhyEffect" FontSize="13.5" Foreground="{DynamicResource AeAccentBrush}" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </DockPanel>
                     <controls:EqVisualizer x:Name="MainEq" StudioScale="True" Gains="{Binding Gains}" Adjusted="{Binding AdjustedGains}"
-                                           Defaults="{Binding DefaultGains}" CanReset="{Binding CanReset}" CanAdjust="{Binding CanAdjust}" IsLive="{Binding IsPlaying}" />
+                                           Defaults="{Binding DefaultGains}" ShowDefaults="{Binding ShowAdjustment}" CanAdjust="{Binding CanAdjust}" IsLive="{Binding IsPlaying}" />
                 </DockPanel>
             </Border>
 
@@ -993,14 +993,13 @@
                     </TextBlock>
                 </Grid>
                 <!-- Taller than the line, without making it grow: the curve would change size under the drag that shows them. -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,-5,0,-5" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,-5,0,-5" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Visibility="{Binding ShowAdjustment, Converter={StaticResource BoolToVisibility}}">
                     <ui:Button x:Name="ResetAdjustmentButton" Content="Reset" Padding="11,2" FontSize="13" Click="OnResetAdjustment"
-                               ToolTip="Back to the preset's original sound" Visibility="{Binding CanReset, Converter={StaticResource BoolToVisibility}}" />
-                    <ui:Button x:Name="SaveAdjustmentButton" Padding="11,2" FontSize="13" Margin="8,0,0,0" Click="OnSaveAdjustment"
+                               ToolTip="Back to the preset's original sound" />
+                    <ui:Button x:Name="SaveAdjustmentButton" Content="Save" Padding="11,2" FontSize="13" Margin="8,0,0,0" Click="OnSaveAdjustment"
                                Background="{DynamicResource AeAccentSoftBrush}" BorderBrush="{DynamicResource AeAccentBorderBrush}"
-                               ToolTip="Keep this sound in the preset" Visibility="{Binding CanSaveAdjustment, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="{Binding SaveAdjustmentText}" MaxWidth="200" TextTrimming="CharacterEllipsis" />
-                    </ui:Button>
+                               ToolTip="{Binding SaveAdjustmentText}" AutomationProperties.Name="{Binding SaveAdjustmentText}" />
                 </StackPanel>
             </Grid>
         </Grid>

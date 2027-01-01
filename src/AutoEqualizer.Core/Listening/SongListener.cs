@@ -12,7 +12,7 @@ public sealed class SongListener
     /// <summary>The only format it takes: interleaved stereo at this rate.</summary>
     public const int Rate = 48000;
     public const double SecondsNeeded = 20;
-    /// <summary>After this the result no longer moves, so the rest isn't analyzed.</summary>
+    /// <summary>After this the result no longer moves, so the rest only feeds the live bars and the last seconds.</summary>
     public const double SecondsMax = 600;
     /// <summary>What a comparison repeats.</summary>
     public const double SecondsRecent = 4;
@@ -50,11 +50,12 @@ public sealed class SongListener
     public void Push(ReadOnlySpan<float> stereo)
     {
         if (stereo.Length % 2 != 0) throw new ArgumentException("Expected complete stereo frames.");
-        for (var i = 0; i < stereo.Length && !IsDone; i += 2)
+        for (var i = 0; i < stereo.Length; i += 2)
         {
             double l = float.IsFinite(stereo[i]) ? stereo[i] : 0, r = float.IsFinite(stereo[i + 1]) ? stereo[i + 1] : 0;
             _buffer[_filled++] = new Complex(l, r);
             if (_filled == Size) Transform();
+            if (IsDone) continue;
 
             _peak = Math.Max(_peak, Math.Max(Math.Abs(l), Math.Abs(r)));
             double kl = _left.Next(l), kr = _right.Next(r);
@@ -149,22 +150,32 @@ public sealed class SongListener
     }
 
     public const int SpectrumCount = 64;
-    private static readonly int[] SpectrumEdges = MakeEdges();
+    private const double SpectrumFrom = 22.1, SpectrumTo = 20000;
+    private static readonly double[] SpectrumEdges =
+        [.. Enumerable.Range(0, SpectrumCount + 1).Select(i => SpectrumEdgeHz(i) * Size / Rate)];
 
-    // Each bin belongs to exactly one bar. Low octaves need at least one bin
-    // per interval even where logarithmic rounding would duplicate an edge.
-    private static int[] MakeEdges()
+    /// <summary>Where a bar starts, or where the last one ends. Every bar covers the same share of an octave.</summary>
+    public static double SpectrumEdgeHz(int edge) => SpectrumFrom * Math.Pow(SpectrumTo / SpectrumFrom, (double)edge / SpectrumCount);
+
+    /// <summary>The power in each bar. In the bass a bar is narrower than a bin, so the power between two bins is interpolated.</summary>
+    private static double[] Spectrum(double[] power)
     {
-        var edges = new int[SpectrumCount + 1];
-        for (int i = 0; i <= SpectrumCount; i++)
+        var bars = new double[SpectrumCount];
+        for (var i = 0; i < bars.Length; i++)
         {
-            var hz = 22.1 * Math.Pow(20000 / 22.1, (double)i / SpectrumCount);
-            edges[i] = Math.Max(i == 0 ? 1 : edges[i - 1] + 1, (int)Math.Ceiling(hz * Size / Rate));
+            double from = SpectrumEdges[i], end = SpectrumEdges[i + 1];
+            while (from < end)
+            {
+                var bin = (int)from;
+                var to = Math.Min(bin + 1, end);
+                var middle = (from + to) / 2 - bin;
+                bars[i] += (power[bin] + (power[bin + 1] - power[bin]) * middle) * (to - from);
+                from = to;
+            }
         }
-        return edges;
+        return bars;
     }
 
-    public static double SpectrumEdgeHz(int edge) => SpectrumEdges[edge] * (double)Rate / Size;
     private double[]? _latest;
     public IReadOnlyList<double>? LatestPower => Volatile.Read(ref _latest);
 
@@ -173,15 +184,15 @@ public sealed class SongListener
         for (var i = 0; i < Size; i++) _work[i] = _buffer[i] * Window[i];
         Fft(_work);
         // With one channel in each part, a bin and its mirror add up to twice the power of both channels.
-        for (var k = 1; k < Half; k++) _power[k] += _last[k] = Power(_work[k]) + Power(_work[Size - k]);
+        for (var k = 1; k < Half; k++) _last[k] = Power(_work[k]) + Power(_work[Size - k]);
+        if (!IsDone)
+        {
+            for (var k = 1; k < Half; k++) _power[k] += _last[k];
+            _totalTransforms++;
+        }
         var recent = _recent[_transforms++ % _recent.Length];
-        _totalTransforms++;
         for (var i = 0; i < recent.Length; i++) recent[i] = Sum(k => _last[k], BandEdges[i].From, BandEdges[i].To);
-        var spectrum = new double[SpectrumCount];
-        for (int i = 0; i < spectrum.Length; i++)
-            for (int k = SpectrumEdges[i]; k < SpectrumEdges[i + 1]; k++)
-                spectrum[i] += _last[k];
-        Volatile.Write(ref _latest, spectrum);
+        Volatile.Write(ref _latest, Spectrum(_last));
         Array.Copy(_buffer, Half, _buffer, 0, Half); // The windows overlap by half.
         _filled = Half;
     }

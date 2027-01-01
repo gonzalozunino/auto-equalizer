@@ -62,10 +62,13 @@ isn't used while a preset is being edited, with voice clarity or during a call.
   glide. Every other change still waits 80 ms for the last one. The preset editor writes the same way.
 - **Reset** goes to the preset's original sound: it drops the adjustment and the saved edit of the genre that plays. The built-in
   Default goes to flat. A preset the user made has no other original, so it goes back to how it was saved. A double click does
-  the same for one band, without touching what was saved. The dashed line shows that sound.
-- **Save to …** writes the adjustment in the preset that plays and drops it. What only this output learned stays out, as in the
-  editor. It isn't used for learning, because it can be undone.
-- Save and Reset can be undone until the song, the preset or the adjustment changes.
+  the same for one band, without touching what was saved. The dashed line shows that sound while there's an adjustment.
+- **Save** writes the adjustment in the preset that plays and drops it. What only this output learned stays out, as in the
+  editor. It isn't used for learning.
+- **Only those two buttons.** Both show while there's an adjustment and both leave after either one, in the three views. There is
+  no text about it and no Undo. To go back to the original after saving, move a band and press Reset.
+- **Only the points move the curve.** The pointer changes over one of them (14 pixels around it, 26 with a finger), and the
+  rest of the curve is only to look at. In the overlay, dragging there moves the panel.
 
 In Lounge and the overlay, the buttons, the points to grab and the frequencies leave together after four seconds without
 activity, and any action brings them back (`IdleChrome`, the same one for both). The overlay also grows while it's in use and
@@ -97,7 +100,7 @@ user turns it on (`Settings.ListenToSongs`). Only an offer that the user accepts
   The check goes on while the user speaks to the Sound Assistant; the EQ's own pause waits until they finish.
 - **Measuring.** `SongListener` keeps totals, never audio: the average spectrum (8192-point windows at 48 kHz), the
   BS.1770 energy of each 100 ms and the highest peak. It skips the first two seconds of a song, ignores silences, needs 20
-  seconds for a first answer and stops after ten minutes. A pause keeps what was heard. Another song, or the same
+  seconds for a first answer and stops measuring after ten minutes; the live bars go on. A pause keeps what was heard. Another song, or the same
   title on another album, starts over.
 - **Zones.** Sub, bass, low mids, mids, presence and brilliance, against typical music at the same level. Under 3 dB is
   "Typical" and from 6 dB it's "Much more" or "Much less". Both limits are design choices.
