@@ -62,7 +62,7 @@ public sealed partial class AutoEqController
         if (EasingRound is null || _state.Fit.Ease is not { } ease) return false;
         var filters = WithHeadphones(null);
         EqPreset Bands(IReadOnlyList<double>? change) => EqPreset.Create(_state.Genre,
-            [.. _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, change)[^1].After]);
+            [.. _profiles.Stack(CurrentPreset, _boost, LearnedGenre.HasValue, _state.SessionInUse, change, adjustment: _state.AdjustmentInUse)[^1].After]);
         var plain = Bands(null);
         var changed = Bands(ease.Change);
         var ceiling = plain.PreampWith(filters);

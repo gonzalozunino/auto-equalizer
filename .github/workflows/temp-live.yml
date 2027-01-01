@@ -1,0 +1,35 @@
+name: temp live eq
+on:
+  push:
+    branches: [claude/project-thread-3h0c9o]
+permissions:
+  contents: read
+jobs:
+  new:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - run: dotnet build tests/AutoEqualizer.SoundDna.Tests -c Release -v q
+      - run: dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --no-build --blame-hang-timeout 2m --blame-hang-dump-type none --filter "LiveEq|TempShots" --logger "console;verbosity=normal"
+      - if: always()
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem C:\shots\*.png) {
+            Write-Output "SHOT $($f.BaseName)"
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Output ("B64 " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          }
+  all:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet build tests/AutoEqualizer.SoundDna.Tests -c Release -v q
+      - run: dotnet test tests/AutoEqualizer.SoundDna.Tests -c Release --no-build --blame-hang-timeout 2m --blame-hang-dump-type none --filter "FullyQualifiedName!~LiveEq&FullyQualifiedName!~TempShots" --logger "console;verbosity=minimal"

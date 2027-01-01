@@ -10,6 +10,8 @@ using AutoEqualizer.Core.Themes;
 
 namespace AutoEqualizer.Services;
 
+public enum AdjustmentDone { None, Saved, Reset }
+
 /// <summary>Shared, observable state that every window binds to.</summary>
 public sealed class AppState : INotifyPropertyChanged
 {
@@ -51,6 +53,8 @@ public sealed class AppState : INotifyPropertyChanged
     private bool _hasTrack;
     private bool _canUndo;
     private SoundSession? _session;
+    private EqAdjustment? _adjustment;
+    private AdjustmentDone _adjustmentDone;
     private bool _smoothTransitions;
     private bool _bypassHotkey;
     private bool _voiceHotkey;
@@ -139,8 +143,95 @@ public sealed class AppState : INotifyPropertyChanged
     /// <summary>The session, unless a preset is being edited: the editor plays only what it shows.</summary>
     public SoundSession? SessionInUse => _previewGains == null ? _session : null;
 
+    /// <summary>What the user moved on the curve. It stays on top of every preset until Reset, or null.</summary>
+    public EqAdjustment? Adjustment
+    {
+        get => _adjustment;
+        set
+        {
+            if (!Set(ref _adjustment, value)) return;
+            OnPropertyChanged(nameof(SessionGains));
+            OnAdjustmentChanged();
+        }
+    }
+
+    /// <summary>The adjustment, unless a preset is being edited or speech plays with its own sound.</summary>
+    public EqAdjustment? AdjustmentInUse => _previewGains is null && !SpokenMode ? _adjustment : null;
+
+    public bool HasAdjustment => AdjustmentInUse is not null;
+
+    /// <summary>The preset in use with the adjustment, and nothing else.</summary>
+    public IReadOnlyList<double> AdjustedGains => AdjustmentInUse?.Apply(Gains) ?? Gains;
+
+    /// <summary>The original sound of the preset in use, where Reset goes: as shipped, or as saved if the user made it.</summary>
+    public IReadOnlyList<double> DefaultGains =>
+        _previewGains is not null || SpokenMode ? Gains
+        : _activeCustom is null ? DefaultPresets.For(_genre).Gains
+        : _activeCustom.IsDefault ? CustomPreset.NewDefault().Gains
+        : _activeCustom.Gains;
+
+    /// <summary>The curve can be moved now: not during a call, with speech or while editing a preset.</summary>
+    public bool CanAdjust => _previewGains is null && !HasAudioContext;
+
+    /// <summary>What plays isn't the preset's original sound, because of the adjustment or of an edit saved in it.</summary>
+    public bool CanReset => CanAdjust && (HasAdjustment || !DefaultGains.SequenceEqual(Gains));
+
+    public bool CanSaveAdjustment => CanAdjust && HasAdjustment;
+    public string SaveAdjustmentText => $"Save to {GenreName}";
+
+    /// <summary>What was just done with the adjustment, while it can be undone.</summary>
+    public AdjustmentDone AdjustmentDone
+    {
+        get => _adjustmentDone;
+        set
+        {
+            if (Set(ref _adjustmentDone, value)) OnAdjustmentChanged();
+        }
+    }
+
+    public bool CanUndoAdjustment => CanAdjust && _adjustmentDone != AdjustmentDone.None;
+
+    /// <summary>There's something to say about the adjustment or to do with it.</summary>
+    public bool ShowAdjustment => CanReset || CanUndoAdjustment;
+
+    public string AdjustmentText => !ShowAdjustment ? ""
+        : HasAdjustment ? "Your adjustment stays on with every song"
+        : _adjustmentDone == AdjustmentDone.Saved ? $"Saved to {GenreName}"
+        : _adjustmentDone == AdjustmentDone.Reset ? HasOwnDefault ? $"{GenreName} is back to its default" : $"{GenreName} is back to how you saved it"
+        : $"{GenreName} has your saved changes";
+
+    /// <summary>The same for the overlay, which has little room.</summary>
+    public string AdjustmentLabel => !ShowAdjustment ? ""
+        : HasAdjustment ? "Adjusted"
+        : _adjustmentDone == AdjustmentDone.Saved ? "Saved"
+        : _adjustmentDone == AdjustmentDone.Reset ? HasOwnDefault ? "Back to default" : "Back to saved"
+        : "Your version";
+
+    private bool HasOwnDefault => _activeCustom is null or { IsDefault: true };
+
+    /// <summary>A session or a call matters more in the overlay's only line.</summary>
+    public bool ShowOverlayAdjustment => ShowAdjustment && !ShowOverlaySession && !ShowOverlayContext;
+    public bool ShowOverlayOutput => !ShowAdjustment && !ShowOverlaySession && !ShowOverlayContext;
+
+    private void OnAdjustmentChanged()
+    {
+        OnPropertyChanged(nameof(HasAdjustment));
+        OnPropertyChanged(nameof(AdjustedGains));
+        OnPropertyChanged(nameof(DefaultGains));
+        OnPropertyChanged(nameof(CanAdjust));
+        OnPropertyChanged(nameof(CanReset));
+        OnPropertyChanged(nameof(CanSaveAdjustment));
+        OnPropertyChanged(nameof(SaveAdjustmentText));
+        OnPropertyChanged(nameof(CanUndoAdjustment));
+        OnPropertyChanged(nameof(ShowAdjustment));
+        OnPropertyChanged(nameof(AdjustmentText));
+        OnPropertyChanged(nameof(AdjustmentLabel));
+        OnPropertyChanged(nameof(ShowOverlayAdjustment));
+        OnPropertyChanged(nameof(ShowOverlayOutput));
+    }
+
     /// <summary>
-    /// The preset in use, eased for the song and with the session on top. <see cref="AppliedGains"/> also has this output's
+    /// The preset in use, eased for the song, adjusted by the user and with the session on top. <see cref="AppliedGains"/> also has this output's
     /// own changes.
     /// </summary>
     public IReadOnlyList<double> SessionGains
@@ -148,6 +239,7 @@ public sealed class AppState : INotifyPropertyChanged
         get
         {
             var gains = _previewGains is null && _easing is { Blind: false, Ease: { } ease } ? Gains.Zip(ease.Change, (gain, change) => gain + change).ToArray() : Gains;
+            gains = AdjustmentInUse?.Apply(gains) ?? gains;
             gains = SessionInUse?.Apply(gains) ?? gains;
             return _previewGains is null && _songFix is { } fix ? fix.AtBands(gains) : gains;
         }
@@ -170,6 +262,7 @@ public sealed class AppState : INotifyPropertyChanged
         OnPropertyChanged(nameof(GenreName));
         OnPropertyChanged(nameof(Gains));
         OnPropertyChanged(nameof(SessionGains));
+        OnAdjustmentChanged();
     }
 
     public string TrackTitle { get => _trackTitle; set => Set(ref _trackTitle, value); }

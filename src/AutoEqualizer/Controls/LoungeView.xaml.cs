@@ -5,7 +5,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using AutoEqualizer.Core;
@@ -25,7 +24,7 @@ public partial class LoungeView : UserControl
     private AppState? _state;
     private AutoEqController? _controller;
     private Window? _hostWindow;
-    private readonly DispatcherTimer _idleTimer;
+    private readonly IdleChrome _chrome;
     private readonly DispatcherTimer _progressTimer;
     private bool _themeSubscribed;
     private bool _stateSubscribed;
@@ -39,20 +38,19 @@ public partial class LoungeView : UserControl
     /// <summary>Delay before chrome fades while listening passively. Overridable for deterministic tests.</summary>
     internal TimeSpan IdleTimeout
     {
-        get => _idleTimer.Interval;
-        set => _idleTimer.Interval = value;
+        get => _chrome.Timeout;
+        set => _chrome.Timeout = value;
     }
 
-    internal bool IsChromeIdle { get; private set; }
-    internal bool IsIdleTimerRunning => _idleTimer.IsEnabled;
+    internal bool IsChromeIdle => _chrome.IsIdle;
+    internal bool IsIdleTimerRunning => _chrome.IsWaiting;
     internal bool IsProgressTimerRunning => _progressTimer.IsEnabled;
     internal string BypassActiveState => _state?.HearingBypass == true ? "Original" : "EQ";
 
     public LoungeView()
     {
         InitializeComponent();
-        _idleTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(4) };
-        _idleTimer.Tick += (_, _) => EnterIdle();
+        _chrome = new IdleChrome(() => CanAutoHide, LoungeEq, TopChrome, ActionChrome, AdjustChrome);
 
         _progressTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
         _progressTimer.Tick += (_, _) => RefreshTimeline();
@@ -72,13 +70,14 @@ public partial class LoungeView : UserControl
         }
         _state = state;
         _controller = controller;
+        LoungeEq.Live = controller;
         DataContext = state;
         _state.PropertyChanged += OnStateChanged;
         _stateSubscribed = true;
         RefreshAll();
     }
 
-    internal void EnterIdleForTesting() => EnterIdle();
+    internal void EnterIdleForTesting() => _chrome.Hide();
     internal void WakeChromeForTesting() => WakeChrome();
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -160,7 +159,8 @@ public partial class LoungeView : UserControl
 
     private bool IsActiveAndShown => IsVisible && _hostWindow?.WindowState != WindowState.Minimized;
 
-    private bool IsChromeFocused => TopChrome.IsKeyboardFocusWithin || ActionChrome.IsKeyboardFocusWithin;
+    private bool IsChromeFocused => TopChrome.IsKeyboardFocusWithin || ActionChrome.IsKeyboardFocusWithin
+        || AdjustChrome.IsKeyboardFocusWithin;
 
     private bool CanAutoHide =>
         IsActiveAndShown
@@ -186,20 +186,12 @@ public partial class LoungeView : UserControl
             _progressTimer.Stop();
         }
 
-        if (CanAutoHide)
-        {
-            if (!IsChromeIdle && !_idleTimer.IsEnabled) _idleTimer.Start();
-        }
-        else
-        {
-            _idleTimer.Stop();
-            if (IsChromeIdle) WakeChrome(immediate: false);
-        }
+        _chrome.Refresh();
     }
 
     private void StopTimers()
     {
-        _idleTimer.Stop();
+        _chrome.Stop();
         _progressTimer.Stop();
     }
 
@@ -601,72 +593,20 @@ public partial class LoungeView : UserControl
 
     private void OnChromeFocusChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (IsChromeFocused)
-        {
-            WakeChrome(immediate: false);
-            _idleTimer.Stop();
-        }
-        else if (CanAutoHide)
-        {
-            _idleTimer.Stop();
-            _idleTimer.Start();
-        }
+        // With the focus there it stays. Once it leaves, the whole wait starts again.
+        if (IsChromeFocused || CanAutoHide) WakeChrome();
     }
 
-    private void WakeChrome(bool immediate = false)
-    {
-        bool wasIdle = IsChromeIdle;
-        IsChromeIdle = false;
-        TopChrome.IsHitTestVisible = true;
-        ActionChrome.IsHitTestVisible = true;
-
-        if (wasIdle || TopChrome.Opacity < 0.99 || ActionChrome.Opacity < 0.99)
-        {
-            var ms = immediate ? 0 : ThemeManager.CurrentMotion.SurfaceMs;
-            FadeChrome(1.0, ms);
-        }
-
-        _idleTimer.Stop();
-        if (CanAutoHide) _idleTimer.Start();
-    }
-
-    private void EnterIdle()
-    {
-        _idleTimer.Stop();
-        if (!CanAutoHide) return;
-
-        IsChromeIdle = true;
-        TopChrome.IsHitTestVisible = false;
-        ActionChrome.IsHitTestVisible = false;
-
-        FadeChrome(0.0, ThemeManager.CurrentMotion.LoungeChromeMs);
-    }
-
-    private void FadeChrome(double targetOpacity, int durationMs)
-    {
-        if (durationMs <= 0)
-        {
-            TopChrome.BeginAnimation(OpacityProperty, null);
-            ActionChrome.BeginAnimation(OpacityProperty, null);
-            TopChrome.Opacity = targetOpacity;
-            ActionChrome.Opacity = targetOpacity;
-            return;
-        }
-
-        var anim = new DoubleAnimation(targetOpacity, new Duration(TimeSpan.FromMilliseconds(durationMs)))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-            FillBehavior = FillBehavior.HoldEnd,
-        };
-        TopChrome.BeginAnimation(OpacityProperty, anim);
-        ActionChrome.BeginAnimation(OpacityProperty, anim);
-    }
+    private void WakeChrome(bool immediate = false) => _chrome.Wake(immediate);
 
     // ---------- Actions ----------
 
     private void OnStudio(object sender, RoutedEventArgs e) => StudioRequested?.Invoke(this, EventArgs.Empty);
     private void OnOverlay(object sender, RoutedEventArgs e) => OverlayRequested?.Invoke(this, EventArgs.Empty);
     private void OnAssistant(object sender, RoutedEventArgs e) => AssistantRequested?.Invoke(this, EventArgs.Empty);
+    private void OnResetAdjustment(object sender, RoutedEventArgs e) => _controller?.ResetAdjustment();
+    private void OnSaveAdjustment(object sender, RoutedEventArgs e) => _controller?.SaveAdjustment();
+    private void OnUndoAdjustment(object sender, RoutedEventArgs e) => _controller?.UndoAdjustment();
     private void OnResumeEq(object sender, RoutedEventArgs e) => OverrideCallRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnSelectEq(object sender, RoutedEventArgs e)

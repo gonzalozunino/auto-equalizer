@@ -161,8 +161,9 @@ public sealed class OutputProfiles
     /// </summary>
     /// <param name="songChange">What changes in each band for the playing song, or null.</param>
     /// <param name="fix">What Sound Assistant changes in the playing song, or null.</param>
+    /// <param name="adjustment">What the user moved on the curve, or null.</param>
     public IReadOnlyList<SoundLayer> Stack(EqPreset preset, double boost, bool learned, SoundSession? session,
-        IReadOnlyList<double>? songChange = null, SongFix? fix = null)
+        IReadOnlyList<double>? songChange = null, SongFix? fix = null, EqAdjustment? adjustment = null)
     {
         var layers = new List<SoundLayer> { new(SoundLayerKind.Preset, DefaultPresets.For(Genre.Flat).Gains, preset.Gains) };
         void Add(SoundLayerKind kind, IReadOnlyList<double> after) => layers.Add(new(kind, layers[^1].After, after));
@@ -170,6 +171,8 @@ public sealed class OutputProfiles
         if (boost > 0) Add(SoundLayerKind.LowVolume, Compose(preset, boost, learned).Gains);
         // On top, so the bands it eases keep what was learned here for the preset.
         if (songChange != null) Add(SoundLayerKind.Song, layers[^1].After.Select((g, i) => Math.Max(g + songChange[i], EqPreset.MinGain)).ToArray());
+        // On top of all that, because the user moved what was already playing.
+        if (adjustment != null) Add(SoundLayerKind.Adjustment, adjustment.Apply(layers[^1].After));
         // After the changes learned here, which only fit the bands that a preset leaves alone.
         if (session != null) Add(SoundLayerKind.Session, session.Apply(layers[^1].After));
         // Filters between the bands, so here they are only what they do at each band.
@@ -178,8 +181,9 @@ public sealed class OutputProfiles
     }
 
     /// <summary>Freeze the actual output before the session, even when replacing an existing session.</summary>
-    public double[] SessionBasis(EqPreset preset, double boost, bool learned, IReadOnlyList<double>? songChange = null) =>
-        Stack(preset, boost, learned, null, songChange)[^1].After.ToArray();
+    public double[] SessionBasis(EqPreset preset, double boost, bool learned, IReadOnlyList<double>? songChange = null,
+        EqAdjustment? adjustment = null) =>
+        Stack(preset, boost, learned, null, songChange, adjustment: adjustment)[^1].After.ToArray();
 
     private IReadOnlyList<double> WithLearned(Genre genre, IReadOnlyList<double> gains)
     {

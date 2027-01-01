@@ -351,6 +351,7 @@ public partial class WhyPanel : UserControl
                     SoundLayerKind.MySound => "M6,2 C6,8 14,12 14,18 M14,2 C14,8 6,12 6,18 M7.5,5 H12.5 M7.5,15 H12.5",
                     SoundLayerKind.LowVolume => "M3,8 V12 H6 L10,15.5 V4.5 L6,8 Z M13.5,7.5 A3.5,3.5 0 0 1 13.5,12.5",
                     SoundLayerKind.Song or SoundLayerKind.SongFix => "M3,10 V12 M6.5,8 V14 M10,4.5 V17.5 M13.5,7 V15 M17,9.5 V12.5",
+                    SoundLayerKind.Adjustment => "M5,2 V7 M5,11 V18 M15,2 V10 M15,14 V18 M2.5,9 H7.5 M12.5,12 H17.5",
                     SoundLayerKind.Session => "M8,3 Q9,10 16,11 Q9,12 8,19 Q7,12 0,11 Q7,10 8,3 Z M16,0 Q16.5,3.5 20,4 Q16.5,4.5 16,8 Q15.5,4.5 12,4 Q15.5,3.5 16,0 Z",
                     _ => "M3,14 V11 A7,7 0 0 1 17,11 V14 M3,12.5 H5.5 V17.5 H4.5 A1.5,1.5 0 0 1 3,16 Z M17,12.5 H14.5 V17.5 H15.5 A1.5,1.5 0 0 0 17,16 Z",
                 }),

@@ -102,11 +102,12 @@ public sealed record SongReport
         var reasons = new List<SongReason> { new("This song", Song()) };
         reasons.Add(new($"{preset} preset", Describe(own, heavy ? "in the same place" : $"of {name}") + (eased ? " It’s already eased for this song." : "")));
         foreach (var layer in layers)
-            if (layer.Kind is SoundLayerKind.MySound or SoundLayerKind.LowVolume or SoundLayerKind.Session && Added(layer).Average() >= 0.5)
+            if (layer.Kind is SoundLayerKind.MySound or SoundLayerKind.LowVolume or SoundLayerKind.Adjustment or SoundLayerKind.Session && Added(layer).Average() >= 0.5)
                 reasons.Add(new(layer.Kind switch
                 {
                     SoundLayerKind.MySound => "My Sound",
                     SoundLayerKind.LowVolume => "Low volume",
+                    SoundLayerKind.Adjustment => "Your adjustment",
                     _ => "Your session",
                 }, Describe(Added(layer), "there too")));
         reasons.Add(new("Your speaker", heavy ? "I can’t hear it. If every song sounds this way, tune it with My Sound."

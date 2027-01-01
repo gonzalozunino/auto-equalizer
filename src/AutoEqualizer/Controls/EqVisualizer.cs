@@ -18,7 +18,7 @@ public enum EqCurveLayer { None, Applied, Preset }
 /// Draws a 10-band EQ as bars plus a smooth curve, and animates between presets.
 /// Respects <see cref="ThemeManager.Current"/> colors and <see cref="ThemeManager.CurrentMotion"/>.
 /// </summary>
-public sealed class EqVisualizer : FrameworkElement
+public sealed partial class EqVisualizer : FrameworkElement
 {
     private static readonly Typeface LabelFace = new("Segoe UI Variable Text, Segoe UI");
     private static readonly Typeface BoldLabelFace = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -59,7 +59,7 @@ public sealed class EqVisualizer : FrameworkElement
             if (ReferenceEquals(value, _outputGains)) return;
             _outputGains = value;
             if (_change != null) return; // Takes effect when the explanation ends.
-            Focusable = value != null;
+            RefreshLive();
             if (value == null)
             {
                 SelectBand(-1);
@@ -69,6 +69,7 @@ public sealed class EqVisualizer : FrameworkElement
             {
                 StopAnimation();
                 for (int i = 0; i < EqBands.Count; i++) _display[i] = value[i];
+                if (_drag is { } drag) _display[drag.Band] = drag.Gain; // This one is a moment old.
                 SelectBand(_band);
             }
             InvalidateVisual();
@@ -116,7 +117,7 @@ public sealed class EqVisualizer : FrameworkElement
         var first = _change == null;
         _change = change;
         SelectBand(-1);
-        Focusable = Compares;
+        RefreshLive();
         if (change == null)
         {
             if (OutputGains is { } output)
@@ -194,13 +195,16 @@ public sealed class EqVisualizer : FrameworkElement
         ToolTipService.SetShowDuration(this, 60000);
         MouseMove += (_, e) =>
         {
-            if (!Compares) return;
-            var plot = Plot();
-            var p = e.GetPosition(this);
-            int band = p.X < plot.Left || p.X >= plot.Right ? -1 : (int)((p.X - plot.Left) / plot.Width * EqBands.Count);
+            if (_drag is not null)
+            {
+                Drag(e.GetPosition(this));
+                return;
+            }
+            if (!Compares && !CanMove) return;
+            int band = BandAt(e.GetPosition(this));
             if (band != _band) SelectBand(band);
         };
-        MouseLeave += (_, _) => { if (!IsKeyboardFocused) SelectBand(-1); };
+        MouseLeave += (_, _) => { if (!IsKeyboardFocused && _drag is null) SelectBand(-1); };
         GotKeyboardFocus += (_, _) => SelectBand(Math.Max(0, _band));
         LostKeyboardFocus += (_, _) => SelectBand(-1);
     }
@@ -294,7 +298,12 @@ public sealed class EqVisualizer : FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (!Compares || e.Key is not (Key.Left or Key.Right)) return;
+        if (CanMove && MoveByKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+        if ((!Compares && !CanMove) || e.Key is not (Key.Left or Key.Right)) return;
         SelectBand(Math.Clamp(_band + (e.Key == Key.Right ? 1 : -1), 0, EqBands.Count - 1));
         e.Handled = true;
     }
@@ -311,8 +320,8 @@ public sealed class EqVisualizer : FrameworkElement
             : band >= 0 && OutputGains != null && Gains != null
             ? $"{EqBands.Frequencies[band]} Hz    Preset {Db(Gains[band])} dB    Output {Db(OutputGains[band])} dB"
             : null;
-        ToolTip = text;
-        AutomationProperties.SetName(this, text ?? "Equalizer");
+        ToolTip = _drag is null ? text : null; // The bubble says it.
+        AutomationProperties.SetName(this, text ?? (band >= 0 && CanMove ? $"{BandName(band)}, {Db(ShownGain(band))} dB" : "Equalizer"));
         InvalidateVisual();
     }
 
@@ -418,9 +427,16 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void OnGainsChanged()
     {
-        var gains = Gains;
+        var gains = Adjusted ?? Gains;
+        var moved = false;
         for (var i = 0; i < _target.Length; i++)
-            _target[i] = gains is not null && i < gains.Count ? gains[i] : 0;
+        {
+            var gain = gains is not null && i < gains.Count ? gains[i] : 0;
+            moved |= Math.Abs(gain - _target[i]) > 0.01;
+            _target[i] = gain;
+        }
+        if (moved && !_adjusting) EndDrag(); // Another preset plays: what was grabbed is gone.
+        if (_drag is { } drag && !Compares) _display[drag.Band] = _target[drag.Band]; // It stays under the finger.
         if (OutputGains != null) SelectBand(_band);
         if (!ThemeManager.CurrentMotion.AllowsCurveTransitions && !Compares)
         {
@@ -584,6 +600,8 @@ public sealed class EqVisualizer : FrameworkElement
 
     private void DrawRibbon(DrawingContext dc, double width, double height)
     {
+        var full = height;
+        height -= LabelRoom;
         var mid = height * 0.5;
         var range = EqPreset.MaxGain;
         var pts = new Point[EqBands.Count + 2];
@@ -595,13 +613,16 @@ public sealed class EqVisualizer : FrameworkElement
         pts[0] = new Point(0, pts[1].Y);
         pts[^1] = new Point(width, pts[^2].Y);
         DrawLevels(dc, pts, height - 2, height);
+        if (CanMove) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, width, full));
         dc.DrawLine(_zeroPen, new Point(0, mid), new Point(width, mid));
+        DrawDefault(dc, pts[1..^1], g => mid - g * height * 0.42 / range);
         var floor = pts.Select(pt => new Point(pt.X, mid)).ToArray();
         dc.PushOpacity(0.18);
         dc.DrawGeometry(_curveBrush, null, MiniCurve.Between(pts, floor));
         dc.Pop();
         dc.DrawGeometry(null, _curvePen, MiniCurve.Smooth(pts));
         LightNodes(dc, pts);
+        DrawHandles(dc, pts[1..^1], 0, height);
     }
 
     private Rect Plot()
@@ -631,8 +652,8 @@ public sealed class EqVisualizer : FrameworkElement
         var labels = ShowLabels;
         var big = h >= 400;
         var compare = Compares;
-        var dashed = _change != null ? _before : _target;
-        if (compare) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+        IReadOnlyList<double> dashed = _change != null ? _before : Adjusted != null && Gains is { } plain ? plain : _target;
+        if (compare || CanMove) dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
         var plot = Plot();
         var song = _change is { IsSong: true };
         var labelSize = compare && plot.Width < 395 ? 11 : big ? 16 : 14;
@@ -739,6 +760,7 @@ public sealed class EqVisualizer : FrameworkElement
             }
 
             if (_change is { IsEmpty: true }) return;
+            if (!compare) DrawDefault(dc, points, Y);
             if (StudioScale && _change == null && isolated != EqCurveLayer.Preset)
             {
                 dc.PushOpacity(p.IsDark ? 0.19 : 0.12);
@@ -766,6 +788,7 @@ public sealed class EqVisualizer : FrameworkElement
         {
             dc.Pop();
         }
+        DrawHandles(dc, points, plot.Top, plot.Bottom);
     }
 
     private void DrawText(DrawingContext dc, string text, Point at, double dpi, TextAlignment align, double size, Brush? brush = null, bool bold = false)
