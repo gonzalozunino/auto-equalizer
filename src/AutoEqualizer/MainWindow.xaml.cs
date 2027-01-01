@@ -491,10 +491,14 @@ public partial class MainWindow : FluentWindow
     {
         bool split = wide && browsing;
         PresetSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
-        // The divider goes from 75% EQ and 25% presets to half and half.
-        double least = Math.Max(MinPresetPane, width / 4);
-        SideColumn.MinWidth = split ? least : 0;
-        SideColumn.MaxWidth = split ? Math.Max(least, Math.Min(width / 2, width - MinEqPane)) : double.PositiveInfinity;
+        // Maximized, the EQ always keeps 75% or more. A window goes from there to half and half.
+        bool maximized = WindowState == WindowState.Maximized;
+        // A maximized window is measured with the 8 px of each side that stay off the screen.
+        double quarter = Math.Max(MinPresetPane, (maximized ? width - 16 : width) / 4);
+        SideColumn.MinWidth = !split ? 0 : maximized ? MinPresetPane : quarter;
+        SideColumn.MaxWidth = !split ? double.PositiveInfinity
+            : maximized ? quarter : Math.Max(quarter, Math.Min(width / 2, width - MinEqPane));
+        PresetSplitter.IsEnabled = SideColumn.MaxWidth - SideColumn.MinWidth > 1; // In a small screen both ends are the same.
         double beside = split ? SectionInset : 0;
         EqCard.Margin = new Thickness(0, !wide && _isCompact == true ? 8 : 10, beside, 0);
         NowPlayingCard.Margin = new Thickness(0, 0, beside, 0);

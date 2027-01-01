@@ -470,6 +470,17 @@ public class LoungeModeTests(WpfThread wpf)
         Assert.True(window.PresetCatalog.IsVisible);
         Assert.InRange(window.PresetGrid.Columns, 1, window.PresetSplitter.IsVisible ? 2 : 5);
         Assert.Equal(window.PresetGrid.Columns, window.CustomGrid.Columns);
+        if (window.PresetSplitter.IsVisible)
+        {
+            // Maximized, the presets never take more than a quarter, or what their heading needs.
+            var most = Math.Max(340, window.Body.ActualWidth / 4) + 1;
+            Assert.InRange(window.SideColumn.ActualWidth, 339, most);
+            if (window.PresetSplitter.IsEnabled)
+                ((System.Windows.Automation.Provider.ITransformProvider)
+                    new System.Windows.Automation.Peers.GridSplitterAutomationPeer(window.PresetSplitter)).Move(-2000, 0);
+            await TestDialog.Idle();
+            Assert.InRange(window.SideColumn.ActualWidth, 339, most);
+        }
         TestDialog.Invoke(window.LoungeButton);
         await TestDialog.Idle();
         Assert.Equal(WindowState.Normal, window.WindowState);
