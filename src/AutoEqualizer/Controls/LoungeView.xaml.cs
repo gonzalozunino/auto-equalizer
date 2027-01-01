@@ -521,7 +521,7 @@ public partial class LoungeView : UserControl
         double w = ActualWidth > 0 ? ActualWidth : 800;
         double h = ActualHeight > 0 ? ActualHeight : 650;
         bool narrow = w < 580;
-        bool compact = w < 750 || h < 600;
+        bool compact = w < 750 || h < 640;
         bool spacious = w >= 1060 && h >= 680;
 
         if (narrow)
@@ -573,7 +573,8 @@ public partial class LoungeView : UserControl
         ActionChrome.Margin = new Thickness(0, tight ? 16 : 24, 0, 0);
         LoungeArtist.FontSize = compact ? 14.5 : spacious ? 17.5 : 16;
 
-        LoungeEq.Height = narrow ? 98 : compact ? 124 : spacious ? 196 : 160;
+        // Nearly as tall as the cover, so the EQ doesn't look like a strip under the song.
+        LoungeEq.Height = narrow ? 98 : Math.Round(cover * 0.86);
         RootGrid.Margin = compact ? new Thickness(20, 6, 20, 12) : spacious ? new Thickness(40, 12, 40, 22) : new Thickness(28, 8, 28, 16);
     }
 

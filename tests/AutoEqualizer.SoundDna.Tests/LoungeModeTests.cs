@@ -208,6 +208,8 @@ public class LoungeModeTests(WpfThread wpf)
         lounge.UpdateLayout();
         double Left(FrameworkElement element) => element.TransformToAncestor(lounge).Transform(new Point()).X;
         Assert.Equal(Left(lounge.LoungeTitle), Left(lounge.ElapsedText), 0);
+        // And it ends where the EQ does.
+        Assert.Equal(Left(lounge.LoungeEq) + lounge.LoungeEq.ActualWidth, Left(lounge.DurationText) + lounge.DurationText.ActualWidth, 0);
         Assert.Equal("9:04", lounge.DurationText.Text);
         Assert.Equal(222.0 / 544.0, lounge.ProgressFill.ScaleX, 3);
 
@@ -437,6 +439,7 @@ public class LoungeModeTests(WpfThread wpf)
         // Default 800x700: medium cover and clean vertical containment.
         Assert.Equal(228, lounge.CoverFrame.Width);
         Assert.Equal(34, lounge.LoungeTitle.FontSize);
+        Assert.Equal(196, lounge.LoungeEq.Height);
         AssertLoungeFits(lounge, "default 800x700");
 
         // Compact 680x640: compact cover & typography, long title stays bounded, bottom EQ ribbon never clips.
@@ -447,7 +450,7 @@ public class LoungeModeTests(WpfThread wpf)
 
         Assert.Equal(184, lounge.CoverFrame.Width);
         Assert.Equal(27, lounge.LoungeTitle.FontSize);
-        Assert.Equal(124, lounge.LoungeEq.Height);
+        Assert.Equal(158, lounge.LoungeEq.Height);
         Assert.True(lounge.LoungeEq.Ribbon);
         Assert.True(lounge.LoungeTitle.ActualHeight <= lounge.LoungeTitle.MaxHeight + 1);
         AssertLoungeFits(lounge, "compact 680x640");
@@ -499,6 +502,8 @@ public class LoungeModeTests(WpfThread wpf)
             $"{context}: HeroGrid bottom {heroBounds.Bottom:F1} overlaps LoungeEqFrame top {eqBounds.Top:F1}.");
         Assert.True(eqBounds.Top - heroBounds.Bottom <= 30,
             $"{context}: {eqBounds.Top - heroBounds.Bottom:F1} between the song and the EQ.");
+        var bottom = lounge.AdjustChrome.TranslatePoint(new Point(0, lounge.AdjustChrome.ActualHeight), lounge).Y;
+        Assert.True(bottom <= lounge.ActualHeight + 1, $"{context}: Reset and Save end at {bottom:F1} of {lounge.ActualHeight:F1}.");
         Assert.True(eqBounds.Bottom <= lounge.ActualHeight + 1,
             $"{context}: LoungeEqFrame bottom {eqBounds.Bottom:F1} exceeds LoungeView height {lounge.ActualHeight:F1}.");
     }

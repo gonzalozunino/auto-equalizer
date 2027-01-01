@@ -175,8 +175,8 @@
                       AutomationProperties.Name="Track progress">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
-                        <!-- Limits the bar here: a MaxWidth on the whole row would center it away from the title. -->
-                        <ColumnDefinition Width="*" MaxWidth="300" />
+                        <!-- From the title to where the EQ ends, so the song and the EQ are one block. -->
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ElapsedText" Grid.Column="0" FontFamily="Cascadia Mono, Consolas, Segoe UI"
@@ -278,7 +278,7 @@
         <Border x:Name="LoungeEqFrame" Grid.Row="3" CornerRadius="{DynamicResource AeCardRadius}"
                 Background="Transparent" BorderThickness="0"
                 Padding="0,4" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <controls:EqVisualizer x:Name="LoungeEq" Height="160" Ribbon="True" ShowLabels="False"
+            <controls:EqVisualizer x:Name="LoungeEq" Height="196" Ribbon="True" ShowLabels="False"
                                    Gains="{Binding SessionGains}" Defaults="{Binding DefaultGains}" ShowDefaults="{Binding ShowAdjustment}"
                                    CanAdjust="{Binding CanAdjust}" IsLive="{Binding IsPlaying}" />
         </Border>
