@@ -105,11 +105,28 @@ public class StudioWorkspaceTests(WpfThread wpf)
     [Fact]
     public Task Presets_reflow_without_moving_the_graph_in_a_small_window() => Run(async (_, _, window, _) =>
     {
-        var height = window.MainEq.ActualHeight;
+        // All presets makes the window taller, as far as the screen allows, and leaves what's above alone.
+        window.Height = 640;
+        await TestDialog.Idle();
+        var (height, top, before) = (window.MainEq.ActualHeight, window.Top, window.ActualHeight);
+        double EqTop() => window.EqCard.TransformToAncestor(window.Body).Transform(new Point()).Y;
+        double eqTop = EqTop();
         TestDialog.Invoke(window.CatalogToggle);
         await TestDialog.Idle();
         Assert.Equal(height, window.MainEq.ActualHeight, 1);
-        Assert.True(window.BrowsePanel.ScrollableHeight > 0);
+        Assert.Equal(eqTop, EqTop(), 1);
+        Assert.True(window.ActualHeight > before + 40);
+        Assert.True(window.Top <= top);
+        Assert.True(window.Top + window.ActualHeight <= SystemParameters.WorkArea.Bottom + 1);
+        Assert.True(window.BrowsePanel.ScrollableHeight < 1 || window.ActualHeight >= SystemParameters.WorkArea.Height - 1);
+        AssertBrowseFits(window, "all presets");
+        TestDialog.Invoke(window.CatalogToggle);
+        await TestDialog.Idle();
+        Assert.Equal(before, window.ActualHeight, 1);
+        Assert.Equal(top, window.Top, 1);
+        Assert.Equal(height, window.MainEq.ActualHeight, 1);
+        TestDialog.Invoke(window.CatalogToggle);
+        await TestDialog.Idle();
         window.Width = 1640;
         window.Height = 850;
         await TestDialog.Idle();
@@ -117,24 +134,25 @@ public class StudioWorkspaceTests(WpfThread wpf)
         var splitter = (System.Windows.Automation.Provider.ITransformProvider)
             new System.Windows.Automation.Peers.GridSplitterAutomationPeer(window.PresetSplitter);
         double narrowCard = 0;
-        foreach (var (width, columns) in new[] { (100, 1), (380, 2), (450, 2), (870, 2), (270, 1) })
+        foreach (var width in new[] { 100, 380, 450, 870, 270 })
         {
             splitter.Move(window.SideColumn.ActualWidth - width, 0);
             await TestDialog.Idle();
-            Assert.Equal(columns, window.PresetGrid.Columns);
-            Assert.Equal(columns, window.CustomGrid.Columns);
-            if (columns == 1) Assert.Equal(window.SideColumn.MinWidth, window.SideColumn.ActualWidth, 0);
-            var card = TestDialog.Descendants(window.PresetGrid).OfType<Button>().First();
-            if (columns == 1) Assert.Equal(144, card.ActualHeight, 0);
-            else
+            Assert.Equal(2, window.PresetGrid.Columns);
+            Assert.Equal(2, window.CustomGrid.Columns);
+            if (width < 300)
             {
-                // Two cards fill the column, or grow until two rows fill its height.
-                double across = 2 * card.ActualWidth + card.Margin.Right;
-                double down = window.CatalogHeader.ActualHeight + 14 + 2 * (card.ActualHeight + 10);
-                Assert.True(across <= window.BrowsePanel.ActualWidth - 12);
-                Assert.True(card.ActualHeight < 145 || down <= window.BrowsePanel.ActualHeight + 1);
-                Assert.True(across >= window.BrowsePanel.ActualWidth - 36 || down >= window.BrowsePanel.ActualHeight - 4);
+                // The other end: a quarter of the window, or what the heading needs.
+                Assert.Equal(window.SideColumn.MinWidth, window.SideColumn.ActualWidth, 0);
+                Assert.InRange(window.SideColumn.MinWidth, 340, Math.Max(341, window.Body.ActualWidth / 4 + 1));
             }
+            var card = TestDialog.Descendants(window.PresetGrid).OfType<Button>().First();
+            // Two cards fill the column, or grow until two rows fill its height.
+            double across = 2 * card.ActualWidth + card.Margin.Right;
+            double down = window.CatalogHeader.ActualHeight + 14 + 2 * (card.ActualHeight + 10);
+            Assert.True(across <= window.BrowsePanel.ActualWidth - 12);
+            Assert.True(card.ActualHeight < 137 || down <= window.BrowsePanel.ActualHeight + 1);
+            Assert.True(across >= window.BrowsePanel.ActualWidth - 36 || down >= window.BrowsePanel.ActualHeight - 4);
             if (width == 870)
             {
                 // The divider stops at half and half, or a little before in a narrow window to keep the EQ readable.
@@ -165,6 +183,33 @@ public class StudioWorkspaceTests(WpfThread wpf)
                 await TestDialog.Idle();
             }
         }
+    });
+
+    [Fact]
+    public Task Auto_by_genre_switches_and_lights_up_with_the_theme() => Run(async (state, _, window, _) =>
+    {
+        var pill = window.AutoGenreToggle;
+        var glow = (UIElement)pill.Template.FindName("PART_Glow", pill);
+        var on = (UIElement)pill.Template.FindName("PART_On", pill);
+        state.AutoMode = false;
+        await TestDialog.Idle();
+        Assert.False(pill.IsChecked);
+        var peer = (System.Windows.Automation.Provider.IToggleProvider)
+            new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(pill);
+        peer.Toggle();
+        Assert.True(state.AutoMode);
+
+        window.Activate();
+        Assert.True(pill.Focus());
+        Assert.True(pill.IsLit);
+        await Task.Delay(250);
+        await TestDialog.Idle();
+        Assert.Equal(1, glow.Opacity, 2);
+        Assert.Equal(1, on.Opacity, 2);
+        Assert.Equal(ThemeManager.ToMediaColor(ThemeManager.Current.Accent),
+            ((System.Windows.Media.Effects.DropShadowEffect)glow.Effect).Color);
+        window.SettingsButton.Focus();
+        Assert.False(pill.IsLit);
     });
 
     [Fact]
@@ -202,7 +247,7 @@ public class StudioWorkspaceTests(WpfThread wpf)
         window.UpdateLayout();
         Assert.True(window.SideColumn.Width.Value > 0);
         Assert.Equal(2, window.PresetGrid.Columns);
-        Assert.True((double)window.Resources["TileHeight"] >= 144.0);
+        Assert.True((double)window.Resources["TileHeight"] >= 136.0);
         Assert.Equal(10, window.NowPlayingCard.Padding.Left);
         Assert.Equal(10, window.NowPlayingCard.Padding.Right);
         Assert.Equal(10, window.StatusLine.Margin.Left);

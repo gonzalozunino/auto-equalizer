@@ -148,6 +148,47 @@
             </Style.Triggers>
         </Style>
 
+        <!-- "Auto by genre". AutoPill animates the PART_ elements. -->
+        <Style x:Key="AutoPillStyle" TargetType="controls:AutoPill">
+            <Setter Property="Foreground" Value="{DynamicResource AeInkBrush}" />
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="controls:AutoPill">
+                        <Grid>
+                            <Border CornerRadius="{DynamicResource AePillRadius}" Background="{DynamicResource AeCtrlBgBrush}"
+                                    BorderBrush="{DynamicResource AeLineStrongBrush}" BorderThickness="1" />
+                            <Border x:Name="PART_On" Opacity="0" CornerRadius="{DynamicResource AePillRadius}" Background="{DynamicResource AeAccentSoftBrush}"
+                                    BorderBrush="{DynamicResource AeAccentBorderBrush}" BorderThickness="1" />
+                            <Border x:Name="PART_Sheen" CornerRadius="{DynamicResource AePillRadius}" IsHitTestVisible="False" />
+                            <Border x:Name="PART_Glow" Opacity="0" CornerRadius="{DynamicResource AePillRadius}" BorderThickness="1.6"
+                                    BorderBrush="{DynamicResource AeCurveGradientBrush}" IsHitTestVisible="False" />
+                            <StackPanel Orientation="Horizontal" Margin="9,5,12,5">
+                                <Grid Width="32" Height="18" VerticalAlignment="Center" Margin="0,0,8,0">
+                                    <Border x:Name="Track" CornerRadius="9" BorderThickness="1.2" BorderBrush="{DynamicResource AeMutedBrush}" />
+                                    <Ellipse x:Name="PART_Knob" Width="10" Height="10" Margin="4,0,0,0" HorizontalAlignment="Left"
+                                             Fill="{DynamicResource AeMutedBrush}" />
+                                </Grid>
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AeAccentBrush}" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AeAccentBrush}" />
+                                <Setter TargetName="PART_Knob" Property="Fill" Value="{DynamicResource AeOnAccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.8" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- One choice in the genre menu. The chosen one gets its background from code. -->
         <Style x:Key="MenuOption" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
@@ -622,8 +663,8 @@
                                 </StackPanel>
                             </Border>
                         </Popup>
-                        <ui:ToggleSwitch Content="Auto by genre" FontSize="14.5" Margin="0,8,0,0" HorizontalAlignment="Right"
-                                         IsChecked="{Binding AutoMode}" />
+                        <controls:AutoPill x:Name="AutoGenreToggle" Style="{StaticResource AutoPillStyle}" Content="Auto by genre" Margin="0,8,0,0" HorizontalAlignment="Right"
+                                           IsChecked="{Binding AutoMode}" ToolTip="Pick the preset that fits each song" />
                     </StackPanel>
                 </Grid>
             </Border>

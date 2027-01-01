@@ -205,6 +205,11 @@ public class LoungeModeTests(WpfThread wpf)
         lounge.RefreshTimeline();
         Assert.Equal(Visibility.Visible, lounge.ProgressPanel.Visibility);
         Assert.Equal("3:42", lounge.ElapsedText.Text);
+        lounge.UpdateLayout();
+        double Left(FrameworkElement element) => element.TransformToAncestor(lounge).Transform(new Point()).X;
+        Assert.Equal(Left(lounge.LoungeTitle), Left(lounge.ElapsedText), 0);
+        // And it ends where the EQ does.
+        Assert.Equal(Left(lounge.LoungeEq) + lounge.LoungeEq.ActualWidth, Left(lounge.DurationText) + lounge.DurationText.ActualWidth, 0);
         Assert.Equal("9:04", lounge.DurationText.Text);
         Assert.Equal(222.0 / 544.0, lounge.ProgressFill.ScaleX, 3);
 
@@ -250,8 +255,13 @@ public class LoungeModeTests(WpfThread wpf)
         Assert.Equal(Visibility.Visible, lounge.TopChrome.Visibility);
         Assert.Equal(Visibility.Visible, lounge.ActionChrome.Visibility);
 
-        // A move that Windows reports for a pointer that stays where it was doesn't wake it. A real one does.
-        lounge.Chrome.PointerMoved(lounge.PointToScreen(Mouse.GetPosition(lounge)));
+        // Windows can report the pointer for the first time after the buttons left. That only says where it is.
+        var fresh = new IdleChrome(() => true, lounge.LoungeEq);
+        Assert.False(fresh.PointerMoved(new Point(5, 5)));
+        Assert.False(fresh.PointerMoved(new Point(5, 5)));
+        Assert.True(fresh.PointerMoved(new Point(9, 5)));
+
+        // A move that Windows reports for a pointer that stays where it was doesn't wake it, not even the first. A real one does.
         lounge.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.PreviewMouseMoveEvent });
         Assert.True(lounge.IsChromeIdle);
         lounge.Chrome.PointerMoved(new Point(-500, -500));
@@ -434,6 +444,7 @@ public class LoungeModeTests(WpfThread wpf)
         // Default 800x700: medium cover and clean vertical containment.
         Assert.Equal(228, lounge.CoverFrame.Width);
         Assert.Equal(34, lounge.LoungeTitle.FontSize);
+        Assert.True(lounge.LoungeEq.ActualHeight >= 230, $"{lounge.LoungeEq.ActualHeight}");
         AssertLoungeFits(lounge, "default 800x700");
 
         // Compact 680x640: compact cover & typography, long title stays bounded, bottom EQ ribbon never clips.
@@ -444,7 +455,7 @@ public class LoungeModeTests(WpfThread wpf)
 
         Assert.Equal(184, lounge.CoverFrame.Width);
         Assert.Equal(27, lounge.LoungeTitle.FontSize);
-        Assert.Equal(124, lounge.LoungeEq.Height);
+        Assert.True(lounge.LoungeEq.ActualHeight >= 190, $"{lounge.LoungeEq.ActualHeight}");
         Assert.True(lounge.LoungeEq.Ribbon);
         Assert.True(lounge.LoungeTitle.ActualHeight <= lounge.LoungeTitle.MaxHeight + 1);
         AssertLoungeFits(lounge, "compact 680x640");
@@ -459,6 +470,17 @@ public class LoungeModeTests(WpfThread wpf)
         Assert.True(window.PresetCatalog.IsVisible);
         Assert.InRange(window.PresetGrid.Columns, 1, window.PresetSplitter.IsVisible ? 2 : 5);
         Assert.Equal(window.PresetGrid.Columns, window.CustomGrid.Columns);
+        if (window.PresetSplitter.IsVisible)
+        {
+            // Maximized, the presets never take more than a quarter, or what their heading needs.
+            var most = Math.Max(340, window.Body.ActualWidth / 4) + 1;
+            Assert.InRange(window.SideColumn.ActualWidth, 339, most);
+            if (window.PresetSplitter.IsEnabled)
+                ((System.Windows.Automation.Provider.ITransformProvider)
+                    new System.Windows.Automation.Peers.GridSplitterAutomationPeer(window.PresetSplitter)).Move(-2000, 0);
+            await TestDialog.Idle();
+            Assert.InRange(window.SideColumn.ActualWidth, 339, most);
+        }
         TestDialog.Invoke(window.LoungeButton);
         await TestDialog.Idle();
         Assert.Equal(WindowState.Normal, window.WindowState);
@@ -496,6 +518,8 @@ public class LoungeModeTests(WpfThread wpf)
             $"{context}: HeroGrid bottom {heroBounds.Bottom:F1} overlaps LoungeEqFrame top {eqBounds.Top:F1}.");
         Assert.True(eqBounds.Top - heroBounds.Bottom <= 30,
             $"{context}: {eqBounds.Top - heroBounds.Bottom:F1} between the song and the EQ.");
+        // It goes down to the edge of the window.
+        Assert.InRange(lounge.ActualHeight - eqBounds.Bottom, 0, 10);
         Assert.True(eqBounds.Bottom <= lounge.ActualHeight + 1,
             $"{context}: LoungeEqFrame bottom {eqBounds.Bottom:F1} exceeds LoungeView height {lounge.ActualHeight:F1}.");
     }
