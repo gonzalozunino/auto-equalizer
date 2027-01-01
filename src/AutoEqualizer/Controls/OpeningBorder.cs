@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using AutoEqualizer.Themes;
 
 namespace AutoEqualizer.Controls;
 
@@ -84,7 +85,7 @@ public sealed class OpeningBorder : FrameworkElement
         foreach (var end in new[] { head, head + 0.5 }) Stroke(glow, brush, GlowThickness, 1 - fade, outline.Part(end - 0.2, end));
         Stroke(glow, brush, GlowThickness, 0.9 * lap * Math.Pow(1 - fade, 1.5), outline.Whole);
 
-        // Blue, violet and pink from left to right, as the box has them, turned round once by the end.
+        // The theme's colors from left to right, as the box has them, turned round once by the end.
         LinearGradientBrush Colors(double turned)
         {
             var place = Matrix.Identity;
@@ -93,16 +94,17 @@ public sealed class OpeningBorder : FrameworkElement
             var colors = new LinearGradientBrush
             {
                 MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(1, 0), Transform = new MatrixTransform(place),
-                GradientStops =
-                [
-                    new GradientStop(Color.FromRgb(0x60, 0xCD, 0xFF), 0), new GradientStop(Color.FromRgb(0x8C, 0x8C, 0xFF), 0.5),
-                    new GradientStop(Color.FromRgb(0xE6, 0x6E, 0xDC), 1),
-                ],
+                GradientStops = ThemeStops(),
             };
             colors.Freeze();
             return colors;
         }
     }
+
+    /// <summary>The colors of the border the box keeps afterwards, so nothing changes color when it settles.</summary>
+    internal GradientStopCollection ThemeStops() => TryFindResource("AeCurveGradientBrush") is GradientBrush box
+        ? box.GradientStops
+        : [new GradientStop(ThemeManager.ToMediaColor(ThemeManager.Current.Accent), 0), new GradientStop(ThemeManager.ToMediaColor(ThemeManager.Current.Secondary), 1)];
 
     private static double Share(TimeSpan time, TimeSpan of) => Math.Clamp(time / of, 0, 1);
 
