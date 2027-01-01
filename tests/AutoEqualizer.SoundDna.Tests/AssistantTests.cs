@@ -123,7 +123,12 @@ public class AssistantTests(WpfThread wpf)
             await TestDialog.Idle();
         }
 
-        public Task Until(Func<bool> condition, string what) => TestDialog.Until(condition, what);
+        /// <summary>Also lets the window lay out: what just came on screen has no visible buttons before that.</summary>
+        public async Task Until(Func<bool> condition, string what)
+        {
+            await TestDialog.Until(condition, what);
+            await TestDialog.Idle();
+        }
     }
 
     private Task Show(Func<Stage, Task> steps, SoundSession? session = null, bool audible = true, string? music = "Paper Lanterns",
