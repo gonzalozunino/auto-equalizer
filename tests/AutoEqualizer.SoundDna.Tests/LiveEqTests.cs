@@ -61,9 +61,10 @@ public class LiveEqTests(WpfThread wpf)
 
     private static void DragBy(EqVisualizer curve, int band, double db)
     {
-        curve.Press(At(curve, band, 0));
+        var from = curve.PointOf(band);
+        Assert.True(curve.Press(from));
         Assert.True(curve.IsDragging);
-        curve.Drag(At(curve, band, db));
+        curve.Drag(from + (At(curve, band, db) - At(curve, band, 0)));
         curve.EndDrag();
     }
 
@@ -90,14 +91,14 @@ public class LiveEqTests(WpfThread wpf)
     [Fact]
     public Task It_stays_on_every_preset_with_Auto_on_until_Reset() => Run(async (state, controller, file) =>
     {
-        Assert.False(state.CanReset);
+        Assert.False(state.ShowAdjustment);
         controller.AdjustBand(Khz1, 3);
         Assert.True(state.AutoMode);
         foreach (var genre in new[] { Genre.Jazz, Genre.Pop })
         {
             state.Genre = genre;
             Assert.Equal(Shipped(genre) + 3, state.SessionGains[Khz1], 6);
-            Assert.True(state.CanReset);
+            Assert.True(state.ShowAdjustment);
         }
         Assert.Equal(SoundLayerKind.Adjustment, controller.Layers()[^1].Kind);
 
@@ -114,7 +115,7 @@ public class LiveEqTests(WpfThread wpf)
 
         controller.ResetAdjustment();
         Assert.Equal(DefaultPresets.For(Genre.Pop).Gains, state.SessionGains);
-        Assert.False(state.CanReset);
+        Assert.False(state.ShowAdjustment);
         await Applied(controller);
         Assert.Contains($"1000 {ApoNumber(Shipped(Genre.Pop))}", File.ReadAllText(file));
     });
@@ -123,46 +124,31 @@ public class LiveEqTests(WpfThread wpf)
     public Task Reset_goes_to_the_original_sound_also_after_saving() => Run((state, controller, _) =>
     {
         controller.AdjustBand(Khz1, 3);
-        Assert.Equal("Save to Rock", state.SaveAdjustmentText);
+        state.Status = "As it was";
         controller.SaveAdjustment();
         Assert.Null(state.Adjustment);
         Assert.Equal(Shipped(Genre.Rock) + 3, state.Gains[Khz1], 6);
-        Assert.Equal(("Saved to Rock", "Saved"), (state.AdjustmentText, state.AdjustmentLabel));
-        Assert.True(state is { AutoMode: true, CanReset: true, CanSaveAdjustment: false, CanUndoAdjustment: true });
+        // Both buttons leave, without a comment or an Undo.
+        Assert.True(state is { AutoMode: true, ShowAdjustment: false, CanUndo: false, Status: "As it was" });
 
         controller.AdjustBand(0, 1); // On top of what was saved.
         controller.ResetAdjustment();
         Assert.Equal(DefaultPresets.For(Genre.Rock).Gains, state.SessionGains);
         Assert.False(state.GenrePresets.IsEdited(Genre.Rock));
-        Assert.Equal("Rock is back to its default", state.AdjustmentText);
-
-        controller.Undo(); // Both come back.
-        Assert.Equal(Shipped(Genre.Rock) + 3, state.Gains[Khz1], 6);
-        Assert.Equal(1, state.Adjustment!.Changes[0]);
-        Assert.False(state.CanUndo);
+        Assert.True(state is { ShowAdjustment: false, CanUndo: false, Status: "As it was" });
 
         // Only the genre that plays.
+        controller.AdjustBand(Khz1, 3);
+        controller.SaveAdjustment();
         state.Genre = Genre.Jazz;
+        controller.AdjustBand(Khz1, 1);
         controller.ResetAdjustment();
         Assert.True(state.GenrePresets.IsEdited(Genre.Rock));
         state.Genre = Genre.Rock;
-        Assert.Equal("Rock has your saved changes", state.AdjustmentText);
-        Assert.False(state.CanUndo); // That was about Jazz.
 
         // One band goes to the original sound too, not to what was saved.
         controller.ResetBand(Khz1);
         Assert.Equal(Shipped(Genre.Rock), state.SessionGains[Khz1], 6);
-        return Task.CompletedTask;
-    });
-
-    [Fact]
-    public Task Saving_can_be_undone() => Run((state, controller, _) =>
-    {
-        controller.AdjustBand(Khz1, 3);
-        controller.SaveAdjustment();
-        controller.Undo();
-        Assert.False(state.GenrePresets.IsEdited(Genre.Rock));
-        Assert.Equal(3, state.Adjustment!.Changes[Khz1]);
         return Task.CompletedTask;
     });
 
@@ -175,13 +161,10 @@ public class LiveEqTests(WpfThread wpf)
         controller.AdjustBand(2, 2);
         controller.ResetAdjustment();
         Assert.Equal(mine, state.SessionGains);
-        Assert.Equal("Mine is back to how you saved it", state.AdjustmentText);
-        controller.Undo();
+        controller.AdjustBand(2, 2);
         controller.SaveAdjustment();
         Assert.Equal(("Mine", 6.0), (state.ActiveCustom!.Name, state.ActiveCustom.Gains[2]));
-        Assert.False(state.CanReset);
-        controller.Undo();
-        Assert.Equal(4, state.ActiveCustom!.Gains[2]);
+        Assert.False(state.ShowAdjustment);
 
         // Auto uses Default when there's no genre, and changing it doesn't turn Auto off.
         state.AutoMode = true;
@@ -189,7 +172,8 @@ public class LiveEqTests(WpfThread wpf)
         controller.AdjustBand(0, 2);
         controller.SaveAdjustment();
         Assert.Equal(2, state.ActiveCustom.Gains[0]);
-        Assert.True(state is { AutoMode: true, CanReset: true });
+        Assert.True(state.AutoMode);
+        controller.AdjustBand(1, 1);
         controller.ResetAdjustment();
         Assert.Equal(new double[10], state.ActiveCustom.Gains);
         return Task.CompletedTask;
@@ -241,9 +225,17 @@ public class LiveEqTests(WpfThread wpf)
         var line = window.StatusLine.ActualHeight;
         var height = studio.ActualHeight;
 
-        // Grabbing away from the curve doesn't make it jump, and a click changes nothing.
-        studio.Press(At(studio, Khz1, -6));
-        studio.Drag(At(studio, Khz1, -6) + new Vector(0, 1));
+        // Only the point itself can be grabbed, and a click on its edge changes nothing.
+        var point = studio.PointOf(Khz1);
+        Assert.Equal(Khz1, studio.PointAt(point + new Vector(8, -8)));
+        foreach (var away in new Vector[] { new(0, 20), new(0, -20), new(20, 0) })
+        {
+            Assert.Equal(-1, studio.PointAt(point + away));
+            Assert.False(studio.Press(point + away));
+            Assert.False(studio.IsDragging);
+        }
+        Assert.True(studio.Press(point + new Vector(0, 8)));
+        studio.Drag(point + new Vector(0, 9));
         studio.EndDrag();
         Assert.Null(state.Adjustment);
 
@@ -271,20 +263,18 @@ public class LiveEqTests(WpfThread wpf)
             overlay.Activity(pressed: true);
             DragBy(overlay.OverlayEq, 0, 2);
             Assert.Equal((2, 2), (state.Adjustment.Changes[0], state.Adjustment.Changes[Khz1]));
-            Assert.Equal("Adjusted", overlay.AdjustmentLine.Text);
 
+            Assert.True(overlay.OverlayResetButton.IsVisible && overlay.OverlaySaveButton.IsVisible);
             TestDialog.Invoke(overlay.OverlayResetButton);
             await TestDialog.Idle();
             Assert.Null(state.Adjustment);
-            Assert.True(overlay.OverlayUndoButton.IsVisible);
-            Assert.False(overlay.OverlayResetButton.IsVisible);
+            Assert.False(overlay.OverlayResetButton.IsVisible || overlay.OverlaySaveButton.IsVisible);
         }
         finally { overlay.Close(); }
 
         // Without anything to say, the room stays so the song doesn't move.
-        controller.ClearUndo();
-        await TestDialog.Idle();
-        Assert.False(lounge.LoungeResetButton.IsVisible);
+        Assert.False(lounge.LoungeResetButton.IsVisible || lounge.LoungeSaveButton.IsVisible);
+        Assert.False(window.ResetAdjustmentButton.IsVisible || window.SaveAdjustmentButton.IsVisible);
         Assert.Equal(hero, lounge.HeroGrid.TranslatePoint(default, lounge));
     });
 
@@ -296,13 +286,14 @@ public class LiveEqTests(WpfThread wpf)
         Assert.Equal(EqPreset.MaxGain, state.AdjustedGains![Khz1]);
         DragBy(curve, Khz1, -2); // From the top, not from where the pointer got to.
         Assert.Equal(EqPreset.MaxGain - 2, state.AdjustedGains![Khz1]);
-        curve.Press(At(curve, Khz1, 0), clicks: 2);
+        curve.Press(curve.PointOf(Khz1), clicks: 2);
         Assert.Null(state.Adjustment);
         Assert.False(curve.IsDragging);
 
         // A new song in the middle of a drag.
-        curve.Press(At(curve, Khz1, 0));
-        curve.Drag(At(curve, Khz1, 2));
+        var from = curve.PointOf(Khz1);
+        curve.Press(from);
+        curve.Drag(from + (At(curve, Khz1, 2) - At(curve, Khz1, 0)));
         state.Genre = Genre.Jazz;
         Assert.False(curve.IsDragging);
         Assert.Equal(Shipped(Genre.Jazz) + 2, state.AdjustedGains![Khz1], 6);
@@ -337,7 +328,7 @@ public class LiveEqTests(WpfThread wpf)
         var lounge = window.LoungePanel;
         double[] Shown() => [lounge.TopChrome.Opacity, lounge.ActionChrome.Opacity, lounge.AdjustChrome.Opacity, lounge.LoungeEq.HandleOpacity];
 
-        lounge.LoungeEq.Press(At(lounge.LoungeEq, Khz1, 0));
+        lounge.LoungeEq.Press(lounge.LoungeEq.PointOf(Khz1));
         Assert.False(lounge.IsIdleTimerRunning); // Holding a band still isn't leaving it.
         lounge.EnterIdleForTesting();
         Assert.Equal([1, 1, 1, 1], Shown());

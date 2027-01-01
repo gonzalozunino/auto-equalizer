@@ -216,7 +216,6 @@ public partial class OverlayWindow : Window
 
     private void OnResetAdjustment(object sender, RoutedEventArgs e) => _live?.ResetAdjustment();
     private void OnSaveAdjustment(object sender, RoutedEventArgs e) => _live?.SaveAdjustment();
-    private void OnUndoAdjustment(object sender, RoutedEventArgs e) => _live?.UndoAdjustment();
 
     private void OnExpand(object sender, RoutedEventArgs e) => _state.OverlayVisible = false;
 

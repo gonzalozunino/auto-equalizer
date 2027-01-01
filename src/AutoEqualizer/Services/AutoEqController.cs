@@ -847,8 +847,9 @@ public sealed partial class AutoEqController : IDisposable
     {
         _undo = null;
         _state.CanUndo = false;
-        _state.AdjustmentDone = AdjustmentDone.None;
     }
+
+    private const string ChangeNotSaved = "Couldn't save your change. Check disk space and folder permissions.";
 
     private bool TrySave(Action save)
     {
@@ -860,7 +861,7 @@ public sealed partial class AutoEqController : IDisposable
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine(ex);
-            _state.Status = "Couldn't save your change. Check disk space and folder permissions.";
+            _state.Status = ChangeNotSaved;
             return false;
         }
     }
@@ -1018,8 +1019,6 @@ public sealed partial class AutoEqController : IDisposable
             case nameof(AppState.SpokenMode):
             case nameof(AppState.SuggestEasing):
             case nameof(AppState.EaseAutomatically):
-                // What was just saved or reset was another preset.
-                if (e.PropertyName is nameof(AppState.Genre) or nameof(AppState.ActiveCustom) && _state.AdjustmentDone != AdjustmentDone.None) ClearUndo();
                 RefreshFit();
                 break;
             case nameof(AppState.RememberSongs):

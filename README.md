@@ -41,7 +41,7 @@ needs no accounts, keys or logins: install it, press play, and it does the rest.
   they add or miss, under your presets and only on that output. You can also import your own filters.
 - **A/B comparison.** One button switches between your EQ and the original sound at a similar volume.
 - **Calls and podcasts.** Optional: pause the EQ during calls, and make speech clearer in podcasts and audiobooks.
-- **Move the curve and hear it.** Drag any frequency in the main window, Lounge or the overlay. Your adjustment stays on with every
+- **Move the curve and hear it.** Drag any point of the curve in the main window, Lounge or the overlay. Your adjustment stays on with every
   song until you press **Reset**, and **Save** keeps it in the preset. A double click puts one band back.
 - **Overlay mode.** One button in the title bar turns the whole app into a small, translucent,
   always-on-top panel with the live EQ and the current genre. Drag it anywhere; set its opacity in Settings (50% by default) or right-click for opacity,

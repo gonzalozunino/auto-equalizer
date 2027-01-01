@@ -28,11 +28,10 @@ public sealed partial class AutoEqController : ILiveEq
         if (Equals(next, _state.Adjustment)) return true;
         // Moving the curve without hearing it would make no sense.
         if (_state.Bypassed && !SetBypass(false)) return false;
-        ClearUndo();
+        ClearUndo(); // Only Save and Reset while there's a change.
         _adjustingLive = true;
         try { _state.Adjustment = next; }
         finally { _adjustingLive = false; }
-        _state.Status = next is null ? $"Back to the {_state.GenreName} preset." : "Your adjustment stays on with every song.";
         return true;
     }
 
@@ -41,12 +40,12 @@ public sealed partial class AutoEqController : ILiveEq
 
     /// <summary>
     /// Back to the preset's original sound: drops the adjustment and the saved edit of the genre that plays. A preset the user
-    /// made has no other original than itself, as saved.
+    /// made has no other original than itself, as saved. Like Save, it can't be undone.
     /// </summary>
     public void ResetAdjustment()
     {
-        if (!CanAdjust || !_state.CanReset) return;
-        Finish(_state.DefaultGains, learnedFrom: null, AdjustmentDone.Reset);
+        if (!CanAdjust || !_state.HasAdjustment) return;
+        Finish(_state.DefaultGains, learnedFrom: null);
     }
 
     /// <summary>Writes the adjustment in the preset that plays. Auto stays as it is.</summary>
@@ -56,65 +55,32 @@ public sealed partial class AutoEqController : ILiveEq
         // What only this output learned must not end up in the preset, as in the editor.
         var draft = DraftCurrent();
         var edited = adjustment.Apply(draft.Start);
-        Finish(draft.ToSave(edited), draft.SourceToSave(edited), AdjustmentDone.Saved);
+        Finish(draft.ToSave(edited), draft.SourceToSave(edited));
     }
 
-    public void UndoAdjustment() => Undo();
-
-    private void Finish(IReadOnlyList<double> gains, Genre? learnedFrom, AdjustmentDone done)
+    // The file first, and then both changes together, so what plays never has the adjustment twice or not at all.
+    private void Finish(IReadOnlyList<double> gains, Genre? learnedFrom)
     {
-        var (adjustment, custom, genre) = (_state.Adjustment, _state.ActiveCustom, _state.Genre);
-        var before = _state.Gains;
-        ClearUndo();
-        Action undo;
-        if (custom is null)
+        if (_state.ActiveCustom is { } custom)
         {
-            if (!SetGenre(genre, gains, null)) return;
-            undo = () =>
+            if (!gains.SequenceEqual(custom.Gains))
             {
-                if (SetGenre(genre, before, adjustment)) _state.Status = Undone(adjustment);
-            };
+                var index = _state.Customs.IndexOf(custom);
+                var updated = custom with { Gains = [.. gains], LearnedFrom = custom.LearnedFrom ?? learnedFrom?.ToString() };
+                if (index < 0 || !PersistCustoms(_state.Customs.Select((p, i) => i == index ? updated : p))) return;
+                _state.Customs[index] = updated;
+                _state.ActiveCustom = updated;
+            }
+            _state.Adjustment = null;
         }
         else
         {
-            // A list compares presets by the array they hold, so an unchanged one must stay the same object.
-            var updated = gains.SequenceEqual(custom.Gains) ? custom
-                : custom with { Gains = [.. gains], LearnedFrom = custom.LearnedFrom ?? learnedFrom?.ToString() };
-            if (!SetCustom(custom, updated, null)) return;
-            undo = () =>
-            {
-                if (SetCustom(updated, custom, adjustment)) _state.Status = Undone(adjustment);
-            };
+            var changes = !gains.SequenceEqual(_state.GenrePresets.GainsFor(_state.Genre));
+            if (changes && !TrySave(() => _state.GenrePresets.Set(_state.Genre, gains))) return;
+            _state.Adjustment = null;
+            if (changes) _state.OnGenrePresetsChanged();
         }
-        OfferUndo(undo);
-        _state.AdjustmentDone = done;
-        _state.Status = _state.AdjustmentText + ".";
-    }
-
-    private static string Undone(EqAdjustment? adjustment) => adjustment is null ? "Your saved changes are back." : "Your adjustment is back.";
-
-    // The file first, and then both changes together, so what plays never has the adjustment twice or not at all.
-    private bool SetGenre(Genre genre, IReadOnlyList<double> gains, EqAdjustment? adjustment)
-    {
-        var changes = !gains.SequenceEqual(_state.GenrePresets.GainsFor(genre));
-        if (changes && !TrySave(() => _state.GenrePresets.Set(genre, gains))) return false;
-        _state.Adjustment = adjustment;
-        if (changes) _state.OnGenrePresetsChanged();
-        return true;
-    }
-
-    private bool SetCustom(CustomPreset current, CustomPreset next, EqAdjustment? adjustment)
-    {
-        var index = _state.Customs.IndexOf(current);
-        if (index < 0) return false;
-        if (!ReferenceEquals(next, current))
-        {
-            if (!PersistCustoms(_state.Customs.Select((p, i) => i == index ? next : p))) return false;
-            _state.Customs[index] = next;
-            if (ReferenceEquals(_state.ActiveCustom, current)) _state.ActiveCustom = next;
-        }
-        _state.Adjustment = adjustment;
-        return true;
+        if (_state.Status is SaveFailed or ChangeNotSaved) _state.Status = ""; // It worked this time.
     }
 
     /// <summary>
