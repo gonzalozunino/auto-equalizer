@@ -160,8 +160,8 @@ public sealed class AppState : INotifyPropertyChanged
 
     public bool HasAdjustment => AdjustmentInUse is not null;
 
-    /// <summary>The preset in use with the adjustment, and nothing else.</summary>
-    public IReadOnlyList<double> AdjustedGains => AdjustmentInUse?.Apply(Gains) ?? Gains;
+    /// <summary>The preset in use with the adjustment and nothing else, or null without one.</summary>
+    public IReadOnlyList<double>? AdjustedGains => AdjustmentInUse?.Apply(Gains);
 
     /// <summary>The original sound of the preset in use, where Reset goes: as shipped, or as saved if the user made it.</summary>
     public IReadOnlyList<double> DefaultGains =>

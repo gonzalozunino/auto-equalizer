@@ -293,9 +293,9 @@ public class LiveEqTests(WpfThread wpf)
     {
         var curve = window.MainEq;
         DragBy(curve, Khz1, 40);
-        Assert.Equal(EqPreset.MaxGain, state.AdjustedGains[Khz1]);
+        Assert.Equal(EqPreset.MaxGain, state.AdjustedGains![Khz1]);
         DragBy(curve, Khz1, -2); // From the top, not from where the pointer got to.
-        Assert.Equal(EqPreset.MaxGain - 2, state.AdjustedGains[Khz1]);
+        Assert.Equal(EqPreset.MaxGain - 2, state.AdjustedGains![Khz1]);
         curve.Press(At(curve, Khz1, 0), clicks: 2);
         Assert.Null(state.Adjustment);
         Assert.False(curve.IsDragging);
@@ -305,7 +305,7 @@ public class LiveEqTests(WpfThread wpf)
         curve.Drag(At(curve, Khz1, 2));
         state.Genre = Genre.Jazz;
         Assert.False(curve.IsDragging);
-        Assert.Equal(Shipped(Genre.Jazz) + 2, state.AdjustedGains[Khz1], 6);
+        Assert.Equal(Shipped(Genre.Jazz) + 2, state.AdjustedGains![Khz1], 6);
         return Task.CompletedTask;
     });
 
