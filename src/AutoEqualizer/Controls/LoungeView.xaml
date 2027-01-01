@@ -171,11 +171,12 @@
                 </DockPanel>
 
                 <!-- Read-only playback progress bar (shown only when the player reports real SMTC timeline data; no transport controls) -->
-                <Grid x:Name="ProgressPanel" Margin="0,14,0,0" MaxWidth="390" HorizontalAlignment="Stretch" Visibility="Collapsed"
+                <Grid x:Name="ProgressPanel" Margin="0,14,0,0" HorizontalAlignment="Stretch" Visibility="Collapsed"
                       AutomationProperties.Name="Track progress">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <!-- Limits the bar here: a MaxWidth on the whole row would center it away from the title. -->
+                        <ColumnDefinition Width="*" MaxWidth="300" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="ElapsedText" Grid.Column="0" FontFamily="Cascadia Mono, Consolas, Segoe UI"

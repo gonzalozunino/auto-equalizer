@@ -205,6 +205,9 @@ public class LoungeModeTests(WpfThread wpf)
         lounge.RefreshTimeline();
         Assert.Equal(Visibility.Visible, lounge.ProgressPanel.Visibility);
         Assert.Equal("3:42", lounge.ElapsedText.Text);
+        lounge.UpdateLayout();
+        double Left(FrameworkElement element) => element.TransformToAncestor(lounge).Transform(new Point()).X;
+        Assert.Equal(Left(lounge.LoungeTitle), Left(lounge.ElapsedText), 0);
         Assert.Equal("9:04", lounge.DurationText.Text);
         Assert.Equal(222.0 / 544.0, lounge.ProgressFill.ScaleX, 3);
 
