@@ -255,8 +255,13 @@ public class LoungeModeTests(WpfThread wpf)
         Assert.Equal(Visibility.Visible, lounge.TopChrome.Visibility);
         Assert.Equal(Visibility.Visible, lounge.ActionChrome.Visibility);
 
-        // A move that Windows reports for a pointer that stays where it was doesn't wake it. A real one does.
-        lounge.Chrome.PointerMoved(lounge.PointToScreen(Mouse.GetPosition(lounge)));
+        // Windows can report the pointer for the first time after the buttons left. That only says where it is.
+        var fresh = new IdleChrome(() => true, lounge.LoungeEq);
+        Assert.False(fresh.PointerMoved(new Point(5, 5)));
+        Assert.False(fresh.PointerMoved(new Point(5, 5)));
+        Assert.True(fresh.PointerMoved(new Point(9, 5)));
+
+        // A move that Windows reports for a pointer that stays where it was doesn't wake it, not even the first. A real one does.
         lounge.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.PreviewMouseMoveEvent });
         Assert.True(lounge.IsChromeIdle);
         lounge.Chrome.PointerMoved(new Point(-500, -500));

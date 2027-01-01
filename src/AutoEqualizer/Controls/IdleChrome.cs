@@ -49,13 +49,15 @@ internal sealed class IdleChrome
 
     /// <summary>
     /// The pointer is there, on the screen. False if it was there already: Windows also reports a move when something under a
-    /// still pointer changes, such as the buttons leaving, and that would bring them straight back.
+    /// still pointer changes, such as the buttons leaving, and that would bring them straight back. The first report only says
+    /// where it is.
     /// </summary>
     public bool PointerMoved(Point at)
     {
         if (Math.Abs(at.X - _pointer.X) < 2 && Math.Abs(at.Y - _pointer.Y) < 2) return false;
+        var known = !double.IsNaN(_pointer.X);
         _pointer = at;
-        return true;
+        return known;
     }
 
     public void Hide()
